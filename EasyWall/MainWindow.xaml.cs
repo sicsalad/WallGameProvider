@@ -249,7 +249,7 @@ public partial class MainWindow : Window
     {
         lock (_sync)
             if (_lastDeviation is { } deviation)
-                DeviationText.Text = $"{deviation.AngleDegrees:F2}° | mért: {deviation.DistanceMillimeters:F1} mm | referencia: {deviation.ReferenceDistanceMillimeters:F1} mm | eltérés: {deviation.DifferenceMillimeters:+0.0;-0.0;0} mm ({deviation.DifferencePercent:+0.00;-0.00;0}%)";
+                DeviationText.Text = $"Távolság a LiDAR középpontjától: {deviation.DistanceMillimeters:F1} mm | Szög: {deviation.AngleDegrees:F2}°";
         lock (_sync)
             if (_watching && _intervalPoint is { } p) IntervalText.Text = FormatPoint(p);
 
