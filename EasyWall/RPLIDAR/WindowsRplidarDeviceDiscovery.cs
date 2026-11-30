@@ -46,7 +46,7 @@ public sealed class WindowsRplidarDeviceDiscovery : IRplidarDeviceDiscovery
                     }
                     else
                         device = device with { DetectionStatus = "Nem vizsgált (nem ismert RPLIDAR-adapter)" };
-                    devices.Add(device);
+                    if (device.Info is not null) devices.Add(device);
                 }
             }
             return (IReadOnlyList<RplidarDevice>)devices.OrderBy(d => d.PortName, StringComparer.OrdinalIgnoreCase).ToArray();
