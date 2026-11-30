@@ -43,6 +43,23 @@
                                   Checked="DistanceMap_Changed" Unchecked="DistanceMap_Changed"/>
                     </StackPanel>
                 </GroupBox>
+                <GroupBox Header="Szögkorrekció" Margin="0,10,0,0">
+                    <StackPanel Margin="8">
+                        <CheckBox x:Name="ReverseAngleCheck" Content="Fordított szögirány (−1)"
+                                  Checked="ReverseAngle_Changed" Unchecked="ReverseAngle_Changed"/>
+                        <TextBlock Text="Szögeltolás (−180° … +180°)" Margin="0,9,0,4"/>
+                        <Slider x:Name="AngleOffsetSlider" Minimum="-180" Maximum="180"
+                                Value="0" TickFrequency="15" IsSnapToTickEnabled="False"
+                                ValueChanged="AngleOffsetSlider_Changed"/>
+                        <WrapPanel Margin="0,6,0,0">
+                            <TextBlock Text="Pontos eltolás:" VerticalAlignment="Center"/>
+                            <TextBox x:Name="AngleOffsetText" Width="74" Text="0" Margin="8,0,4,0"
+                                     LostFocus="AngleOffsetText_LostFocus"
+                                     KeyDown="AngleOffsetText_KeyDown"/>
+                            <TextBlock Text="°" VerticalAlignment="Center"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </GroupBox>
                 <GroupBox Header="Pontonkénti esemény" Margin="0,10,0,0">
                     <StackPanel Margin="8">
                         <Button Content="Legutóbbi eseménypont kiírása" Click="ShowLastPoint_Click" Padding="8,6"/>
