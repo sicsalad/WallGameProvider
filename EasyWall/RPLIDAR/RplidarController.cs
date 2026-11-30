@@ -16,6 +16,54 @@ public sealed class RplidarController : IRplidarController
     private readonly List<AngleMeasurement> _currentRevolution = new();
     private AngleMeasurement[] _lastCompleteRevolution = Array.Empty<AngleMeasurement>();
     private bool _enableDistanceMap;
+    private int _angleDirection = 1;
+    private float _angleOffsetDegrees;
+
+    /// <summary>+1 keeps the original direction, -1 mirrors it.</summary>
+    public int AngleDirection
+    {
+        get { lock (_pointsLock) return _angleDirection; }
+        set
+        {
+            if (value != 1 && value != -1) throw new ArgumentOutOfRangeException(nameof(value));
+            lock (_pointsLock)
+            {
+                if (_angleDirection == value) return;
+                _angleDirection = value;
+                ClearMeasurements();
+            }
+        }
+    }
+
+    /// <summary>Offset in degrees, applied after direction; result wraps to [0,360).</summary>
+    public float AngleOffsetDegrees
+    {
+        get { lock (_pointsLock) return _angleOffsetDegrees; }
+        set
+        {
+            if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
+            lock (_pointsLock)
+            {
+                if (_angleOffsetDegrees == value) return;
+                _angleOffsetDegrees = value;
+                ClearMeasurements();
+            }
+        }
+    }
+
+    private void ClearMeasurements()
+    {
+        _points.Clear();
+        _currentRevolution.Clear();
+        _lastCompleteRevolution = Array.Empty<AngleMeasurement>();
+    }
+
+    private static float NormalizeAngle(float degrees)
+    {
+        degrees %= 360f;
+        return degrees < 0 ? degrees + 360f : degrees;
+    }
+
     public event EventHandler<RplidarPointEventArgs>? PointReceived;
 
     public bool EnableDistanceMap
@@ -214,12 +262,14 @@ public sealed class RplidarController : IRplidarController
                 var b = ReadExactly(port, 5, ct);
                 var start = (b[0] & 1) != 0;
                 if (((b[0] >> 1) & 1) == (start ? 1 : 0) || (b[1] & 1) == 0) continue;
-                var point = new RplidarPoint(
-                    ((b[1] >> 1) | (b[2] << 7)) / 64f,
-                    (b[3] | (b[4] << 8)) / 4f,
-                    (byte)(b[0] >> 2), start);
+                RplidarPoint point;
                 lock (_pointsLock)
                 {
+                    var rawAngle = ((b[1] >> 1) | (b[2] << 7)) / 64f;
+                    point = new RplidarPoint(
+                        NormalizeAngle(rawAngle * _angleDirection + _angleOffsetDegrees),
+                        (b[3] | (b[4] << 8)) / 4f,
+                        (byte)(b[0] >> 2), start);
                     if (start)
                     {
                         if (_enableDistanceMap && _currentRevolution.Count > 0)
