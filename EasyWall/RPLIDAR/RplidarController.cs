@@ -83,11 +83,11 @@ public sealed class RplidarController : IRplidarController
         var port = RequirePort();
         port.DiscardInBuffer();
         port.Write(new byte[] { 0xA5, 0x52 }, 0, 2);
-        var descriptor = ReadExactly(port, 7, ct);
+        var descriptor = ReadExactly(port, 7, ct, 2500);
         if (descriptor[0] != 0xA5 || descriptor[1] != 0x5A || descriptor[2] != 3 ||
             descriptor[3] != 0 || descriptor[4] != 0 || descriptor[5] != 0 || descriptor[6] != 6)
             throw new InvalidDataException("Invalid GET_HEALTH response descriptor.");
-        var payload = ReadExactly(port, 3, ct);
+        var payload = ReadExactly(port, 3, ct, 2500);
         var status = payload[0] switch
         {
             0 => RplidarHealthStatus.Good,
@@ -139,7 +139,7 @@ public sealed class RplidarController : IRplidarController
             var port = RequirePort();
             port.DiscardInBuffer();
             port.Write(new byte[] { 0xA5, mode == RplidarScanMode.Force ? (byte)0x21 : (byte)0x20 }, 0, 2);
-            var descriptor = await Task.Run(() => ReadExactly(port, 7, cancellationToken), cancellationToken);
+            var descriptor = await Task.Run(() => ReadExactly(port, 7, cancellationToken, 2500), cancellationToken);
             if (descriptor[0] != 0xA5 || descriptor[1] != 0x5A || descriptor[2] != 5 ||
                 descriptor[3] != 0 || descriptor[4] != 0 || descriptor[5] != 0x40 || descriptor[6] != 0x81)
                 throw new InvalidDataException("Invalid SCAN response descriptor.");
@@ -246,8 +246,9 @@ public sealed class RplidarController : IRplidarController
         if (_disposed) throw new ObjectDisposedException(nameof(RplidarController));
     }
 
-    private static byte[] ReadExactly(SerialPort port, int count, CancellationToken ct)
+    private static byte[] ReadExactly(SerialPort port, int count, CancellationToken ct, int timeoutMilliseconds = 0)
     {
+        var deadline = timeoutMilliseconds > 0 ? DateTime.UtcNow.AddMilliseconds(timeoutMilliseconds) : DateTime.MaxValue;
         var data = new byte[count];
         for (var i = 0; i < count; i++)
         {
@@ -255,7 +256,10 @@ public sealed class RplidarController : IRplidarController
             {
                 ct.ThrowIfCancellationRequested();
                 try { data[i] = (byte)port.ReadByte(); break; }
-                catch (TimeoutException) { if (!port.IsOpen) throw; }
+                catch (TimeoutException)
+                {
+                    if (!port.IsOpen || DateTime.UtcNow >= deadline) throw;
+                }
             }
         }
         return data;
