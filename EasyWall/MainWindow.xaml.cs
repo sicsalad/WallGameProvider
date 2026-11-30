@@ -22,10 +22,12 @@ public partial class MainWindow : Window
     private float _angleOffset;
     private int _angleDirection = 1;
     private bool _syncingAngleControls;
+    private bool _uiReady;
 
     public MainWindow()
     {
         InitializeComponent();
+        _uiReady = true;
         _timer.Tick += (_, _) => Render();
         _timer.Start();
     }
@@ -119,7 +121,7 @@ public partial class MainWindow : Window
     {
         _angleDirection = ReverseAngleCheck.IsChecked == true ? -1 : 1;
         if (_lidar is not null) _lidar.AngleDirection = _angleDirection;
-        ResetDisplayedMeasurements();
+        if (_uiReady) ResetDisplayedMeasurements();
     }
 
     private void AngleOffsetSlider_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
