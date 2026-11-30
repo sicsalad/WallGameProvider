@@ -13,6 +13,22 @@ public sealed class RplidarController : IRplidarController
     private readonly object _pointsLock = new();
     private readonly List<RplidarPoint> _points = new();
     private readonly string _expectedSerial;
+    private readonly RplidarLearning _learning = new();
+    public event EventHandler<RplidarDeviationEventArgs>? DeviationDetected;
+    public bool IsLearning => _learning.IsLearning;
+    public int LearnedAngleCount => _learning.LearnedAngleCount;
+    public float DeviationThresholdPercent { get => _learning.ThresholdPercent; set => _learning.ThresholdPercent = value; }
+    public float?[] GetLearnedDistances() => _learning.Snapshot();
+    public void StartLearning() { ThrowIfDisposed(); _learning.Begin(); }
+    public void StopLearning()
+    {
+        ThrowIfDisposed();
+        if (!_learning.IsLearning) return;
+        _learning.Finish();
+        RplidarLearning.Save(_expectedSerial, AngleDirection, AngleOffsetDegrees, _learning.Snapshot());
+    }
+    public void ClearLearnedDistances() { ThrowIfDisposed(); _learning.Clear(); }
+
     private readonly List<AngleMeasurement> _currentRevolution = new();
     private AngleMeasurement[] _lastCompleteRevolution = Array.Empty<AngleMeasurement>();
     private bool _enableDistanceMap;
@@ -31,6 +47,7 @@ public sealed class RplidarController : IRplidarController
                 if (_angleDirection == value) return;
                 _angleDirection = value;
                 ClearMeasurements();
+                _learning.Clear();
             }
         }
     }
@@ -127,6 +144,10 @@ public sealed class RplidarController : IRplidarController
         _expectedSerial = discovered.Info.SerialNumber;
         Info = discovered.Info;
         PortName = discovered.PortName;
+        var profile = RplidarLearning.TryLoad(_expectedSerial);
+        if (profile is not null && profile.SerialNumber == _expectedSerial &&
+            profile.AngleDirection == _angleDirection && profile.AngleOffsetDegrees == _angleOffsetDegrees)
+            _learning.Load(profile.DistancesMillimeters);
     }
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
@@ -283,6 +304,12 @@ public sealed class RplidarController : IRplidarController
                         _currentRevolution.Add(new AngleMeasurement(
                             point.AngleDegrees, point.DistanceMillimeters, DateTimeOffset.UtcNow));
                     if (_currentRevolution.Count > 8192) _currentRevolution.Clear();
+                }
+                var deviation = _learning.Process(point);
+                if (deviation is not null)
+                {
+                    try { DeviationDetected?.Invoke(this, deviation); }
+                    catch (Exception) { /* Subscriber exceptions must not stop acquisition. */ }
                 }
                 try { PointReceived?.Invoke(this, new RplidarPointEventArgs(point)); }
                 catch (Exception) { /* A subscriber must not terminate acquisition. */ }
