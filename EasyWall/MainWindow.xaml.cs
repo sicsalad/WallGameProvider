@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     private readonly object _sync = new();
     private IRplidarController? _lidar;
     private RplidarPoint? _lastPoint, _intervalPoint;
+    private RplidarDeviationEventArgs? _lastDeviation;
     private bool _watching, _busy, _closing;
     private float _from, _to;
     private double _maxRange = 6000;
@@ -60,10 +61,12 @@ public partial class MainWindow : Window
             await ReleaseAsync();
             _lidar = new RplidarController(device);
             _lidar.PointReceived += OnPoint;
+            _lidar.DeviationDetected += OnDeviation;
             _lidar.EnableDistanceMap = DistanceMapCheck.IsChecked == true;
             _lidar.AngleDirection = _angleDirection;
             _lidar.AngleOffsetDegrees = _angleOffset;
             ControlsBox.IsEnabled = true;
+            LearningStatusText.Text = $"Eltárolt referencia: {_lidar.LearnedAngleCount}/360 fok.";
             StatusText.Text = $"Kiválasztva: {device.PortName}. Kapcsolódj az eszközhöz.";
         }
         catch (Exception ex) { Error(ex); }
@@ -79,6 +82,39 @@ public partial class MainWindow : Window
                 ? e.Point.AngleDegrees >= _from && e.Point.AngleDegrees <= _to
                 : e.Point.AngleDegrees >= _from || e.Point.AngleDegrees <= _to))
                 _intervalPoint = e.Point;
+        }
+    }
+
+    private void OnDeviation(object? sender, RplidarDeviationEventArgs e)
+    {
+        lock (_sync) _lastDeviation = e;
+    }
+
+    private void LearningCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_uiReady || _lidar is null) return;
+        try
+        {
+            if (LearningCheck.IsChecked == true)
+            {
+                if (_lidar.State != RplidarConnectionState.Scanning)
+                    throw new InvalidOperationException("Tanuláshoz előbb indítsd el a szkennelést.");
+                if (!float.TryParse(DeviationPercentText.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var threshold))
+                    throw new ArgumentException("Érvénytelen százalék.");
+                _lidar.DeviationThresholdPercent = threshold;
+                _lidar.StartLearning();
+                LearningStatusText.Text = "Tanulás folyamatban...";
+            }
+            else
+            {
+                _lidar.StopLearning();
+                LearningStatusText.Text = $"Tanulás kész: {_lidar.LearnedAngleCount}/360 fok. Referencia mentve.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Error(ex);
+            if (LearningCheck.IsChecked == true) LearningCheck.IsChecked = false;
         }
     }
 
@@ -212,6 +248,9 @@ public partial class MainWindow : Window
     private void Render()
     {
         lock (_sync)
+            if (_lastDeviation is { } deviation)
+                DeviationText.Text = $"{deviation.AngleDegrees:F2}° | mért: {deviation.DistanceMillimeters:F1} mm | referencia: {deviation.ReferenceDistanceMillimeters:F1} mm | eltérés: {deviation.DifferenceMillimeters:+0.0;-0.0;0} mm ({deviation.DifferencePercent:+0.00;-0.00;0}%)";
+        lock (_sync)
             if (_watching && _intervalPoint is { } p) IntervalText.Text = FormatPoint(p);
 
         var w = RadarCanvas.ActualWidth;
@@ -261,6 +300,9 @@ public partial class MainWindow : Window
         var previous = _lidar;
         _lidar = null;
         previous.PointReceived -= OnPoint;
+        previous.DeviationDetected -= OnDeviation;
+        if (previous.IsLearning) previous.StopLearning();
+        if (_uiReady) LearningCheck.IsChecked = false;
         await previous.DisposeAsync();
     }
 
