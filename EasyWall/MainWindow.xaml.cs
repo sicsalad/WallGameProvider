@@ -1,5 +1,9 @@
+using System.ComponentModel;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
 using EasyWall.RPLIDAR;
 
 namespace EasyWall;
@@ -7,43 +11,207 @@ namespace EasyWall;
 public partial class MainWindow : Window
 {
     private readonly IRplidarDeviceDiscovery _discovery = new WindowsRplidarDeviceDiscovery();
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private readonly object _sync = new();
+    private IRplidarController? _lidar;
+    private RplidarPoint? _lastPoint, _intervalPoint;
+    private bool _watching, _busy, _closing;
+    private float _from, _to;
+    private double _maxRange = 6000;
 
-    public MainWindow() => InitializeComponent();
+    public MainWindow()
+    {
+        InitializeComponent();
+        _timer.Tick += (_, _) => Render();
+        _timer.Start();
+    }
 
     private async void ScanButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_busy) return;
+        _busy = true;
         ScanButton.IsEnabled = false;
-        StatusText.Text = "USB-soros eszközök és RPLIDAR keresése...";
-        DevicesListBox.ItemsSource = null;
         try
         {
+            await ReleaseAsync();
+            ControlsBox.IsEnabled = false;
+            DevicesListBox.ItemsSource = null;
+            StatusText.Text = "Keresés...";
             var devices = await _discovery.DiscoverAsync();
             DevicesListBox.ItemsSource = devices;
-            StatusText.Text = devices.Count == 0
-                ? "Nem található válaszoló RPLIDAR. Ellenőrizd az USB-kábelt és a drivert."
-                : $"{devices.Count} COM-portos eszköz; {devices.Count(d => d.Info is not null)} igazolt RPLIDAR. Kattintás: adatok másolása.";
+            StatusText.Text = devices.Count == 0 ? "Nem található válaszoló RPLIDAR." : $"{devices.Count} igazolt RPLIDAR található.";
         }
-        catch (Exception ex)
-        {
-            StatusText.Text = "A keresés sikertelen.";
-            MessageBox.Show(this, ex.Message, "RPLIDAR keresési hiba",
-                MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-        finally { ScanButton.IsEnabled = true; }
+        catch (Exception ex) { Error(ex); }
+        finally { _busy = false; ScanButton.IsEnabled = true; }
     }
 
-    private void DevicesListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void DevicesListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (DevicesListBox.SelectedItem is not RplidarDevice device) return;
+        if (_busy || DevicesListBox.SelectedItem is not RplidarDevice device) return;
+        _busy = true;
         try
         {
-            Clipboard.SetText(device.Details);
-            StatusText.Text = $"{device.PortName} adatai a vágólapra másolva.";
+            await ReleaseAsync();
+            _lidar = new RplidarController(device);
+            _lidar.PointReceived += OnPoint;
+            _lidar.EnableDistanceMap = DistanceMapCheck.IsChecked == true;
+            ControlsBox.IsEnabled = true;
+            StatusText.Text = $"Kiválasztva: {device.PortName}. Kapcsolódj az eszközhöz.";
         }
-        catch (System.Runtime.InteropServices.ExternalException ex)
+        catch (Exception ex) { Error(ex); }
+        finally { _busy = false; }
+    }
+
+    private void OnPoint(object? sender, RplidarPointEventArgs e)
+    {
+        lock (_sync)
         {
-            StatusText.Text = $"Nem sikerült a vágólapra másolni: {ex.Message}";
+            _lastPoint = e.Point;
+            if (_watching && (_from <= _to
+                ? e.Point.AngleDegrees >= _from && e.Point.AngleDegrees <= _to
+                : e.Point.AngleDegrees >= _from || e.Point.AngleDegrees <= _to))
+                _intervalPoint = e.Point;
         }
-        finally { DevicesListBox.SelectedIndex = -1; }
+    }
+
+    private async Task ExecuteAsync(Func<IRplidarController, Task> action)
+    {
+        if (_busy || _lidar is null) return;
+        _busy = true;
+        try
+        {
+            await action(_lidar);
+            StatusText.Text = $"Kapcsolat: {_lidar.State}; motor: {(_lidar.IsMotorRunning ? "BE" : "KI")}";
+        }
+        catch (Exception ex) { Error(ex); }
+        finally { _busy = false; }
+    }
+
+    private void Connect_Click(object sender, RoutedEventArgs e) => _ = ExecuteAsync(async l =>
+    {
+        await l.ConnectAsync();
+        HealthText.Text = HealthString(l.Health);
+    });
+    private void Disconnect_Click(object sender, RoutedEventArgs e) => _ = ExecuteAsync(l => l.DisconnectAsync());
+    private void MotorOn_Click(object sender, RoutedEventArgs e) => _ = ExecuteAsync(l => l.StartMotorAsync());
+    private void MotorOff_Click(object sender, RoutedEventArgs e) => _ = ExecuteAsync(l => l.StopMotorAsync());
+    private void ScanOn_Click(object sender, RoutedEventArgs e) => _ = ExecuteAsync(l =>
+        l.StartScanAsync(ScanModeCombo.SelectedIndex == 1 ? RplidarScanMode.Force : RplidarScanMode.Normal));
+    private void ScanOff_Click(object sender, RoutedEventArgs e) => _ = ExecuteAsync(l => l.StopScanAsync());
+    private void StopAll_Click(object sender, RoutedEventArgs e) => _ = ExecuteAsync(async l =>
+    {
+        await l.StopScanAsync();
+        await l.StopMotorAsync();
+    });
+    private void Health_Click(object sender, RoutedEventArgs e) => _ = ExecuteAsync(async l =>
+        HealthText.Text = HealthString(await l.RefreshHealthAsync()));
+    private static string HealthString(RplidarHealth? h) => h is null ? "Nincs adat" :
+        $"{h.Status}, hibakód: {h.ErrorCode}, mérve: {h.ReadAt:HH:mm:ss}";
+
+    private void DistanceMap_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_lidar is not null) _lidar.EnableDistanceMap = DistanceMapCheck.IsChecked == true;
+    }
+
+    private static string FormatPoint(RplidarPoint p) =>
+        $"{p.AngleDegrees:F2}° | {p.DistanceMillimeters:F1} mm | minőség: {p.Quality}";
+
+    private void ShowLastPoint_Click(object sender, RoutedEventArgs e)
+    {
+        lock (_sync)
+            LastPointText.Text = _lastPoint is { } p ? FormatPoint(p) : "Még nincs mérési pont.";
+    }
+
+    private void WatchInterval_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ParseAngle(FromAngleText.Text, out var from) || !ParseAngle(ToAngleText.Text, out var to))
+        {
+            MessageBox.Show("A szögek 0 és 360 között legyenek."); return;
+        }
+        lock (_sync) { _from = from; _to = to; _intervalPoint = null; _watching = true; }
+        IntervalText.Text = "Várakozás mérési pontra...";
+    }
+    private static bool ParseAngle(string text, out float value) =>
+        float.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value)
+        && float.IsFinite(value) && value >= 0 && value <= 360;
+
+    private void ApplyRange_Click(object sender, RoutedEventArgs e)
+    {
+        if (!double.TryParse(MaxRangeText.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var range)
+            || !double.IsFinite(range) || range < 100 || range > 100000)
+        {
+            MessageBox.Show("100–100000 mm közötti távolságot adj meg."); return;
+        }
+        _maxRange = range;
+        Render();
+    }
+    private void RadarCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => Render();
+
+    private void Render()
+    {
+        lock (_sync)
+            if (_watching && _intervalPoint is { } p) IntervalText.Text = FormatPoint(p);
+
+        var w = RadarCanvas.ActualWidth;
+        var h = RadarCanvas.ActualHeight;
+        if (w < 20 || h < 20) return;
+        var cx = w / 2; var cy = h / 2;
+        var radius = Math.Max(1, Math.Min(w, h) / 2 - 20);
+        Circle(RadarOuter, cx, cy, radius);
+        Circle(RadarMiddle, cx, cy, radius / 2);
+        RadarHorizontal.X1 = cx - radius; RadarHorizontal.X2 = cx + radius;
+        RadarHorizontal.Y1 = RadarHorizontal.Y2 = cy;
+        RadarVertical.Y1 = cy - radius; RadarVertical.Y2 = cy + radius;
+        RadarVertical.X1 = RadarVertical.X2 = cx;
+        Canvas.SetLeft(RadarCenter, cx - 4); Canvas.SetTop(RadarCenter, cy - 4);
+        if (_lidar?.EnableDistanceMap != true)
+        {
+            RadarShape.Points.Clear();
+            RadarInfoText.Text = "Térkép kikapcsolva.";
+            return;
+        }
+        var measurements = _lidar.GetLastCompleteRevolution()
+            .Where(m => m.DistanceMillimeters > 0 && m.DistanceMillimeters <= _maxRange)
+            .OrderBy(m => m.ActualAngle).ToArray();
+        var points = new PointCollection();
+        foreach (var m in measurements)
+        {
+            var a = m.ActualAngle * Math.PI / 180;
+            var r = m.DistanceMillimeters / _maxRange * radius;
+            points.Add(new Point(cx + r * Math.Cos(a), cy - r * Math.Sin(a)));
+        }
+        // Open contour: do not imply continuity across unmeasured angles.
+        RadarShape.Points = points;
+        RadarInfoText.Text = $"{measurements.Length} pont az utolsó teljes körből | skála: {_maxRange:0} mm";
+    }
+
+    private static void Circle(System.Windows.Shapes.Ellipse ellipse, double cx, double cy, double r)
+    {
+        ellipse.Width = ellipse.Height = 2 * r;
+        Canvas.SetLeft(ellipse, cx - r); Canvas.SetTop(ellipse, cy - r);
+    }
+
+    private void Error(Exception ex) => StatusText.Text = "Hiba: " + ex.Message;
+
+    private async Task ReleaseAsync()
+    {
+        if (_lidar is null) return;
+        var previous = _lidar;
+        _lidar = null;
+        previous.PointReceived -= OnPoint;
+        await previous.DisposeAsync();
+    }
+
+    private async void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        if (_closing) return;
+        e.Cancel = true;
+        _closing = true;
+        IsEnabled = false;
+        _timer.Stop();
+        try { await ReleaseAsync(); }
+        catch (Exception ex) { Error(ex); }
+        Closing -= Window_Closing;
+        Close();
     }
 }
