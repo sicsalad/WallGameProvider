@@ -20,7 +20,7 @@ public partial class MainWindow : Window
             var devices = await _discovery.DiscoverAsync();
             DevicesListBox.ItemsSource = devices;
             StatusText.Text = devices.Count == 0
-                ? "Nem található COM-portos eszköz. Ellenőrizd az USB-kábelt és a drivert."
+                ? "Nem található válaszoló RPLIDAR. Ellenőrizd az USB-kábelt és a drivert."
                 : $"{devices.Count} COM-portos eszköz; {devices.Count(d => d.Info is not null)} igazolt RPLIDAR. Kattintás: adatok másolása.";
         }
         catch (Exception ex)
