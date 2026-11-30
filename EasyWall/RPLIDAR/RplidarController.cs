@@ -47,7 +47,7 @@ public sealed class RplidarController : IRplidarController
                 if (_angleDirection == value) return;
                 _angleDirection = value;
                 ClearMeasurements();
-                _learning.Clear();
+                RestoreMatchingProfile();
             }
         }
     }
@@ -66,6 +66,15 @@ public sealed class RplidarController : IRplidarController
                 ClearMeasurements();
             }
         }
+    }
+
+    private void RestoreMatchingProfile()
+    {
+        _learning.Clear();
+        var profile = RplidarLearning.TryLoad(_expectedSerial);
+        if (profile is not null && profile.SerialNumber == _expectedSerial &&
+            profile.AngleDirection == _angleDirection && profile.AngleOffsetDegrees == _angleOffsetDegrees)
+            _learning.Load(profile.DistancesMillimeters);
     }
 
     private void ClearMeasurements()
@@ -144,10 +153,7 @@ public sealed class RplidarController : IRplidarController
         _expectedSerial = discovered.Info.SerialNumber;
         Info = discovered.Info;
         PortName = discovered.PortName;
-        var profile = RplidarLearning.TryLoad(_expectedSerial);
-        if (profile is not null && profile.SerialNumber == _expectedSerial &&
-            profile.AngleDirection == _angleDirection && profile.AngleOffsetDegrees == _angleOffsetDegrees)
-            _learning.Load(profile.DistancesMillimeters);
+        RestoreMatchingProfile();
     }
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
