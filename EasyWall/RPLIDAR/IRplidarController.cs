@@ -5,6 +5,8 @@ public interface IRplidarController : IAsyncDisposable, IDisposable
 {
     event EventHandler<RplidarPointEventArgs>? PointReceived;
     bool EnableDistanceMap { get; set; }
+    int AngleDirection { get; set; }
+    float AngleOffsetDegrees { get; set; }
     AngleMeasurement? GetDistanceAtAngle(float angleDegrees, float toleranceDegrees = 0.5f);
     IReadOnlyList<AngleMeasurement> GetLastCompleteRevolution();
     string SerialNumber { get; }
