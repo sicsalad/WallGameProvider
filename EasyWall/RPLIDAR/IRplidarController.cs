@@ -4,6 +4,14 @@ namespace EasyWall.RPLIDAR;
 public interface IRplidarController : IAsyncDisposable, IDisposable
 {
     event EventHandler<RplidarPointEventArgs>? PointReceived;
+    event EventHandler<RplidarDeviationEventArgs>? DeviationDetected;
+    bool IsLearning { get; }
+    int LearnedAngleCount { get; }
+    float DeviationThresholdPercent { get; set; }
+    void StartLearning();
+    void StopLearning();
+    void ClearLearnedDistances();
+    float?[] GetLearnedDistances();
     bool EnableDistanceMap { get; set; }
     int AngleDirection { get; set; }
     float AngleOffsetDegrees { get; set; }
