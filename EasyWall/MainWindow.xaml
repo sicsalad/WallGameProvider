@@ -60,6 +60,17 @@
                         </WrapPanel>
                     </StackPanel>
                 </GroupBox>
+                <GroupBox Header="Tanulás és eltérésfigyelés" Margin="0,10,0,0">
+                    <StackPanel Margin="8">
+                        <TextBlock Text="Eltérési küszöb (%)" Margin="0,0,0,3"/>
+                        <TextBox x:Name="DeviationPercentText" Text="1" Width="85" HorizontalAlignment="Left"/>
+                        <CheckBox x:Name="LearningCheck" Content="Tanuló üzemmód" Margin="0,10,0,5"
+                                  Checked="LearningCheck_Changed" Unchecked="LearningCheck_Changed"/>
+                        <TextBlock x:Name="LearningStatusText" Text="Nincs tanulási adat." TextWrapping="Wrap"/>
+                        <TextBlock Text="Legutóbbi eltérés:" Margin="0,10,0,3"/>
+                        <TextBox x:Name="DeviationText" IsReadOnly="True" TextWrapping="Wrap" MinHeight="52"/>
+                    </StackPanel>
+                </GroupBox>
                 <GroupBox Header="Pontonkénti esemény" Margin="0,10,0,0">
                     <StackPanel Margin="8">
                         <Button Content="Legutóbbi eseménypont kiírása" Click="ShowLastPoint_Click" Padding="8,6"/>
