@@ -1,12 +1,20 @@
-﻿<Window x:Class="EasyWall.MainWindow"
+<Window x:Class="EasyWall.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:EasyWall"
-        mc:Ignorable="d"
-        Title="MainWindow" Height="450" Width="800">
-    <Grid>
-
-    </Grid>
+        Title="EasyWall - RPLIDAR teszt" Height="450" Width="950"
+        MinWidth="650" MinHeight="300">
+    <DockPanel Margin="16">
+        <Button x:Name="ScanButton" DockPanel.Dock="Top"
+                Content="RPLIDAR / USB-soros eszközök keresése"
+                Height="38" Click="ScanButton_Click"/>
+        <TextBlock x:Name="StatusText" DockPanel.Dock="Top"
+                   Margin="0,12,0,8" Text="Keresés indításához nyomd meg a gombot."/>
+        <ListBox x:Name="DevicesListBox" HorizontalContentAlignment="Stretch">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <TextBlock Text="{Binding DisplayText}" TextWrapping="Wrap" Margin="4"/>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
 </Window>
