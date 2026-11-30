@@ -1,24 +1,36 @@
-﻿using System.Text;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
+using EasyWall.RPLIDAR;
 
-namespace EasyWall
+namespace EasyWall;
+
+public partial class MainWindow : Window
 {
-    /// <summary>
-    /// Interaction logic for MainWindow.xaml
-    /// </summary>
-    public partial class MainWindow : Window
+    private readonly IRplidarDeviceDiscovery _discovery = new WindowsRplidarDeviceDiscovery();
+
+    public MainWindow() => InitializeComponent();
+
+    private async void ScanButton_Click(object sender, RoutedEventArgs e)
     {
-        public MainWindow()
+        ScanButton.IsEnabled = false;
+        StatusText.Text = "USB-soros eszközök keresése...";
+        DevicesListBox.ItemsSource = null;
+        try
         {
-            InitializeComponent();
+            var devices = await _discovery.DiscoverAsync();
+            DevicesListBox.ItemsSource = devices;
+            StatusText.Text = devices.Count == 0
+                ? "Nem található COM-portos eszköz. Ellenőrizd az USB-kábelt és a drivert."
+                : $"{devices.Count} COM-portos eszköz található. A LiDAR azonosításához később protokollteszt kell.";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "A keresés sikertelen.";
+            MessageBox.Show(this, ex.Message, "RPLIDAR keresési hiba",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            ScanButton.IsEnabled = true;
         }
     }
 }
