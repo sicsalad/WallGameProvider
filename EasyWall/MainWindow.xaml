@@ -9,7 +9,15 @@
                 Height="38" Click="ScanButton_Click"/>
         <TextBlock x:Name="StatusText" DockPanel.Dock="Top"
                    Margin="0,12,0,8" Text="Keresés indításához nyomd meg a gombot."/>
-        <ListBox x:Name="DevicesListBox" HorizontalContentAlignment="Stretch">
+        <ListBox x:Name="DevicesListBox" HorizontalContentAlignment="Stretch"
+                 SelectionChanged="DevicesListBox_SelectionChanged"
+                 ToolTipService.ShowDuration="60000">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="ToolTip" Value="{Binding Details}"/>
+                    <Setter Property="ToolTipService.ShowDuration" Value="60000"/>
+                </Style>
+            </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>
                 <DataTemplate>
                     <TextBlock Text="{Binding DisplayText}" TextWrapping="Wrap" Margin="4"/>
