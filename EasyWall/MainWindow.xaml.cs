@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using System.Windows.Input;
 using EasyWall.RPLIDAR;
 
 namespace EasyWall;
@@ -18,6 +19,9 @@ public partial class MainWindow : Window
     private bool _watching, _busy, _closing;
     private float _from, _to;
     private double _maxRange = 6000;
+    private float _angleOffset;
+    private int _angleDirection = 1;
+    private bool _syncingAngleControls;
 
     public MainWindow()
     {
@@ -55,6 +59,8 @@ public partial class MainWindow : Window
             _lidar = new RplidarController(device);
             _lidar.PointReceived += OnPoint;
             _lidar.EnableDistanceMap = DistanceMapCheck.IsChecked == true;
+            _lidar.AngleDirection = _angleDirection;
+            _lidar.AngleOffsetDegrees = _angleOffset;
             ControlsBox.IsEnabled = true;
             StatusText.Text = $"Kiválasztva: {device.PortName}. Kapcsolódj az eszközhöz.";
         }
@@ -107,6 +113,60 @@ public partial class MainWindow : Window
         HealthText.Text = HealthString(await l.RefreshHealthAsync()));
     private static string HealthString(RplidarHealth? h) => h is null ? "Nincs adat" :
         $"{h.Status}, hibakód: {h.ErrorCode}, mérve: {h.ReadAt:HH:mm:ss}";
+
+
+    private void ReverseAngle_Changed(object sender, RoutedEventArgs e)
+    {
+        _angleDirection = ReverseAngleCheck.IsChecked == true ? -1 : 1;
+        if (_lidar is not null) _lidar.AngleDirection = _angleDirection;
+        ResetDisplayedMeasurements();
+    }
+
+    private void AngleOffsetSlider_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_syncingAngleControls) return;
+        SetAngleOffset((float)e.NewValue);
+    }
+
+    private void AngleOffsetText_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        ApplyTypedAngleOffset();
+        Keyboard.ClearFocus();
+        e.Handled = true;
+    }
+
+    private void AngleOffsetText_LostFocus(object sender, RoutedEventArgs e) => ApplyTypedAngleOffset();
+
+    private void ApplyTypedAngleOffset()
+    {
+        if (!float.TryParse(AngleOffsetText.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var value)
+            || !float.IsFinite(value) || value < -180 || value > 180)
+        {
+            AngleOffsetText.Text = _angleOffset.ToString("0.##", CultureInfo.CurrentCulture);
+            StatusText.Text = "A szögeltolás -180° és +180° között lehet.";
+            return;
+        }
+        SetAngleOffset(value);
+    }
+
+    private void SetAngleOffset(float degrees)
+    {
+        _angleOffset = degrees;
+        if (_lidar is not null) _lidar.AngleOffsetDegrees = degrees;
+        _syncingAngleControls = true;
+        AngleOffsetSlider.Value = degrees;
+        AngleOffsetText.Text = degrees.ToString("0.##", CultureInfo.CurrentCulture);
+        _syncingAngleControls = false;
+        ResetDisplayedMeasurements();
+    }
+
+    private void ResetDisplayedMeasurements()
+    {
+        lock (_sync) { _lastPoint = null; _intervalPoint = null; }
+        LastPointText.Text = "Várakozás új mérésre...";
+        IntervalText.Text = "Várakozás új mérésre...";
+    }
 
     private void DistanceMap_Changed(object sender, RoutedEventArgs e)
     {
