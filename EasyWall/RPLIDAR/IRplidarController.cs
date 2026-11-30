@@ -3,6 +3,10 @@ namespace EasyWall.RPLIDAR;
 /// <summary>Device object persists across physical disconnects. Live data requires an open connection.</summary>
 public interface IRplidarController : IAsyncDisposable, IDisposable
 {
+    event EventHandler<RplidarPointEventArgs>? PointReceived;
+    bool EnableDistanceMap { get; set; }
+    AngleMeasurement? GetDistanceAtAngle(float angleDegrees, float toleranceDegrees = 0.5f);
+    IReadOnlyList<AngleMeasurement> GetLastCompleteRevolution();
     string SerialNumber { get; }
     string? PortName { get; }
     RplidarInfo? Info { get; }
