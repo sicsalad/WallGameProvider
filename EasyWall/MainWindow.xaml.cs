@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using EasyWall.RPLIDAR;
 
 namespace EasyWall;
@@ -12,7 +13,7 @@ public partial class MainWindow : Window
     private async void ScanButton_Click(object sender, RoutedEventArgs e)
     {
         ScanButton.IsEnabled = false;
-        StatusText.Text = "USB-soros eszközök keresése...";
+        StatusText.Text = "USB-soros eszközök és RPLIDAR keresése...";
         DevicesListBox.ItemsSource = null;
         try
         {
@@ -20,7 +21,7 @@ public partial class MainWindow : Window
             DevicesListBox.ItemsSource = devices;
             StatusText.Text = devices.Count == 0
                 ? "Nem található COM-portos eszköz. Ellenőrizd az USB-kábelt és a drivert."
-                : $"{devices.Count} COM-portos eszköz található. A LiDAR azonosításához később protokollteszt kell.";
+                : $"{devices.Count} COM-portos eszköz; {devices.Count(d => d.Info is not null)} igazolt RPLIDAR. Kattintás: adatok másolása.";
         }
         catch (Exception ex)
         {
@@ -28,9 +29,21 @@ public partial class MainWindow : Window
             MessageBox.Show(this, ex.Message, "RPLIDAR keresési hiba",
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
-        finally
+        finally { ScanButton.IsEnabled = true; }
+    }
+
+    private void DevicesListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (DevicesListBox.SelectedItem is not RplidarDevice device) return;
+        try
         {
-            ScanButton.IsEnabled = true;
+            Clipboard.SetText(device.Details);
+            StatusText.Text = $"{device.PortName} adatai a vágólapra másolva.";
         }
+        catch (System.Runtime.InteropServices.ExternalException ex)
+        {
+            StatusText.Text = $"Nem sikerült a vágólapra másolni: {ex.Message}";
+        }
+        finally { DevicesListBox.SelectedIndex = -1; }
     }
 }
