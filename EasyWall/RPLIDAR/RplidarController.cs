@@ -13,6 +13,55 @@ public sealed class RplidarController : IRplidarController
     private readonly object _pointsLock = new();
     private readonly List<RplidarPoint> _points = new();
     private readonly string _expectedSerial;
+    private readonly List<AngleMeasurement> _currentRevolution = new();
+    private AngleMeasurement[] _lastCompleteRevolution = Array.Empty<AngleMeasurement>();
+    private bool _enableDistanceMap;
+    public event EventHandler<RplidarPointEventArgs>? PointReceived;
+
+    public bool EnableDistanceMap
+    {
+        get { lock (_pointsLock) return _enableDistanceMap; }
+        set
+        {
+            lock (_pointsLock)
+            {
+                _enableDistanceMap = value;
+                _currentRevolution.Clear();
+                _lastCompleteRevolution = Array.Empty<AngleMeasurement>();
+            }
+        }
+    }
+
+    public AngleMeasurement? GetDistanceAtAngle(float angleDegrees, float toleranceDegrees = 0.5f)
+    {
+        if (!float.IsFinite(angleDegrees) || !float.IsFinite(toleranceDegrees) ||
+            toleranceDegrees < 0 || toleranceDegrees > 180)
+            throw new ArgumentOutOfRangeException(nameof(angleDegrees));
+        angleDegrees = ((angleDegrees % 360f) + 360f) % 360f;
+        lock (_pointsLock)
+        {
+            if (!_enableDistanceMap) return null;
+            AngleMeasurement? nearest = null;
+            var minDelta = toleranceDegrees;
+            foreach (var m in _lastCompleteRevolution)
+            {
+                var delta = MathF.Abs(m.ActualAngle - angleDegrees);
+                delta = MathF.Min(delta, 360f - delta);
+                if (delta <= minDelta)
+                {
+                    minDelta = delta;
+                    nearest = m;
+                }
+            }
+            return nearest;
+        }
+    }
+
+    public IReadOnlyList<AngleMeasurement> GetLastCompleteRevolution()
+    {
+        lock (_pointsLock) return _lastCompleteRevolution.ToArray();
+    }
+
     private SerialPort? _port;
     private CancellationTokenSource? _scanCancel;
     private Task? _scanTask;
@@ -143,7 +192,12 @@ public sealed class RplidarController : IRplidarController
             if (descriptor[0] != 0xA5 || descriptor[1] != 0x5A || descriptor[2] != 5 ||
                 descriptor[3] != 0 || descriptor[4] != 0 || descriptor[5] != 0x40 || descriptor[6] != 0x81)
                 throw new InvalidDataException("Invalid SCAN response descriptor.");
-            lock (_pointsLock) _points.Clear();
+            lock (_pointsLock)
+            {
+                _points.Clear();
+                _currentRevolution.Clear();
+                _lastCompleteRevolution = Array.Empty<AngleMeasurement>();
+            }
             _scanCancel = new CancellationTokenSource();
             State = RplidarConnectionState.Scanning;
             _scanTask = Task.Run(() => ReadScanLoop(port, _scanCancel.Token));
@@ -166,10 +220,22 @@ public sealed class RplidarController : IRplidarController
                     (byte)(b[0] >> 2), start);
                 lock (_pointsLock)
                 {
-                    if (start) _points.Clear();
+                    if (start)
+                    {
+                        if (_enableDistanceMap && _currentRevolution.Count > 0)
+                            _lastCompleteRevolution = _currentRevolution.ToArray();
+                        _currentRevolution.Clear();
+                        _points.Clear();
+                    }
                     _points.Add(point);
                     if (_points.Count > 8192) _points.Clear();
+                    if (_enableDistanceMap && point.DistanceMillimeters > 0)
+                        _currentRevolution.Add(new AngleMeasurement(
+                            point.AngleDegrees, point.DistanceMillimeters, DateTimeOffset.UtcNow));
+                    if (_currentRevolution.Count > 8192) _currentRevolution.Clear();
                 }
+                try { PointReceived?.Invoke(this, new RplidarPointEventArgs(point)); }
+                catch (Exception) { /* A subscriber must not terminate acquisition. */ }
             }
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or InvalidOperationException or OperationCanceledException)
