@@ -124,6 +124,8 @@
                         <Line x:Name="RadarHorizontal" Stroke="#34526C" StrokeThickness="1"/>
                         <Line x:Name="RadarVertical" Stroke="#34526C" StrokeThickness="1"/>
                         <Polyline x:Name="RadarShape" Stroke="#44E3A0" StrokeThickness="1.6" Fill="Transparent"/>
+                        <Polyline x:Name="RadarLearnedShape" Stroke="White" StrokeThickness="1.8" Fill="Transparent"/>
+                        <Canvas x:Name="RadarHitLayer" IsHitTestVisible="False"/>
                         <Ellipse x:Name="RadarCenter" Width="8" Height="8" Fill="#FFCC55"/>
                     </Canvas>
                 </Border>
