@@ -5,6 +5,10 @@ public interface IRplidarController : IAsyncDisposable, IDisposable
 {
     event EventHandler<RplidarPointEventArgs>? PointReceived;
     event EventHandler<RplidarDeviationEventArgs>? DeviationDetected;
+    bool HasCoordinateCalibration { get; }
+    IReadOnlyList<RplidarCalibrationPoint> GetCalibrationPoints();
+    void SetCalibrationPoints(IEnumerable<RplidarCalibrationPoint> points);
+    void ClearCalibrationPoints();
     bool IsLearning { get; }
     int LearnedAngleCount { get; }
     float DeviationThresholdPercent { get; set; }
