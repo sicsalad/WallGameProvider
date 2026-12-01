@@ -12,6 +12,8 @@ public sealed class RplidarDeviationEventArgs(
     public float ReferenceDistanceMillimeters { get; } = referenceDistanceMillimeters;
     public float DifferenceMillimeters { get; } = differenceMillimeters;
     public float DifferencePercent { get; } = differencePercent;
+    public double? X { get; init; }
+    public double? Y { get; init; }
 }
 
 public sealed record RplidarLearnedProfile(
