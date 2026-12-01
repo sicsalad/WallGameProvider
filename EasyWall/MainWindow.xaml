@@ -73,21 +73,31 @@
                 </GroupBox>
                 <GroupBox Header="XY referenciapont-tanítás" Margin="0,10,0,0">
                     <StackPanel Margin="8">
-                        <TextBlock Text="A radarképen kattintva is felvehetsz pontokat." TextWrapping="Wrap" Margin="0,0,0,6"/>
-                        <TextBlock Text="Célkoordináták (X, Y)" Margin="0,0,0,4"/>
+                        <TextBlock Text="Pont sorszáma és a saját koordinátáid" TextWrapping="Wrap" Margin="0,0,0,5"/>
                         <WrapPanel>
-                            <TextBox x:Name="ReferenceXText" Width="78" Text="0" Margin="0,0,6,0"/>
-                            <TextBox x:Name="ReferenceYText" Width="78" Text="0"/>
+                            <TextBlock Text="Pont:" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ReferenceNumberText" Width="45" Text="1" Margin="4,0,10,0"
+                                     LostFocus="ReferenceFields_LostFocus" KeyDown="ReferenceFields_KeyDown"/>
+                            <TextBlock Text="X:" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ReferenceXText" Width="65" Text="0" Margin="4,0,7,0"
+                                     LostFocus="ReferenceFields_LostFocus" KeyDown="ReferenceFields_KeyDown"/>
+                            <TextBlock Text="Y:" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ReferenceYText" Width="65" Text="0" Margin="4,0,0,0"
+                                     LostFocus="ReferenceFields_LostFocus" KeyDown="ReferenceFields_KeyDown"/>
                         </WrapPanel>
-                        <WrapPanel Margin="0,7,0,0">
-                            <Button Content="Új tanítás" Click="BeginCoordinates_Click" Padding="7,5" Margin="0,0,5,0"/>
-                            <Button Content="Pont rögzítése" Click="CaptureCoordinate_Click" Padding="7,5"/>
+                        <Button Content="Új tanítás" Click="BeginCoordinates_Click" Padding="7,5" Margin="0,8,0,0"/>
+                        <WrapPanel Margin="0,6,0,0">
+                            <Button Content="Pont rögzítése (térképkattintás)" Click="CaptureCoordinate_Click" Padding="7,5"/>
                         </WrapPanel>
                         <WrapPanel Margin="0,6,0,0">
-                            <Button Content="Utolsó törlése" Click="UndoCoordinate_Click" Padding="7,5" Margin="0,0,5,0"/>
+                            <Button Content="Érintés rögzítése (LiDAR)" Click="CaptureTouchCoordinate_Click" Padding="7,5"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,6,0,0">
+                            <Button Content="Pont törlése" Click="DeleteCoordinate_Click" Padding="7,5" Margin="0,0,5,0"/>
                             <Button Content="Tanulás kész" Click="FinishCoordinates_Click" Padding="7,5"/>
                         </WrapPanel>
-                        <ListBox x:Name="CalibrationPointsList" Height="98" Margin="0,7,0,4"/>
+                        <ListBox x:Name="CalibrationPointsList" Height="110" Margin="0,7,0,4"
+                                 SelectionChanged="CalibrationPointsList_SelectionChanged"/>
                         <TextBlock x:Name="CoordinateStatusText" Text="Nincs XY kalibráció." TextWrapping="Wrap"/>
                     </StackPanel>
                 </GroupBox>
