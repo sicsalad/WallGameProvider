@@ -5,7 +5,7 @@ namespace EasyWall.RPLIDAR;
 
 /// <summary>Pairs a LiDAR polar hit with a user-supplied wall coordinate (in user units).</summary>
 public sealed record RplidarCalibrationPoint(
-    float AngleDegrees, float DistanceMillimeters, double X, double Y);
+    float AngleDegrees, float DistanceMillimeters, double X, double Y, int Number = 0);
 
 public sealed record RplidarCalibrationProfile(
     string SerialNumber, int AngleDirection, float AngleOffsetDegrees,
