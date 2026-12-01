@@ -14,6 +14,16 @@ public sealed class RplidarController : IRplidarController
     private readonly List<RplidarPoint> _points = new();
     private readonly string _expectedSerial;
     private readonly RplidarLearning _learning = new();
+    private readonly RplidarCoordinateCalibration _coordinates = new();
+    public bool HasCoordinateCalibration => _coordinates.IsCalibrated;
+    public IReadOnlyList<RplidarCalibrationPoint> GetCalibrationPoints() => _coordinates.GetPoints();
+    public void SetCalibrationPoints(IEnumerable<RplidarCalibrationPoint> points)
+    {
+        ThrowIfDisposed();
+        _coordinates.SetPoints(points);
+        RplidarCoordinateCalibration.Save(_expectedSerial, AngleDirection, AngleOffsetDegrees, _coordinates.GetPoints());
+    }
+    public void ClearCalibrationPoints() { ThrowIfDisposed(); _coordinates.Clear(); }
     public event EventHandler<RplidarDeviationEventArgs>? DeviationDetected;
     public bool IsLearning => _learning.IsLearning;
     public int LearnedAngleCount => _learning.LearnedAngleCount;
@@ -48,6 +58,7 @@ public sealed class RplidarController : IRplidarController
                 _angleDirection = value;
                 ClearMeasurements();
                 RestoreMatchingProfile();
+                RestoreMatchingCoordinates();
             }
         }
     }
@@ -64,6 +75,8 @@ public sealed class RplidarController : IRplidarController
                 if (_angleOffsetDegrees == value) return;
                 _angleOffsetDegrees = value;
                 ClearMeasurements();
+                RestoreMatchingProfile();
+                RestoreMatchingCoordinates();
             }
         }
     }
@@ -75,6 +88,15 @@ public sealed class RplidarController : IRplidarController
         if (profile is not null && profile.SerialNumber == _expectedSerial &&
             profile.AngleDirection == _angleDirection && profile.AngleOffsetDegrees == _angleOffsetDegrees)
             _learning.Load(profile.DistancesMillimeters);
+    }
+
+    private void RestoreMatchingCoordinates()
+    {
+        _coordinates.Clear();
+        var profile = RplidarCoordinateCalibration.TryLoad(_expectedSerial);
+        if (profile is not null && profile.SerialNumber == _expectedSerial &&
+            profile.AngleDirection == _angleDirection && profile.AngleOffsetDegrees == _angleOffsetDegrees)
+            _coordinates.SetPoints(profile.Points);
     }
 
     private void ClearMeasurements()
@@ -154,6 +176,7 @@ public sealed class RplidarController : IRplidarController
         Info = discovered.Info;
         PortName = discovered.PortName;
         RestoreMatchingProfile();
+        RestoreMatchingCoordinates();
     }
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
@@ -314,6 +337,11 @@ public sealed class RplidarController : IRplidarController
                 var deviation = _learning.Process(point);
                 if (deviation is not null)
                 {
+                    var xy = _coordinates.Transform(deviation.AngleDegrees, deviation.DistanceMillimeters);
+                    if (xy is { } position)
+                        deviation = new RplidarDeviationEventArgs(deviation.AngleDegrees, deviation.DistanceMillimeters,
+                            deviation.ReferenceDistanceMillimeters, deviation.DifferenceMillimeters, deviation.DifferencePercent)
+                        { X = position.X, Y = position.Y };
                     try { DeviationDetected?.Invoke(this, deviation); }
                     catch (Exception) { /* Subscriber exceptions must not stop acquisition. */ }
                 }
