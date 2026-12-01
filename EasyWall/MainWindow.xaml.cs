@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using System.Windows.Input;
+using System.Windows.Shapes;
 using EasyWall.RPLIDAR;
 
 namespace EasyWall;
@@ -22,6 +23,8 @@ public partial class MainWindow : Window
     private readonly List<RplidarCalibrationPoint> _draftCalibration = [];
     private bool _coordinateLearning;
     private readonly Queue<string> _pendingHits = new();
+    private readonly Queue<(float Angle, float Distance, DateTimeOffset Time)> _pendingHitMarkers = new();
+    private readonly List<(float Angle, float Distance, DateTimeOffset Time)> _activeHitMarkers = new();
     private readonly ObservableCollection<string> _hitItems = new();
     private bool _watching, _busy, _closing;
     private float _from, _to;
@@ -69,7 +72,8 @@ public partial class MainWindow : Window
             _lidar = new RplidarController(device);
             _lidar.PointReceived += OnPoint;
             _lidar.DeviationDetected += OnDeviation;
-            _lidar.EnableDistanceMap = DistanceMapCheck.IsChecked == true;
+            DistanceMapCheck.IsChecked = true;
+            _lidar.EnableDistanceMap = true;
             _lidar.AngleDirection = _angleDirection;
             _lidar.AngleOffsetDegrees = _angleOffset;
             ControlsBox.IsEnabled = true;
@@ -105,6 +109,8 @@ public partial class MainWindow : Window
             var xy = e.X.HasValue && e.Y.HasValue
                 ? $"X={e.X.Value:F1}, Y={e.Y.Value:F1}"
                 : "XY: nincs kalibrálva";
+            _pendingHitMarkers.Enqueue((e.AngleDegrees, e.DistanceMillimeters, DateTimeOffset.UtcNow));
+            while (_pendingHitMarkers.Count > 500) _pendingHitMarkers.Dequeue();
             _pendingHits.Enqueue($"{DateTime.Now:HH:mm:ss.fff} | {xy} | {e.AngleDegrees:F2}° | {e.DistanceMillimeters:F1} mm");
             while (_pendingHits.Count > 500) _pendingHits.Dequeue();
         }
@@ -339,6 +345,14 @@ public partial class MainWindow : Window
         }
         while (_hitItems.Count > 200) _hitItems.RemoveAt(_hitItems.Count - 1);
         lock (_sync)
+        {
+            while (_pendingHitMarkers.Count > 0)
+                _activeHitMarkers.Add(_pendingHitMarkers.Dequeue());
+        }
+        var now = DateTimeOffset.UtcNow;
+        _activeHitMarkers.RemoveAll(m => now - m.Time >= TimeSpan.FromMilliseconds(1500));
+        if (_activeHitMarkers.Count > 500) _activeHitMarkers.RemoveRange(0, _activeHitMarkers.Count - 500);
+        lock (_sync)
             if (_lastDeviation is { } deviation)
                 DeviationText.Text = $"Távolság a LiDAR középpontjától: {deviation.DistanceMillimeters:F1} mm | Szög: {deviation.AngleDegrees:F2}°";
         lock (_sync)
@@ -356,10 +370,37 @@ public partial class MainWindow : Window
         RadarVertical.Y1 = cy - radius; RadarVertical.Y2 = cy + radius;
         RadarVertical.X1 = RadarVertical.X2 = cx;
         Canvas.SetLeft(RadarCenter, cx - 4); Canvas.SetTop(RadarCenter, cy - 4);
+        RadarHitLayer.Children.Clear();
+        foreach (var hit in _activeHitMarkers)
+        {
+            if (hit.Distance <= 0 || hit.Distance > _maxRange) continue;
+            var angle = hit.Angle * Math.PI / 180d;
+            var distance = hit.Distance / _maxRange * radius;
+            var marker = new Ellipse { Width = 8, Height = 8, Fill = Brushes.Red };
+            Canvas.SetLeft(marker, cx + distance * Math.Cos(angle) - 4);
+            Canvas.SetTop(marker, cy - distance * Math.Sin(angle) - 4);
+            RadarHitLayer.Children.Add(marker);
+        }
+
+        // The learned contour is independent of the live map toggle and remains visible.
+        var learned = _lidar?.GetLearnedDistances();
+        var learnedPoints = new PointCollection();
+        if (learned is not null)
+        {
+            for (var i = 0; i < 360; i++)
+            {
+                if (learned[i] is not { } distance || distance <= 0 || distance > _maxRange) continue;
+                var angle = (i + 0.5) * Math.PI / 180d;
+                var r = distance / _maxRange * radius;
+                learnedPoints.Add(new Point(cx + r * Math.Cos(angle), cy - r * Math.Sin(angle)));
+            }
+        }
+        RadarLearnedShape.Points = learnedPoints;
+
         if (_lidar?.EnableDistanceMap != true)
         {
             RadarShape.Points.Clear();
-            RadarInfoText.Text = "Térkép kikapcsolva.";
+            RadarInfoText.Text = $"Zöld térkép kikapcsolva | tanult: {learnedPoints.Count}/360 fok";
             return;
         }
         var measurements = _lidar.GetLastCompleteRevolution()
@@ -372,9 +413,8 @@ public partial class MainWindow : Window
             var r = m.DistanceMillimeters / _maxRange * radius;
             points.Add(new Point(cx + r * Math.Cos(a), cy - r * Math.Sin(a)));
         }
-        // Open contour: do not imply continuity across unmeasured angles.
         RadarShape.Points = points;
-        RadarInfoText.Text = $"{measurements.Length} pont az utolsó teljes körből | skála: {_maxRange:0} mm";
+        RadarInfoText.Text = $"Zöld: {measurements.Length} pont | fehér: {learnedPoints.Count} fok | skála: {_maxRange:0} mm";
     }
 
     private static void Circle(System.Windows.Shapes.Ellipse ellipse, double cx, double cy, double r)
@@ -394,7 +434,8 @@ public partial class MainWindow : Window
         previous.DeviationDetected -= OnDeviation;
         _coordinateLearning = false;
         _draftCalibration.Clear();
-        lock (_sync) { _lastDeviation = null; _pendingHits.Clear(); }
+        lock (_sync) { _lastDeviation = null; _pendingHits.Clear(); _pendingHitMarkers.Clear(); }
+        _activeHitMarkers.Clear();
         _hitItems.Clear();
         RefreshCalibrationList();
         if (previous.IsLearning) previous.StopLearning();
