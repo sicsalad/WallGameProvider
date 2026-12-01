@@ -370,6 +370,8 @@ public partial class MainWindow : Window
         RadarVertical.Y1 = cy - radius; RadarVertical.Y2 = cy + radius;
         RadarVertical.X1 = RadarVertical.X2 = cx;
         Canvas.SetLeft(RadarCenter, cx - 4); Canvas.SetTop(RadarCenter, cy - 4);
+        RadarHitLayer.Width = w;
+        RadarHitLayer.Height = h;
         RadarHitLayer.Children.Clear();
         foreach (var hit in _activeHitMarkers)
         {
