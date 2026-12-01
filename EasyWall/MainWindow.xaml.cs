@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private DateTimeOffset _lastDeviationAt;
     private readonly List<RplidarCalibrationPoint> _draftCalibration = [];
     private bool _coordinateLearning;
+    private bool _coordinateClickMode;
     private readonly Queue<string> _pendingHits = new();
     private readonly Queue<(float Angle, float Distance, DateTimeOffset Time)> _pendingHitMarkers = new();
     private readonly List<(float Angle, float Distance, DateTimeOffset Time)> _activeHitMarkers = new();
@@ -122,6 +123,7 @@ public partial class MainWindow : Window
         if (_lidar is null) { StatusText.Text = "Előbb válassz LiDAR-t."; return; }
         _draftCalibration.Clear();
         _coordinateLearning = true;
+        _coordinateClickMode = true;
         RefreshCalibrationList();
         CoordinateStatusText.Text = "Tanítás aktív: érintsd meg a célpontot, majd rögzítsd.";
     }
@@ -146,6 +148,7 @@ public partial class MainWindow : Window
             StatusText.Text = "Nincs friss találat (2 másodpercen belüli kell)."; return;
         }
         _draftCalibration.Add(new RplidarCalibrationPoint(hit.AngleDegrees, hit.DistanceMillimeters, x, y));
+        _coordinateClickMode = false;
         RefreshCalibrationList();
         CoordinateStatusText.Text = $"Rögzítve: {_draftCalibration.Count} pont. Add meg a következő XY-t.";
     }
@@ -164,9 +167,71 @@ public partial class MainWindow : Window
         {
             _lidar.SetCalibrationPoints(_draftCalibration);
             _coordinateLearning = false;
+            _coordinateClickMode = false;
             CoordinateStatusText.Text = $"XY tanítás kész: {_draftCalibration.Count} pont mentve.";
         }
         catch (Exception ex) { Error(ex); }
+    }
+
+
+    private void RadarClickLayer_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!_coordinateLearning || !_coordinateClickMode || _lidar is null) return;
+        var width = RadarCanvas.ActualWidth;
+        var height = RadarCanvas.ActualHeight;
+        if (width < 20 || height < 20) return;
+        var centerX = width / 2d;
+        var centerY = height / 2d;
+        var radius = Math.Max(1d, Math.Min(width, height) / 2d - 20d);
+        var position = e.GetPosition(RadarCanvas);
+        var dx = position.X - centerX;
+        var dy = centerY - position.Y;
+        var pixels = Math.Sqrt(dx * dx + dy * dy);
+        if (pixels > radius || pixels < 0.01)
+        {
+            StatusText.Text = "A radarkörön belül, de a középponton kívül kattints.";
+            return;
+        }
+        // Clicked screen point -> LiDAR polar coordinates using the current radar scale.
+        var angle = (float)((Math.Atan2(dy, dx) * 180d / Math.PI + 360d) % 360d);
+        var distance = (float)(pixels / radius * _maxRange);
+        // Screen XY is expressed in Canvas pixels, with origin at its top-left.
+        var x = position.X;
+        var y = position.Y;
+        _draftCalibration.Add(new RplidarCalibrationPoint(angle, distance, x, y));
+        ReferenceXText.Text = x.ToString("0.##", CultureInfo.CurrentCulture);
+        ReferenceYText.Text = y.ToString("0.##", CultureInfo.CurrentCulture);
+        RefreshCalibrationList();
+        CoordinateStatusText.Text = $"{_draftCalibration.Count}. pont: X={x:F1}, Y={y:F1} képernyőpixel; {angle:F1}°, {distance:F0} mm.";
+        e.Handled = true;
+    }
+
+    private void RenderReferenceMarkers(double width, double height, double radius)
+    {
+        RadarReferenceLayer.Width = width;
+        RadarReferenceLayer.Height = height;
+        RadarReferenceLayer.Children.Clear();
+        var cx = width / 2d;
+        var cy = height / 2d;
+        for (var i = 0; i < _draftCalibration.Count; i++)
+        {
+            var p = _draftCalibration[i];
+            var radians = p.AngleDegrees * Math.PI / 180d;
+            var r = p.DistanceMillimeters / _maxRange * radius;
+            var x = cx + r * Math.Cos(radians);
+            var y = cy - r * Math.Sin(radians);
+            if (r > radius) continue;
+            var marker = new Ellipse { Width = 18, Height = 18, Fill = Brushes.Gold,
+                Stroke = Brushes.Black, StrokeThickness = 1 };
+            Canvas.SetLeft(marker, x - 9);
+            Canvas.SetTop(marker, y - 9);
+            RadarReferenceLayer.Children.Add(marker);
+            var label = new TextBlock { Text = (i + 1).ToString(CultureInfo.InvariantCulture),
+                Foreground = Brushes.Black, FontSize = 11, FontWeight = FontWeights.Bold };
+            Canvas.SetLeft(label, x - 3.5);
+            Canvas.SetTop(label, y - 8);
+            RadarReferenceLayer.Children.Add(label);
+        }
     }
 
     private void RefreshCalibrationList()
@@ -370,6 +435,9 @@ public partial class MainWindow : Window
         RadarVertical.Y1 = cy - radius; RadarVertical.Y2 = cy + radius;
         RadarVertical.X1 = RadarVertical.X2 = cx;
         Canvas.SetLeft(RadarCenter, cx - 4); Canvas.SetTop(RadarCenter, cy - 4);
+        RadarClickLayer.Width = w;
+        RadarClickLayer.Height = h;
+        RenderReferenceMarkers(w, h, radius);
         RadarHitLayer.Width = w;
         RadarHitLayer.Height = h;
         RadarHitLayer.Children.Clear();
@@ -435,6 +503,7 @@ public partial class MainWindow : Window
         previous.PointReceived -= OnPoint;
         previous.DeviationDetected -= OnDeviation;
         _coordinateLearning = false;
+        _coordinateClickMode = false;
         _draftCalibration.Clear();
         lock (_sync) { _lastDeviation = null; _pendingHits.Clear(); _pendingHitMarkers.Clear(); }
         _activeHitMarkers.Clear();
