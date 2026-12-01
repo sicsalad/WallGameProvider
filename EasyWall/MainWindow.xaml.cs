@@ -80,7 +80,7 @@ public partial class MainWindow : Window
             ControlsBox.IsEnabled = true;
             _coordinateLearning = false;
             _draftCalibration.Clear();
-            _draftCalibration.AddRange(_lidar.GetCalibrationPoints());
+            _draftCalibration.AddRange(_lidar.GetCalibrationPoints().Select((p, i) => p.Number > 0 ? p : p with { Number = i + 1 }));
             RefreshCalibrationList();
             LearningStatusText.Text = $"Eltárolt referencia: {_lidar.LearnedAngleCount}/360 fok.";
             StatusText.Text = $"Kiválasztva: {device.PortName}. Kapcsolódj az eszközhöz.";
@@ -118,46 +118,99 @@ public partial class MainWindow : Window
     }
 
 
+    private bool TryReferenceFields(out int number, out double x, out double y)
+    {
+        if (!int.TryParse(ReferenceNumberText.Text, out number) || number < 1 ||
+            !double.TryParse(ReferenceXText.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out x) ||
+            !double.TryParse(ReferenceYText.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out y) ||
+            !double.IsFinite(x) || !double.IsFinite(y))
+        {
+            StatusText.Text = "Adj meg pozitív egész pontszámot és érvényes X, Y koordinátát.";
+            return false;
+        }
+        return true;
+    }
+
+    private int PointNumber(RplidarCalibrationPoint p, int index) => p.Number > 0 ? p.Number : index + 1;
+
+    private void UpsertReference(int number, double x, double y, float angle, float distance)
+    {
+        var index = _draftCalibration.FindIndex((p) => p.Number == number);
+        var point = new RplidarCalibrationPoint(angle, distance, x, y, number);
+        if (index >= 0) _draftCalibration[index] = point;
+        else _draftCalibration.Add(point);
+        RefreshCalibrationList();
+        CoordinateStatusText.Text = $"Pont {number}: X={x:0.##}, Y={y:0.##}; LiDAR {angle:0.##}°, {distance:0.#} mm.";
+    }
+
     private void BeginCoordinates_Click(object sender, RoutedEventArgs e)
     {
         if (_lidar is null) { StatusText.Text = "Előbb válassz LiDAR-t."; return; }
-        _draftCalibration.Clear();
         _coordinateLearning = true;
-        _coordinateClickMode = true;
-        RefreshCalibrationList();
-        CoordinateStatusText.Text = "Tanítás aktív: érintsd meg a célpontot, majd rögzítsd.";
+        _coordinateClickMode = false;
+        CoordinateStatusText.Text = "Tanítás aktív. Add meg a pontszámot és a saját XY értékeidet.";
     }
 
     private void CaptureCoordinate_Click(object sender, RoutedEventArgs e)
     {
-        if (!_coordinateLearning || _lidar is null)
-        {
-            StatusText.Text = "Előbb indítsd el az XY tanítást."; return;
-        }
-        if (!double.TryParse(ReferenceXText.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var x)
-            || !double.TryParse(ReferenceYText.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var y)
-            || !double.IsFinite(x) || !double.IsFinite(y))
-        {
-            StatusText.Text = "Érvényes X és Y számot adj meg."; return;
-        }
-        RplidarDeviationEventArgs? hit;
-        DateTimeOffset hitAt;
-        lock (_sync) { hit = _lastDeviation; hitAt = _lastDeviationAt; }
-        if (hit is null || DateTimeOffset.UtcNow - hitAt > TimeSpan.FromSeconds(2))
-        {
-            StatusText.Text = "Nincs friss találat (2 másodpercen belüli kell)."; return;
-        }
-        _draftCalibration.Add(new RplidarCalibrationPoint(hit.AngleDegrees, hit.DistanceMillimeters, x, y));
-        _coordinateClickMode = false;
-        RefreshCalibrationList();
-        CoordinateStatusText.Text = $"Rögzítve: {_draftCalibration.Count} pont. Add meg a következő XY-t.";
+        if (_lidar is null || !_coordinateLearning) { StatusText.Text = "Előbb indítsd az XY tanítást."; return; }
+        if (!TryReferenceFields(out _, out _, out _)) return;
+        _coordinateClickMode = true;
+        CoordinateStatusText.Text = "Most kattints a radartérképen a kijelölt pont helyére. Újabb kattintás felülírja ugyanazt a pontot.";
     }
 
-    private void UndoCoordinate_Click(object sender, RoutedEventArgs e)
+    private void CaptureTouchCoordinate_Click(object sender, RoutedEventArgs e)
     {
-        if (!_coordinateLearning || _draftCalibration.Count == 0) return;
-        _draftCalibration.RemoveAt(_draftCalibration.Count - 1);
+        if (_lidar is null || !_coordinateLearning) { StatusText.Text = "Előbb indítsd az XY tanítást."; return; }
+        if (!TryReferenceFields(out var number, out var x, out var y)) return;
+        RplidarDeviationEventArgs? hit;
+        DateTimeOffset time;
+        lock (_sync) { hit = _lastDeviation; time = _lastDeviationAt; }
+        if (hit is null || DateTimeOffset.UtcNow - time > TimeSpan.FromSeconds(2))
+        {
+            StatusText.Text = "Nincs friss LiDAR-találat (2 másodpercen belüli szükséges).";
+            return;
+        }
+        UpsertReference(number, x, y, hit.AngleDegrees, hit.DistanceMillimeters);
+    }
+
+    private void DeleteCoordinate_Click(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(ReferenceNumberText.Text, out var number) || number < 1) return;
+        _draftCalibration.RemoveAll(p => p.Number == number);
         RefreshCalibrationList();
+        CoordinateStatusText.Text = $"A(z) {number}. pont törölve a szerkesztett listából. Mentéshez: Tanulás kész.";
+    }
+
+    private void ReferenceFields_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        ApplyReferenceCoordinateEdit();
+        Keyboard.ClearFocus();
+        e.Handled = true;
+    }
+
+    private void ReferenceFields_LostFocus(object sender, RoutedEventArgs e) => ApplyReferenceCoordinateEdit();
+
+    private void ApplyReferenceCoordinateEdit()
+    {
+        if (!_uiReady || !_coordinateLearning) return;
+        if (!TryReferenceFields(out var number, out var x, out var y)) return;
+        var index = _draftCalibration.FindIndex(p => p.Number == number);
+        if (index < 0) return;
+        _draftCalibration[index] = _draftCalibration[index] with { X = x, Y = y };
+        RefreshCalibrationList();
+    }
+
+    private void CalibrationPointsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_uiReady || CalibrationPointsList.SelectedIndex < 0) return;
+        var index = CalibrationPointsList.SelectedIndex;
+        if (index >= _draftCalibration.Count) return;
+        var point = _draftCalibration.OrderBy(p => p.Number).ElementAt(index);
+        ReferenceNumberText.Text = point.Number.ToString(CultureInfo.CurrentCulture);
+        ReferenceXText.Text = point.X.ToString("0.##", CultureInfo.CurrentCulture);
+        ReferenceYText.Text = point.Y.ToString("0.##", CultureInfo.CurrentCulture);
     }
 
     private void FinishCoordinates_Click(object sender, RoutedEventArgs e)
@@ -165,18 +218,19 @@ public partial class MainWindow : Window
         if (!_coordinateLearning || _lidar is null) return;
         try
         {
+            ApplyReferenceCoordinateEdit();
             _lidar.SetCalibrationPoints(_draftCalibration);
             _coordinateLearning = false;
             _coordinateClickMode = false;
-            CoordinateStatusText.Text = $"XY tanítás kész: {_draftCalibration.Count} pont mentve.";
+            CoordinateStatusText.Text = $"XY tanítás kész: {_draftCalibration.Count} számozott pont mentve.";
         }
         catch (Exception ex) { Error(ex); }
     }
 
-
     private void RadarClickLayer_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (!_coordinateLearning || !_coordinateClickMode || _lidar is null) return;
+        if (!TryReferenceFields(out var number, out var x, out var y)) return;
         var width = RadarCanvas.ActualWidth;
         var height = RadarCanvas.ActualHeight;
         if (width < 20 || height < 20) return;
@@ -192,17 +246,9 @@ public partial class MainWindow : Window
             StatusText.Text = "A radarkörön belül, de a középponton kívül kattints.";
             return;
         }
-        // Clicked screen point -> LiDAR polar coordinates using the current radar scale.
         var angle = (float)((Math.Atan2(dy, dx) * 180d / Math.PI + 360d) % 360d);
         var distance = (float)(pixels / radius * _maxRange);
-        // Screen XY is expressed in Canvas pixels, with origin at its top-left.
-        var x = position.X;
-        var y = position.Y;
-        _draftCalibration.Add(new RplidarCalibrationPoint(angle, distance, x, y));
-        ReferenceXText.Text = x.ToString("0.##", CultureInfo.CurrentCulture);
-        ReferenceYText.Text = y.ToString("0.##", CultureInfo.CurrentCulture);
-        RefreshCalibrationList();
-        CoordinateStatusText.Text = $"{_draftCalibration.Count}. pont: X={x:F1}, Y={y:F1} képernyőpixel; {angle:F1}°, {distance:F0} mm.";
+        UpsertReference(number, x, y, angle, distance);
         e.Handled = true;
     }
 
@@ -213,22 +259,21 @@ public partial class MainWindow : Window
         RadarReferenceLayer.Children.Clear();
         var cx = width / 2d;
         var cy = height / 2d;
-        for (var i = 0; i < _draftCalibration.Count; i++)
+        foreach (var p in _draftCalibration)
         {
-            var p = _draftCalibration[i];
             var radians = p.AngleDegrees * Math.PI / 180d;
             var r = p.DistanceMillimeters / _maxRange * radius;
             var x = cx + r * Math.Cos(radians);
             var y = cy - r * Math.Sin(radians);
             if (r > radius) continue;
-            var marker = new Ellipse { Width = 18, Height = 18, Fill = Brushes.Gold,
+            var marker = new Ellipse { Width = 22, Height = 22, Fill = Brushes.Gold,
                 Stroke = Brushes.Black, StrokeThickness = 1 };
-            Canvas.SetLeft(marker, x - 9);
-            Canvas.SetTop(marker, y - 9);
+            Canvas.SetLeft(marker, x - 11);
+            Canvas.SetTop(marker, y - 11);
             RadarReferenceLayer.Children.Add(marker);
-            var label = new TextBlock { Text = (i + 1).ToString(CultureInfo.InvariantCulture),
+            var label = new TextBlock { Text = p.Number.ToString(CultureInfo.InvariantCulture),
                 Foreground = Brushes.Black, FontSize = 11, FontWeight = FontWeights.Bold };
-            Canvas.SetLeft(label, x - 3.5);
+            Canvas.SetLeft(label, x - (p.Number >= 10 ? 7 : 3.5));
             Canvas.SetTop(label, y - 8);
             RadarReferenceLayer.Children.Add(label);
         }
@@ -236,8 +281,8 @@ public partial class MainWindow : Window
 
     private void RefreshCalibrationList()
     {
-        CalibrationPointsList.ItemsSource = _draftCalibration
-            .Select((p, i) => $"{i + 1}. X={p.X:0.##}, Y={p.Y:0.##}  |  {p.AngleDegrees:0.##}°, {p.DistanceMillimeters:0.#} mm")
+        CalibrationPointsList.ItemsSource = _draftCalibration.OrderBy(p => p.Number)
+            .Select(p => $"{p.Number}. X={p.X:0.##}, Y={p.Y:0.##} | {p.AngleDegrees:0.##}°, {p.DistanceMillimeters:0.#} mm")
             .ToArray();
         if (!_coordinateLearning)
             CoordinateStatusText.Text = _lidar?.HasCoordinateCalibration == true
