@@ -16,6 +16,7 @@ public interface IRplidarController : IAsyncDisposable, IDisposable
     void StopLearning();
     void ClearLearnedDistances();
     float?[] GetLearnedDistances();
+    void LoadLearnedDistances(float?[] distances);
     bool EnableDistanceMap { get; set; }
     int AngleDirection { get; set; }
     float AngleOffsetDegrees { get; set; }
