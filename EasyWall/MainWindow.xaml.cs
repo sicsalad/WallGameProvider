@@ -120,6 +120,9 @@ public partial class MainWindow : Window
 
     private bool TryReferenceFields(out int number, out double x, out double y)
     {
+        number = 0;
+        x = 0;
+        y = 0;
         if (!int.TryParse(ReferenceNumberText.Text, out number) || number < 1 ||
             !double.TryParse(ReferenceXText.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out x) ||
             !double.TryParse(ReferenceYText.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out y) ||
