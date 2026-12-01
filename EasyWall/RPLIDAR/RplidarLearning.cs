@@ -20,11 +20,11 @@ public sealed record RplidarLearnedProfile(
     string SerialNumber, int AngleDirection, float AngleOffsetDegrees,
     float?[] DistancesMillimeters);
 
-/// <summary>One-degree bins; median of valid measurements is used as the stationary reference.</summary>
+/// <summary>One-degree bins; the minimum valid distance observed during learning is retained.</summary>
 public sealed class RplidarLearning
 {
     private readonly object _sync = new();
-    private readonly List<float>[] _samples = Enumerable.Range(0, 360).Select(_ => new List<float>()).ToArray();
+    private readonly float?[] _learningMinima = new float?[360];
     private readonly float?[] _reference = new float?[360];
     private bool _learning;
     private float _thresholdPercent = 1f;
@@ -46,7 +46,7 @@ public sealed class RplidarLearning
     {
         lock (_sync)
         {
-            foreach (var list in _samples) list.Clear();
+            Array.Clear(_learningMinima);
             _learning = true;
         }
     }
@@ -59,14 +59,10 @@ public sealed class RplidarLearning
             _learning = false;
             for (var i = 0; i < 360; i++)
             {
-                if (_samples[i].Count == 0) continue;
-                _samples[i].Sort();
-                var n = _samples[i].Count;
-                _reference[i] = n % 2 == 1
-                    ? _samples[i][n / 2]
-                    : (_samples[i][n / 2 - 1] + _samples[i][n / 2]) / 2f;
-                _samples[i].Clear();
+                if (_learningMinima[i] is { } minimum)
+                    _reference[i] = minimum;
             }
+            Array.Clear(_learningMinima);
         }
     }
 
@@ -75,7 +71,7 @@ public sealed class RplidarLearning
         lock (_sync)
         {
             _learning = false;
-            foreach (var list in _samples) list.Clear();
+            Array.Clear(_learningMinima);
             Array.Clear(_reference);
         }
     }
@@ -89,14 +85,15 @@ public sealed class RplidarLearning
         {
             if (_learning)
             {
-                // Bounded storage: at most 256 measurements per degree.
-                if (_samples[index].Count < 256) _samples[index].Add(point.DistanceMillimeters);
+                if (_learningMinima[index] is not { } current || point.DistanceMillimeters < current)
+                    _learningMinima[index] = point.DistanceMillimeters;
                 return null;
             }
             if (_reference[index] is not { } baseline || baseline <= 0) return null;
             var difference = point.DistanceMillimeters - baseline;
             var percent = difference / baseline * 100f;
-            if (MathF.Abs(percent) < _thresholdPercent) return null;
+            // A hit is an object closer than the learned minimum, not a farther return.
+            if (percent > -_thresholdPercent) return null;
             return new RplidarDeviationEventArgs(point.AngleDegrees, point.DistanceMillimeters,
                 baseline, difference, percent);
         }
@@ -111,7 +108,7 @@ public sealed class RplidarLearning
         lock (_sync)
         {
             _learning = false;
-            foreach (var list in _samples) list.Clear();
+            Array.Clear(_learningMinima);
             Array.Copy(distances, _reference, 360);
         }
     }
