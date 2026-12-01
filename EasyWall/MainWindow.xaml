@@ -73,6 +73,7 @@
                 </GroupBox>
                 <GroupBox Header="XY referenciapont-tanítás" Margin="0,10,0,0">
                     <StackPanel Margin="8">
+                        <TextBlock Text="A radarképen kattintva is felvehetsz pontokat." TextWrapping="Wrap" Margin="0,0,0,6"/>
                         <TextBlock Text="Célkoordináták (X, Y)" Margin="0,0,0,4"/>
                         <WrapPanel>
                             <TextBox x:Name="ReferenceXText" Width="78" Text="0" Margin="0,0,6,0"/>
@@ -126,6 +127,8 @@
                         <Polyline x:Name="RadarShape" Stroke="#44E3A0" StrokeThickness="1.6" Fill="Transparent"/>
                         <Polyline x:Name="RadarLearnedShape" Stroke="White" StrokeThickness="1.8" Fill="Transparent"/>
                         <Canvas x:Name="RadarHitLayer" IsHitTestVisible="False"/>
+                        <Canvas x:Name="RadarReferenceLayer" IsHitTestVisible="False"/>
+                        <Canvas x:Name="RadarClickLayer" Background="Transparent" MouseLeftButtonDown="RadarClickLayer_MouseLeftButtonDown"/>
                         <Ellipse x:Name="RadarCenter" Width="8" Height="8" Fill="#FFCC55"/>
                     </Canvas>
                 </Border>
