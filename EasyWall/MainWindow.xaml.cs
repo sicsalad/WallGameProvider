@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -17,6 +18,11 @@ public partial class MainWindow : Window
     private IRplidarController? _lidar;
     private RplidarPoint? _lastPoint, _intervalPoint;
     private RplidarDeviationEventArgs? _lastDeviation;
+    private DateTimeOffset _lastDeviationAt;
+    private readonly List<RplidarCalibrationPoint> _draftCalibration = [];
+    private bool _coordinateLearning;
+    private readonly Queue<string> _pendingHits = new();
+    private readonly ObservableCollection<string> _hitItems = new();
     private bool _watching, _busy, _closing;
     private float _from, _to;
     private double _maxRange = 6000;
@@ -29,6 +35,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _uiReady = true;
+        HitsListBox.ItemsSource = _hitItems;
         _timer.Tick += (_, _) => Render();
         _timer.Start();
     }
@@ -66,6 +73,10 @@ public partial class MainWindow : Window
             _lidar.AngleDirection = _angleDirection;
             _lidar.AngleOffsetDegrees = _angleOffset;
             ControlsBox.IsEnabled = true;
+            _coordinateLearning = false;
+            _draftCalibration.Clear();
+            _draftCalibration.AddRange(_lidar.GetCalibrationPoints());
+            RefreshCalibrationList();
             LearningStatusText.Text = $"Eltárolt referencia: {_lidar.LearnedAngleCount}/360 fok.";
             StatusText.Text = $"Kiválasztva: {device.PortName}. Kapcsolódj az eszközhöz.";
         }
@@ -87,7 +98,80 @@ public partial class MainWindow : Window
 
     private void OnDeviation(object? sender, RplidarDeviationEventArgs e)
     {
-        lock (_sync) _lastDeviation = e;
+        lock (_sync)
+        {
+            _lastDeviation = e;
+            _lastDeviationAt = DateTimeOffset.UtcNow;
+            var xy = e.X.HasValue && e.Y.HasValue
+                ? $"X={e.X.Value:F1}, Y={e.Y.Value:F1}"
+                : "XY: nincs kalibrálva";
+            _pendingHits.Enqueue($"{DateTime.Now:HH:mm:ss.fff} | {xy} | {e.AngleDegrees:F2}° | {e.DistanceMillimeters:F1} mm");
+            while (_pendingHits.Count > 500) _pendingHits.Dequeue();
+        }
+    }
+
+
+    private void BeginCoordinates_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lidar is null) { StatusText.Text = "Előbb válassz LiDAR-t."; return; }
+        _draftCalibration.Clear();
+        _coordinateLearning = true;
+        RefreshCalibrationList();
+        CoordinateStatusText.Text = "Tanítás aktív: érintsd meg a célpontot, majd rögzítsd.";
+    }
+
+    private void CaptureCoordinate_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_coordinateLearning || _lidar is null)
+        {
+            StatusText.Text = "Előbb indítsd el az XY tanítást."; return;
+        }
+        if (!double.TryParse(ReferenceXText.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var x)
+            || !double.TryParse(ReferenceYText.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var y)
+            || !double.IsFinite(x) || !double.IsFinite(y))
+        {
+            StatusText.Text = "Érvényes X és Y számot adj meg."; return;
+        }
+        RplidarDeviationEventArgs? hit;
+        DateTimeOffset hitAt;
+        lock (_sync) { hit = _lastDeviation; hitAt = _lastDeviationAt; }
+        if (hit is null || DateTimeOffset.UtcNow - hitAt > TimeSpan.FromSeconds(2))
+        {
+            StatusText.Text = "Nincs friss találat (2 másodpercen belüli kell)."; return;
+        }
+        _draftCalibration.Add(new RplidarCalibrationPoint(hit.AngleDegrees, hit.DistanceMillimeters, x, y));
+        RefreshCalibrationList();
+        CoordinateStatusText.Text = $"Rögzítve: {_draftCalibration.Count} pont. Add meg a következő XY-t.";
+    }
+
+    private void UndoCoordinate_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_coordinateLearning || _draftCalibration.Count == 0) return;
+        _draftCalibration.RemoveAt(_draftCalibration.Count - 1);
+        RefreshCalibrationList();
+    }
+
+    private void FinishCoordinates_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_coordinateLearning || _lidar is null) return;
+        try
+        {
+            _lidar.SetCalibrationPoints(_draftCalibration);
+            _coordinateLearning = false;
+            CoordinateStatusText.Text = $"XY tanítás kész: {_draftCalibration.Count} pont mentve.";
+        }
+        catch (Exception ex) { Error(ex); }
+    }
+
+    private void RefreshCalibrationList()
+    {
+        CalibrationPointsList.ItemsSource = _draftCalibration
+            .Select((p, i) => $"{i + 1}. X={p.X:0.##}, Y={p.Y:0.##}  |  {p.AngleDegrees:0.##}°, {p.DistanceMillimeters:0.#} mm")
+            .ToArray();
+        if (!_coordinateLearning)
+            CoordinateStatusText.Text = _lidar?.HasCoordinateCalibration == true
+                ? $"Betöltve: {_draftCalibration.Count} referenciapont."
+                : "Nincs aktív XY kalibráció.";
     }
 
     private void LearningCheck_Changed(object sender, RoutedEventArgs e)
@@ -248,6 +332,13 @@ public partial class MainWindow : Window
     private void Render()
     {
         lock (_sync)
+        {
+            var count = 0;
+            while (_pendingHits.Count > 0 && count++ < 60)
+                _hitItems.Insert(0, _pendingHits.Dequeue());
+        }
+        while (_hitItems.Count > 200) _hitItems.RemoveAt(_hitItems.Count - 1);
+        lock (_sync)
             if (_lastDeviation is { } deviation)
                 DeviationText.Text = $"Távolság a LiDAR középpontjától: {deviation.DistanceMillimeters:F1} mm | Szög: {deviation.AngleDegrees:F2}°";
         lock (_sync)
@@ -301,6 +392,11 @@ public partial class MainWindow : Window
         _lidar = null;
         previous.PointReceived -= OnPoint;
         previous.DeviationDetected -= OnDeviation;
+        _coordinateLearning = false;
+        _draftCalibration.Clear();
+        lock (_sync) { _lastDeviation = null; _pendingHits.Clear(); }
+        _hitItems.Clear();
+        RefreshCalibrationList();
         if (previous.IsLearning) previous.StopLearning();
         if (_uiReady) LearningCheck.IsChecked = false;
         await previous.DisposeAsync();
