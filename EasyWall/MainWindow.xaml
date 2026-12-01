@@ -16,6 +16,17 @@
                     </Style></ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding DisplayText}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate>
                 </ListBox>
+                <GroupBox Header="Beállításprofilok" Margin="0,8,0,8">
+                    <StackPanel Margin="8">
+                        <TextBlock Text="Profil neve"/>
+                        <ComboBox x:Name="ProfileNameCombo" IsEditable="True" Margin="0,4,0,6"/>
+                        <WrapPanel>
+                            <Button Content="Profil mentése" Click="SaveProfile_Click" Padding="8,5" Margin="0,0,6,0"/>
+                            <Button Content="Profil betöltése" Click="LoadProfile_Click" Padding="8,5"/>
+                        </WrapPanel>
+                        <Button Content="Profilok frissítése" Click="RefreshProfiles_Click" Padding="8,5" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </GroupBox>
                 <GroupBox Header="Eszközvezérlés" x:Name="ControlsBox" IsEnabled="False">
                     <StackPanel Margin="8">
                         <WrapPanel>
