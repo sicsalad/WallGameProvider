@@ -40,8 +40,89 @@ public partial class MainWindow : Window
         InitializeComponent();
         _uiReady = true;
         HitsListBox.ItemsSource = _hitItems;
+        RefreshProfileNames();
         _timer.Tick += (_, _) => Render();
         _timer.Start();
+    }
+
+
+    private void RefreshProfileNames()
+    {
+        var current = ProfileNameCombo.Text;
+        ProfileNameCombo.ItemsSource = RplidarSettingsProfiles.Names();
+        ProfileNameCombo.Text = current;
+    }
+
+    private void RefreshProfiles_Click(object sender, RoutedEventArgs e) => RefreshProfileNames();
+
+    private void SaveProfile_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (_lidar is null) throw new InvalidOperationException("Előbb válassz LiDAR eszközt.");
+            if (_lidar.IsLearning) throw new InvalidOperationException("Előbb fejezd be a távolságtanítást.");
+            var name = ProfileNameCombo.Text;
+            if (!float.TryParse(DeviationPercentText.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var threshold)
+                || !float.IsFinite(threshold) || threshold <= 0 || threshold > 100)
+                throw new ArgumentException("Az eltérési küszöb 0 és 100 százalék között legyen.");
+            if (!double.TryParse(MaxRangeText.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var range)
+                || !double.IsFinite(range) || range < 100 || range > 100000)
+                throw new ArgumentException("A térképskála 100 és 100000 mm között legyen.");
+            if (_coordinateLearning) ApplyReferenceCoordinateEdit();
+            var profile = new RplidarSettingsProfile(1, name, _lidar.SerialNumber,
+                _angleDirection, _angleOffset, threshold,
+                DistanceMapCheck.IsChecked == true, range, ScanModeCombo.SelectedIndex,
+                _lidar.GetLearnedDistances(), _draftCalibration.ToArray());
+            RplidarSettingsProfiles.Save(profile);
+            RefreshProfileNames();
+            StatusText.Text = $"Profil mentve: {name}";
+        }
+        catch (Exception ex) { Error(ex); }
+    }
+
+    private void LoadProfile_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (_lidar is null) throw new InvalidOperationException("Előbb válassz LiDAR eszközt.");
+            if (_lidar.IsLearning) throw new InvalidOperationException("Előbb fejezd be a távolságtanítást.");
+            var profile = RplidarSettingsProfiles.Load(ProfileNameCombo.Text);
+            if (!string.Equals(profile.DeviceSerial, _lidar.SerialNumber, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("A profil másik LiDAR sorozatszámához tartozik.");
+            // Validate the calibration before changing any active settings.
+            if (profile.CalibrationPoints.Length is > 0 and < 3)
+                throw new InvalidOperationException("A profil kevesebb mint három XY referenciapontot tartalmaz.");
+            if (profile.CalibrationPoints.Length >= 3)
+            {
+                var validation = new RplidarCoordinateCalibration();
+                validation.SetPoints(profile.CalibrationPoints);
+            }
+            if (profile.LearnedDistances.Any(v => v.HasValue &&
+                (!float.IsFinite(v.Value) || v.Value <= 0)))
+                throw new InvalidOperationException("Érvénytelen tanult távolságok a profilban.");
+
+            ReverseAngleCheck.IsChecked = profile.AngleDirection == -1;
+            SetAngleOffset(profile.AngleOffsetDegrees);
+            _lidar.LoadLearnedDistances(profile.LearnedDistances);
+            _lidar.DeviationThresholdPercent = profile.DeviationThresholdPercent;
+            DeviationPercentText.Text = profile.DeviationThresholdPercent.ToString("0.##", CultureInfo.CurrentCulture);
+            _maxRange = profile.MaximumRangeMillimeters;
+            MaxRangeText.Text = _maxRange.ToString("0.##", CultureInfo.CurrentCulture);
+            DistanceMapCheck.IsChecked = profile.EnableDistanceMap;
+            ScanModeCombo.SelectedIndex = profile.ScanModeIndex;
+
+            if (profile.CalibrationPoints.Length >= 3) _lidar.SetCalibrationPoints(profile.CalibrationPoints);
+            else _lidar.ClearCalibrationPoints();
+            _coordinateLearning = false;
+            _coordinateClickMode = false;
+            _draftCalibration.Clear();
+            _draftCalibration.AddRange(profile.CalibrationPoints);
+            RefreshCalibrationList();
+            LearningStatusText.Text = $"Betöltött tanult referencia: {_lidar.LearnedAngleCount}/360 fok.";
+            StatusText.Text = $"Profil betöltve: {profile.Name}";
+            Render();
+        }
+        catch (Exception ex) { Error(ex); }
     }
 
     private async void ScanButton_Click(object sender, RoutedEventArgs e)
