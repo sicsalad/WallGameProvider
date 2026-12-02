@@ -4,6 +4,11 @@
 > Forrás: `EasyWall/MiniGames/`; beépített HTML5/Canvas/WebView2; Windows 11 / .NET 10 WPF
 
 ## Implementáció állapota – ellenőrzőlista
+- [x] Lufipukkasztó: közös, egykörös, egyidejű többjátékos verseny; az eltalált szín tulajdonosának nő a pontja, a legkevesebb pont nyer. A LiDAR nem azonosítja külön a lövő játékost.
+- [x] Kooperatív Lufipukkasztó mód: közös pontgyűjtés és sokszínű lufik, egyetlen körben.
+- [x] A 16:10 játéktéren kívül maradó madár-, felhő- és sárkányrajzolási maradványok javítása: teljes fizikai vászon törlése és Canvas clipping.
+- [ ] A rajzolt madarak/sárkányok és lufiarcok későbbi cseréje részletgazdag, egységes stílusú átlátszó PNG/WebP/SVG sprite-okra; grafikai assetek még nem készültek.
+- [ ] Windows WebView2 és projektoros próba: egyidejű több érintés, kooperatív pontozás, képszéli maradványok és eredménynapló ellenőrzése.
 - [x] Csapatonként külön eseménynapló és média almappák: `%LOCALAPPDATA%\\EasyWall\\MiniGames\\Teams\\<csapat>\\Results.md`, `Screenshots/`, `Videos/`.
 - [x] Aktív csapat létrehozása/kiválasztása a játékkezelőből, beállítás megőrzése újraindításkor.
 - [x] Képernyőkép és videó csapatmappába mentése; időponttal és játékcímkével automatikusan naplózott relatív Markdown kép-/videólinkek; PDF-export előkészített, de nem implementált.
