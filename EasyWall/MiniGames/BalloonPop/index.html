@@ -57,7 +57,7 @@ for(let name of [...spriteNames,'dragon_red','eagle','bird_blue','bird_green']){
 function sprite(name,x,y,w,h,angle=0,hue=null){let frame=animationArt[name]?.[Math.floor(elapsed*8)%8];let im=frame?.complete&&frame.naturalWidth?frame:art[name];if(!im||!im.complete||!im.naturalWidth)return false;
  ctx.save();ctx.translate(x,y);ctx.rotate(angle);if(hue!==null)ctx.filter='hue-rotate('+hue+'deg)';ctx.drawImage(im,-w/2,-h/2,w,h);ctx.restore();return true}
 
-let players=[],turn=0,mode="versus",duration=60,remaining=60,started=false,paused=false,finished=false,balloons=[],particles=[],scenery=[],spawnIndex=0,elapsed=0,last=0,seed=1;
+let players=[],turn=0,mode="versus",duration=60,spawnRate=2.4,remaining=60,started=false,paused=false,finished=false,balloons=[],particles=[],scenery=[],spawnIndex=0,elapsed=0,last=0,seed=1;
 function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
 let playerSequence=0;
 function addPlayer(name='',selectedColor=null){
@@ -82,7 +82,7 @@ function fit(){let dpr=Math.min(devicePixelRatio||1,2),width=innerWidth,height=i
 function transform(){let scale=Math.min(canvas.width/W,canvas.height/H),ox=(canvas.width-W*scale)/2,oy=(canvas.height-H*scale)/2;ctx.setTransform(scale,0,0,scale,ox,oy);return {scale,ox,oy}}
 addEventListener('resize',()=>{canvas.width=Math.round(innerWidth*Math.min(devicePixelRatio||1,2));canvas.height=Math.round(innerHeight*Math.min(devicePixelRatio||1,2))});dispatchEvent(new Event('resize'));
 function startTurn(){seed=0x5EED1234;turn=Math.max(0,turn);remaining=duration;elapsed=0;spawnIndex=0;balloons=[];particles=[];scenery=[];started=true;paused=false;finished=false;$('menu').classList.add('hide');$('between').classList.add('hide');$('hud').classList.remove('hide');$('pause').textContent='Szünet';updateHud()}
-function start(){players=[...$('players').children].map((row,i)=>({name:row.querySelector('input').value.trim()||'Játékos '+(i+1),color:+row.querySelector('select').value,score:0,hits:0,own:0}));let n=players.length;if(new Set(players.map(p=>p.color)).size!==n){alert('Minden játékos különböző lufiszínt válasszon!');return}mode=$('mode').value;duration=+$('duration').value;turn=0;startTurn()}
+function start(){players=[...$('players').children].map((row,i)=>({name:row.querySelector('input').value.trim()||'Játékos '+(i+1),color:+row.querySelector('select').value,score:0,hits:0,own:0}));let n=players.length;if(new Set(players.map(p=>p.color)).size!==n){alert('Minden játékos különböző lufiszínt válasszon!');return}mode=$('mode').value;duration=+$('duration').value;spawnRate=mode==='versus'&&n>1?Math.ceil(duration*2.4/n)*n/duration:2.4;turn=0;startTurn()}
 $('start').onclick=start;$('next').onclick=()=>{turn++;startTurn()};$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Folytatás':'Szünet'};
 function updateHud(){$('score').textContent=mode==='coop'||players.length===1 ? 'Közös pont: '+players[0].score+' · '+players[0].hits+' lufi' : players.map(p=>p.name+': '+p.score).join('  ·  ');let s=Math.max(0,Math.ceil(remaining));$('timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function spawn(){
@@ -200,7 +200,7 @@ function endTurn(){
 }
 function drawBalloon(b){
  let c=b.bomb?'#303d56':palette[b.owner][1];
- let normal=['balloon_red','balloon_blue','balloon_green','balloon_yellow','balloon_purple','balloon_pink','balloon_orange','balloon_cyan'][b.owner%8];
+ let normal=['balloon_red','balloon_blue','balloon_green','balloon_yellow','balloon_purple','balloon_orange','balloon_cyan','balloon_pink'][b.owner%8];
  let faces=['animal_cat','animal_bunny','animal_dog','animal_panda','animal_chick','animal_unicorn','animal_lion'];
  let chosen=b.bomb?'special_bomb':b.mascot>=0?faces[(b.mascot+Math.floor(b.rotation*3))%faces.length]:normal;
  let sway=Math.sin(elapsed*b.spin+b.rotation)*.17;
@@ -243,5 +243,5 @@ function render(dt){
  for(let p of particles){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,5,0,7);ctx.fill()}
  ctx.globalAlpha=1;ctx.restore();
 }
-function frame(t){let dt=Math.min(.05,(t-last)/1000||0);last=t;transform();if(started&&!paused){elapsed+=dt;remaining-=dt;while(spawnIndex<Math.floor(elapsed*2.4)){spawn()}if(scenery.length===0||elapsed>scenery[scenery.length-1].born+7){spawnScenery();scenery[scenery.length-1].born=elapsed}for(let s of scenery)s.x+=s.speed*dt;scenery=scenery.filter(s=>s.x<1500);for(let b of balloons){b.y-=b.speed*dt}balloons=balloons.filter(b=>b.alive&&b.y>-100);for(let p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=280*dt;p.life-=dt}particles=particles.filter(p=>p.life>0);updateHud();if(remaining<=0)endTurn()}render(dt);requestAnimationFrame(frame)}requestAnimationFrame(frame);
+function frame(t){let dt=Math.min(.05,(t-last)/1000||0);last=t;transform();if(started&&!paused){elapsed+=dt;remaining-=dt;while(spawnIndex<Math.floor(elapsed*spawnRate)){spawn()}if(scenery.length===0||elapsed>scenery[scenery.length-1].born+7){spawnScenery();scenery[scenery.length-1].born=elapsed}for(let s of scenery)s.x+=s.speed*dt;scenery=scenery.filter(s=>s.x<1500);for(let b of balloons){b.y-=b.speed*dt}balloons=balloons.filter(b=>b.alive&&b.y>-100);for(let p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=280*dt;p.life-=dt}particles=particles.filter(p=>p.life>0);updateHud();if(remaining<=0)endTurn()}render(dt);requestAnimationFrame(frame)}requestAnimationFrame(frame);
 </script></body></html>
