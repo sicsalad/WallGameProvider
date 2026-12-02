@@ -1,0 +1,16 @@
+name: EasyWall Windows build and geometry validation
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build EasyWall
+        run: dotnet build EasyWall/EasyWall.csproj -c Release
+      - name: Validate projection geometry
+        run: dotnet run --project EasyWall.GeometryTests/EasyWall.GeometryTests.csproj -c Release
