@@ -17,6 +17,8 @@ public partial class GameHostWindow : Window
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private IRplidarController? _lidar;
     private readonly CalibrationSession _calibration = new();
+    private readonly LidarTouchDetector _touch = new();
+    private CalibrationProfile? _activeProfile;
     private DateTimeOffset _learningUntil;
     private CalibrationProjectionWindow? _projectionCalibration;
     private bool _ready;
@@ -220,6 +222,8 @@ public partial class GameHostWindow : Window
             if (_lidar is null) return;
             if (_lidar.IsLearning) _lidar.StopLearning();
             _calibration.Cancel();
+            _touch.Reset();
+            LidarGameClicksCheck.IsChecked = false;
             CloseProjectionCalibration();
             CalibrationOverlay.Visibility = Visibility.Collapsed;
             if (_lidar.State == RplidarConnectionState.Scanning) await _lidar.StopScanAsync();
@@ -240,15 +244,36 @@ public partial class GameHostWindow : Window
                 ?? throw new InvalidOperationException("Ehhez a LiDAR-hoz és kijelzőhöz nincs érvényes mentett kalibráció.");
             _activeCalibration = ProjectionCalibration.TryCreate(profile.Points)
                 ?? throw new InvalidOperationException("A kalibrációs pontok érvénytelenek.");
+            _activeProfile = profile;
+            if (profile.LearnedDistances is { Length: 360 })
+                _lidar.LoadLearnedDistances(profile.LearnedDistances);
+            _touch.Reset();
             LidarStatus.Text = $"Kalibráció betöltve: {_activeCalibration.Mode}, tükrözés: {(_activeCalibration.Mirrored ? "igen" : "nem")}. Játék-kattintás továbbítása még fejlesztés alatt.";
         }
         catch (Exception ex) { LidarStatus.Text = ex.Message; }
     }
-    private void OnDeviation(object? sender, RplidarDeviationEventArgs e) => _calibration.Observe(e);
+    private void OnDeviation(object? sender, RplidarDeviationEventArgs e)
+    {
+        if (_calibration.Active && CalibrationOverlay.Visibility == Visibility.Visible)
+            _calibration.Observe(e);
+        else if (_activeCalibration is not null && LidarGameClicksCheck.IsChecked == true)
+            _touch.Observe(e);
+    }
+    private void RetryCalibrationPoint_Click(object sender, RoutedEventArgs e)
+    {
+        if (_calibration.RetryLastPoint())
+        {
+            AcceptCalibrationButton.IsEnabled = false;
+            DrawCalibration();
+            CalibrationStatus.Text = "Előző pont törölve. Mérd újra a piros célpontot.";
+        }
+    }
     private void Calibrate_Click(object sender, RoutedEventArgs e)
     {
         if (_lidar?.State != RplidarConnectionState.Scanning) { LidarStatus.Text = "Előbb indítsd a LiDAR szkennelést."; return; }
         _calibration.Cancel();
+        _touch.Reset();
+        LidarGameClicksCheck.IsChecked = false;
         CloseProjectionCalibration();
         if (DisplayCombo.SelectedItem is DisplayProfile display && display.Online)
         {
@@ -268,6 +293,26 @@ public partial class GameHostWindow : Window
     }
     private void Tick()
     {
+        if (_lidar?.State == RplidarConnectionState.Scanning && LidarGameClicksCheck.IsChecked == true
+            && CalibrationOverlay.Visibility != Visibility.Visible && _activeCalibration is not null
+            && _activeProfile is not null)
+        {
+            var touch = _touch.PollReleased();
+            if (touch is { } hit)
+            {
+                var mapped = _activeCalibration.Transform(hit.Angle, hit.Distance);
+                if (mapped is { } p && _externalGame.IsRunning)
+                {
+                    var width = _activeProfile.ProjectionWidth > 0 ? _activeProfile.ProjectionWidth : _settings.ProjectionWidth;
+                    var height = _activeProfile.ProjectionHeight > 0 ? _activeProfile.ProjectionHeight : _settings.ProjectionHeight;
+                    if (width > 0 && height > 0 && p.X >= 0 && p.X < width && p.Y >= 0 && p.Y < height)
+                    {
+                        if (!_externalGame.ClickClient(p.X / width, p.Y / height))
+                            LidarStatus.Text = "A LiDAR-kattintás továbbítása sikertelen.";
+                    }
+                }
+            }
+        }
         if (_externalGame.IsRunning && DateTimeOffset.UtcNow - _lastPreviewCapture >= TimeSpan.FromMilliseconds(200))
         {
             _lastPreviewCapture = DateTimeOffset.UtcNow;
@@ -348,9 +393,11 @@ public partial class GameHostWindow : Window
         if (_lidar is null || _calibration.Snapshot() is not { Completed: true, CenterErrorPixels: <= 50 }) return;
         try
         {
-            _calibration.Save(_lidar.SerialNumber, _settings.TargetDisplayId);
+            _calibration.Save(_lidar.SerialNumber, _settings.TargetDisplayId, _lidar.GetLearnedDistances());
             var profile = CalibrationSession.Load(_lidar.SerialNumber, _settings.TargetDisplayId);
             _activeCalibration = profile is null ? null : ProjectionCalibration.TryCreate(profile.Points);
+            _activeProfile = profile;
+            _touch.Reset();
             CalibrationOverlay.Visibility = Visibility.Collapsed;
             CloseProjectionCalibration();
             LidarStatus.Text = "Ötpontos kalibráció mentve.";
@@ -362,6 +409,7 @@ public partial class GameHostWindow : Window
     {
         if (_lidar?.IsLearning == true) _lidar.StopLearning();
         _calibration.Cancel();
+        _touch.Reset();
         CloseProjectionCalibration();
         CalibrationOverlay.Visibility = Visibility.Collapsed;
     }
