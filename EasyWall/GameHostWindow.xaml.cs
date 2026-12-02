@@ -157,6 +157,21 @@ public partial class GameHostWindow : Window
         }
         catch (Exception ex) { LidarStatus.Text = ex.Message; }
     }
+    private ProjectionCalibration? _activeCalibration;
+    private void LoadCalibration_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (_lidar is null || string.IsNullOrWhiteSpace(_lidar.SerialNumber))
+                throw new InvalidOperationException("Előbb csatlakozz a LiDAR-hoz.");
+            var profile = CalibrationSession.Load(_lidar.SerialNumber, _settings.TargetDisplayId)
+                ?? throw new InvalidOperationException("Ehhez a LiDAR-hoz és kijelzőhöz nincs érvényes mentett kalibráció.");
+            _activeCalibration = ProjectionCalibration.TryCreate(profile.Points)
+                ?? throw new InvalidOperationException("A kalibrációs pontok érvénytelenek.");
+            LidarStatus.Text = $"Kalibráció betöltve: {_activeCalibration.Mode}, tükrözés: {(_activeCalibration.Mirrored ? "igen" : "nem")}. Játék-kattintás továbbítása még fejlesztés alatt.";
+        }
+        catch (Exception ex) { LidarStatus.Text = ex.Message; }
+    }
     private void OnDeviation(object? sender, RplidarDeviationEventArgs e) => _calibration.Observe(e);
     private void Calibrate_Click(object sender, RoutedEventArgs e)
     {
@@ -248,6 +263,8 @@ public partial class GameHostWindow : Window
         try
         {
             _calibration.Save(_lidar.SerialNumber, _settings.TargetDisplayId);
+            var profile = CalibrationSession.Load(_lidar.SerialNumber, _settings.TargetDisplayId);
+            _activeCalibration = profile is null ? null : ProjectionCalibration.TryCreate(profile.Points);
             CalibrationOverlay.Visibility = Visibility.Collapsed;
             CloseProjectionCalibration();
             LidarStatus.Text = "Ötpontos kalibráció mentve.";
