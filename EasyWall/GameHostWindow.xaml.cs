@@ -70,7 +70,7 @@ public partial class GameHostWindow : Window
         DisplayName.Text = d.Name; DisplayX.Text = d.X.ToString(); DisplayY.Text = d.Y.ToString();
         DisplayW.Text = d.Width.ToString(); DisplayH.Text = d.Height.ToString();
         DisplayDetectedInfo.Text = d.Online
-            ? $"Tényleges: {d.PhysicalX},{d.PhysicalY} · {d.PhysicalWidth}×{d.PhysicalHeight} px · DPI {d.DpiX}/{d.DpiY} · forgatás {d.OrientationDegrees}° · {(d.Primary ? "elsődleges" : "másodlagos")}"
+            ? $"Tényleges: {d.PhysicalX},{d.PhysicalY} · {d.PhysicalWidth}×{d.PhysicalHeight} px · DPI {d.DpiX}/{d.DpiY} · forgatás {d.OrientationDegrees}° · EDID: {d.EdidManufacturer} {d.EdidModel} {d.EdidSerial} · {(d.Primary ? "elsődleges" : "másodlagos")}"
             : "Offline profil – nincs ellenőrizhető fizikai kijelző.";
         _settings.TargetDisplayId = d.Id;
         if (_ready && !_refreshingDisplays && (_webProjection is not null || _externalGame.IsRunning))
@@ -94,12 +94,14 @@ public partial class GameHostWindow : Window
             var latest = DisplayProfiles.Discover();
             if (!latest.Any(d => d.Id == selected) && !string.IsNullOrEmpty(selectedProfile?.HardwareId))
             {
-                var match = latest.Where(d => d.HardwareId == selectedProfile.HardwareId).ToArray();
+                var match = latest.Where(d => !string.IsNullOrEmpty(selectedProfile.EdidIdentity)
+                    ? d.EdidIdentity == selectedProfile.EdidIdentity
+                    : d.HardwareId == selectedProfile.HardwareId).ToArray();
                 if (match.Length == 1) selected = match[0].Id;
             }
             bool changed = latest.Count != _displays.Count ||
                 latest.Any(n => !_displays.Any(o => o.Id == n.Id && o.HardwareId == n.HardwareId
-                    && o.Online == n.Online && o.PhysicalX == n.PhysicalX && o.PhysicalY == n.PhysicalY
+                    && o.EdidIdentity == n.EdidIdentity && o.Online == n.Online && o.PhysicalX == n.PhysicalX && o.PhysicalY == n.PhysicalY
                     && o.PhysicalWidth == n.PhysicalWidth && o.PhysicalHeight == n.PhysicalHeight
                     && o.DpiX == n.DpiX && o.DpiY == n.DpiY && o.OrientationDegrees == n.OrientationDegrees));
             if (!changed) return;
