@@ -1,0 +1,68 @@
+# EasyWall – négy minijáték fejlesztési terve
+
+> 2026-12-02 · 1.0 · célfelbontás 1280×800 (16:10), tényleges Windows-kijelzőmérethez igazítva
+> Forrás: `EasyWall/MiniGames/`; beépített HTML5/Canvas/WebView2; Windows 11 / .NET 10 WPF
+
+## Implementáció állapota – ellenőrzőlista
+- [x] Négy játék funkcionális specifikációja, közös technikai és grafikai terv.
+- [x] Lufipukkasztó első játszható HTML5/Canvas prototípusa: 1–4 játékos, név/szín, 1/2/5/10 perc, eltérő méret/sebesség/pontérték, pontlevonás saját színre, felváltott körök, összesített eredmény.
+- [x] Lufipukkasztó indítógomb az EasyWall webes játék szekciójában; HTML másolása build-kimenetbe, WebView2 és meglévő vetítési/előnézeti útvonal használata.
+- [ ] Windows build, WebView2 file:// betöltés, LiDAR pointer down teszt, 16:10 projektor és DPI teszt.
+- [ ] Többjátékos pontozási és spawn-egyenlőségi automatizált tesztek, szünet/folytatás és eredmény UI teszt.
+- [ ] Lufipukkasztó végleges grafika: külön exportált transzparens lufik, hátterek, animált pukkanás, hangok és finomított HUD.
+- [ ] Közös MiniGameCatalog: manifest (game.json), ikonok, telepített játékok listája, biztonságos lokális betöltés.
+- [ ] Gyümölcsszeletelő implementáció és LiDAR folyamatos húzás (down/move/up) hardverteszt.
+- [ ] Vakondvadászat implementáció, animációk és nehézségi szintek.
+- [ ] Buborékvadászat implementáció, víz alatti mozgás és akadályfigurák.
+- [ ] ZIP export/import, verzióellenőrzés és játékcsomag validálás.
+
+## Közös architektúra
+- Minden játék önálló HTML5 Canvas alkalmazás, képek/hangok/JS fájlok a saját könyvtárában; első prototípus egyetlen `index.html`.
+- Belső logikai vászon: 1280×800, 16:10; egységes, torzításmentes letterbox/Fit skálázás; a játék az aktuális WebView2/monitor mérethez igazodik.
+- Az EasyWall a játékot egy WebView2 példányban futtatja: vetítés esetén a projektoros példány az elsődleges, a WPF előnézet ugyanannak a játéknak a képe, nem második szimuláció.
+- Input: Pointer Events; rövid érintés = pointerdown, húzás = down/move/up; a LiDAR jelenlegi pointer-szállítását Windows hardveren validálni kell.
+- Később `game.json`: id, cím, verzió, entry, 1280×800, borítókép, játékoslétszám, input-képességek; kizárólag helyi csomagok ellenőrzött betöltése.
+- Közös HUD: start/szünet/folytatás/vége, pont, idő, eredmény; időzítés `requestAnimationFrame` + monotonic clock, háttérbe kerülés és szünet kezelése.
+- Grafikák: stíluslap (színek, kontúrok, árnyékok), AI-val generált eredeti, egységes transzparens PNG/WebP sprite-ok; programozott részecskeeffektek; saját/megfelelő licencű hangok.
+- Kimenet: projektor és WPF előnézet; játékok később ZIP-ként hordozhatók. WebView2 lokális tartalomhoz biztonságos virtuális host mapping előnyösebb a hosszú távú `file://` megoldásnál.
+
+## 1. Lufipukkasztó
+### Módok és beállítások
+- Egyjátékos: minden szín célpont; pukkanás = pozitív pont.
+- Többjátékos: 2–4 játékos; név, egyedi szín, azonos 1/2/5/10 perces köridő; kezdőképernyőn minden játékos színének megmutatása.
+- Saját színű lufi pukkanása: a lufi értékének levonása; más játékos színének pukkanása: érték hozzáadása és találatszámláló növelése.
+- A LiDAR jelenleg nem azonosítja az érintő személyt. **Első verzió: felváltva játszott körök**; mindenki ugyanazzal a determinisztikus, szín szerint kiegyensúlyozott lufiszekvenciával játszik. Egyidejű többjátékos mód csak további játékosazonosítással vagy elkülönített zónákkal.
+- Lufik: kicsi/nagy és lassú/gyors. Pontérték: nagy lassú 1; nagy gyors 3; kicsi lassú 3; kicsi gyors 5. Saját színre ugyanennyi mínusz.
+- Színkiosztás: a teljes spawn-ciklusokban minden játékos színéből azonos mennyiség. A végső töredékciklusnál legfeljebb 1 darab eltérés lehetséges; végleges verzióban időkerethez előre generált teljes ciklusokkal biztosítandó a pontos egyenlőség.
+- Eredmény: összpontszám, ellenfél-lufik találatai, saját lufik hibái, rangsor; döntetlen kezelése.
+### Fejlesztési szakaszok
+1. [x] Játszható Canvas prototípus, egyszerű vektorgrafika és pukkanási részecskék.
+2. [ ] Logikai motor és determinisztikus tesztek; időalapú spawn helyett előre ütemezett, pontosan egyenlő lufimennyiségek.
+3. [ ] AI sprite-ok, pukkanási spritesheet, hang, pontfeliratok és bevezető színkártyák.
+4. [ ] Projektoros LiDAR teszt, nehézségi fokozatok, eredménymentés.
+
+## 2. Gyümölcsszeletelő (egyjátékos)
+- Gyümölcsök alulról repülnek íves pályán, gravitációval; pontok méret és mozgás alapján.
+- Érintés/húzás nyomvonala látható fénycsík; szakasz–kör metszéssel detektáljuk a szeletelést, nem csak kattintással.
+- Szeletelt gyümölcs két fél-sprite-ra esik szét, cseppek és részecskék; kombók, kihagyások, opcionális akadályok.
+- LiDAR szükséglet: stabil down/move/up, folyamatos koordináták és legalább ~30 Hz hasznos mozgás; ha nem megbízható, a szeletelés alternatívája rövid összekötött mintákból épül.
+- [ ] Játékmenet [ ] húzásérzékelés [ ] animáció [ ] projektorteszt.
+
+## 3. Vakondvadászat
+- Több lyukból véletlenszerűen előbújó vakondok; megérintéskor kalapács/csillag animáció és pont.
+- Fokozatosan rövidülő előbújási idő; eltérő pontértékű figurák, hibás célpontokért mínuszpont opcionálisan.
+- Spritesheet: felbukkanás, pislogás, találat, visszabújás; rövid hang és részecskeeffekt.
+- [ ] Játékmenet [ ] animáció [ ] pontozás [ ] projektorteszt.
+
+## 4. Buborékvadászat
+- Víz alatti háttér, különböző méretű és sebességű buborékok, enyhén oldalirányban sodródó mozgással.
+- Pukkanás, buborékláncok és kombók; úszkáló halak, medúzák és más karakterek akadályként vagy bónuszként.
+- Méret/sebesség szerinti pontérték, látványos víz alatti fények és animált részecskék.
+- [ ] Játékmenet [ ] karakterek [ ] animáció [ ] projektorteszt.
+
+## Elfogadási kritériumok
+- 1280×800-as 16:10 natív vetítés; eltérő ablakméret mellett nem torzul a játéktér.
+- Egérrel és LiDAR-ral egyaránt játszható; a WPF előnézet ugyanazt a játékmenetet vezérli.
+- Minden játéknál világos szabályok, újraindítás, szünet, pontozás, idő lejártakor eredmény.
+- Nincsenek külső, kötelező internetes játékfüggőségek; a grafikai/hanglicencek dokumentáltak.
+- Windows build és valódi projektoros teszt nélkül a játék csak prototípusnak tekinthető.
