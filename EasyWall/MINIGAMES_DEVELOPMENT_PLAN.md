@@ -1,9 +1,11 @@
 # EasyWall – négy minijáték fejlesztési terve
 
-> 2026-12-03 · 1.1 · célfelbontás 1280×800 (16:10), tényleges Windows-kijelzőmérethez igazítva
+> 2026-12-03 · 1.2 · célfelbontás 1280×800 (16:10), tényleges Windows-kijelzőmérethez igazítva
 > Forrás: `EasyWall/MiniGames/`; beépített HTML5/Canvas/WebView2; Windows 11 / .NET 10 WPF
 
 ## Implementáció állapota – ellenőrzőlista
+- [x] Többjátékos Lufipukkasztó pontozása módosítva: az eltalált lufi színének tulajdonosa kap pozitív pontot (bombalufi láncreakciójában is); az alacsonyabb pontszám jobb, az eredmény 1–3. helyezett dobogóval jelenik meg (4. játékos részletes eredménysorban).
+- [ ] Többjátékos pontozás, pontegyenlőség és dobogó ellenőrzése futó WebView2-ben; az egyjátékos pontozás változatlan.
 - [x] Lufipukkasztó látványfrissítés: egyszemélyes módban vegyes színek; rövidebb, kevésbé feltűnő lufizsinórok; finoman forgó lufik, mosolygó/kacsintó állatfigurák; mozgó felhők, madarak, sas és sárkány; ritka bombalufik 240 px sugarú láncreakcióval és a kipukkasztott normál lufik pontozásával.
 - [ ] A bombalufi és animált dekorációk tényleges WebView2/Windows renderelésének ellenőrzése, játékegyensúly tesztje; a grafika jelenleg programozott Canvas, nem végleges AI-sprite.
 - [x] Négy játék funkcionális specifikációja, közös technikai és grafikai terv.
@@ -32,9 +34,9 @@
 ### Módok és beállítások
 - Egyjátékos: minden szín célpont; pukkanás = pozitív pont.
 - Többjátékos: 2–4 játékos; név, egyedi szín, azonos 1/2/5/10 perces köridő; kezdőképernyőn minden játékos színének megmutatása.
-- Saját színű lufi pukkanása: a lufi értékének levonása; más játékos színének pukkanása: érték hozzáadása és találatszámláló növelése.
+- Többjátékos módban bármely kipukkasztott normál lufi értékét a lufi tulajdonosának pontszámához adjuk (a bombalufi által kipukkasztottakét is). Az nyer, akinek a legkevesebb pontja van. Egyjátékos módban minden találat pozitív pont.
 - A LiDAR jelenleg nem azonosítja az érintő személyt. **Első verzió: felváltva játszott körök**; mindenki ugyanazzal a determinisztikus, szín szerint kiegyensúlyozott lufiszekvenciával játszik. Egyidejű többjátékos mód csak további játékosazonosítással vagy elkülönített zónákkal.
-- Lufik: kicsi/nagy és lassú/gyors. Pontérték: nagy lassú 1; nagy gyors 3; kicsi lassú 3; kicsi gyors 5. Saját színre ugyanennyi mínusz.
+- Lufik: kicsi/nagy és lassú/gyors. Pontérték: nagy lassú 1; nagy gyors 3; kicsi lassú 3; kicsi gyors 5. Többjátékos módban ugyanennyi pont jár a célpont tulajdonosának, tehát a kevesebb pont a jobb.
 - Színkiosztás: a teljes spawn-ciklusokban minden játékos színéből azonos mennyiség. A végső töredékciklusnál legfeljebb 1 darab eltérés lehetséges; végleges verzióban időkerethez előre generált teljes ciklusokkal biztosítandó a pontos egyenlőség.
 - Eredmény: összpontszám, ellenfél-lufik találatai, saját lufik hibái, rangsor; döntetlen kezelése.
 ### Fejlesztési szakaszok
