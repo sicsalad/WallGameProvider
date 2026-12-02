@@ -40,6 +40,14 @@ button{background:#ffd264;color:#172c47;font-weight:800;border:0;cursor:pointer;
 const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),W=1280,H=800;
 const palette=[['Piros','#ff5877'],['Kék','#46b5ff'],['Zöld','#61d8a1'],['Sárga','#ffd05a']];
 const $=id=>document.getElementById(id);
+const art={};const spriteNames=['balloon_red','balloon_blue','balloon_yellow','balloon_green','balloon_purple','animal_cat','animal_dog','animal_bunny','animal_panda','animal_chick','fantasy_unicorn','fantasy_dragon','fantasy_monkey','fantasy_lion','fantasy_penguin','special_bomb','special_star','special_rainbow','special_polka','special_heart'];
+function loadArt(name,path){let img=new Image();img.src=path;art[name]=img}
+for(let name of spriteNames)loadArt(name,'Assets/sprites/'+name+'.webp');
+for(let name of ['dragon_red','eagle','bird_blue','bird_green','hotair_balloon','kite','cloud_1','cloud_2','cloud_3','cloud_4'])
+ loadArt(name,'../Shared/Assets/sprites/'+name+'.webp');
+function sprite(name,x,y,w,h,angle=0){let im=art[name];if(!im||!im.complete||!im.naturalWidth)return false;
+ ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.drawImage(im,-w/2,-h/2,w,h);ctx.restore();return true}
+
 let players=[],turn=0,mode="versus",duration=60,remaining=60,started=false,paused=false,finished=false,balloons=[],particles=[],scenery=[],spawnIndex=0,elapsed=0,last=0,seed=1;
 function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
 function buildPlayers(){let n=+$('count').value,container=$('players');container.replaceChildren();for(let i=0;i<n;i++){let row=document.createElement('div');row.className='player';let name=document.createElement('input');name.placeholder='Játékos neve';name.value='Játékos '+(i+1);name.maxLength=24;name.id='name'+i;let color=document.createElement('select');color.id='color'+i;palette.forEach((p,j)=>{let o=document.createElement('option');o.value=j;o.textContent=p[0];color.append(o)});color.value=i;row.append(name,color);container.append(row)}}
@@ -91,6 +99,11 @@ function spawnScenery(){
  scale:.7+random()*.65,phase:random()*6.28});
 }
 function drawScenery(s){
+ let names={cloud:['cloud_1','cloud_2','cloud_3','cloud_4'],bird:['bird_blue','bird_green'],eagle:['eagle'],dragon:['dragon_red']};
+ let choices=names[s.kind]||names.bird;
+ let chosen=choices[Math.floor(s.phase/6.28*choices.length)%choices.length];
+ let bob=Math.sin(elapsed*2+s.phase)*8,tilt=Math.sin(elapsed*5+s.phase)*.08;
+ if(sprite(chosen,s.x,s.y+bob,170*s.scale,100*s.scale,tilt))return;
  ctx.save();ctx.translate(s.x,s.y+Math.sin(elapsed*1.6+s.phase)*5);ctx.scale(s.scale,s.scale);
  if(s.kind==='cloud'){
   ctx.fillStyle='#f6fbffbd';for(let [x,y,r] of [[-43,4,29],[-12,-15,37],[24,-9,32],[50,6,25]]){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()}
@@ -157,6 +170,11 @@ function endTurn(){
 }
 function drawBalloon(b){
  let c=b.bomb?'#303d56':palette[b.owner][1];
+ let normal=['balloon_red','balloon_blue','balloon_green','balloon_yellow'][b.owner];
+ let faces=['animal_cat','animal_bunny','animal_dog','animal_panda','fantasy_dragon','fantasy_unicorn','fantasy_lion'];
+ let chosen=b.bomb?'special_bomb':b.mascot>=0?faces[(b.mascot+Math.floor(b.rotation*3))%faces.length]:normal;
+ let sway=Math.sin(elapsed*b.spin+b.rotation)*.17;
+ if(sprite(chosen,b.x+Math.sin(elapsed*1.6+b.wobble)*9,b.y,b.r*2.35,b.r*2.75,sway))return;
  ctx.save();ctx.translate(b.x+Math.sin(elapsed*1.6+b.wobble)*9,b.y);
  // Strings used to create long pale streaks near the edges; keep only a short subtle tail.
  ctx.strokeStyle='#29465b77';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(0,b.r*.95);
