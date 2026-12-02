@@ -1,7 +1,7 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **IMPLEMENTÁCIÓ ELINDÍTVA – részleges, fordítás és hardverteszt még szükséges**  
-> Verzió: 0.7 · 2026-12-02  
+> Verzió: 0.8 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > A felhasználó 2026-12-02-án kifejezetten engedélyezte a megvalósítást. A terv mellett a ténylegesen elkészült és a hiányzó részeket is nyomon követjük.
 
@@ -37,8 +37,10 @@ A **[x]** azt jelenti, hogy a forráskód elkészült és GitHubra került; **ne
 - [x] Ötpontos mérési adatok JSON mentése.
 - [ ] Az új kalibrációs pontgyűjtés beemelése a `IRplidarController` dedikált progress/completed eseményeibe (jelenleg a GameHost `CalibrationSession` figyeli a meglévő eltéréses eseményt).
 - [ ] Pontonkénti hibakezelés, újramérés, többszereplős érintések és release-debounce hardveres finomhangolása.
-- [ ] Kalibrációs célpontok célmonitoron/projektoron történő megjelenítése.
-- [ ] Kalibrációs profil visszatöltése, ellenőrzése és tényleges LiDAR-kattintásokhoz használata.
+- [x] **ÚJ:** kalibrációs célpontok megjelenítése a kiválasztott online célkijelzőn külön, keret nélküli kalibrációs overlay-ben; a vezérlőablakkal azonos öt pont és 10 mp-es visszaszámlálás.
+- [ ] A célkijelzős kalibrációs overlay pontos DPI-/pixelgeometriája és játék-vetítési téglalaphoz igazítása (jelenleg a teljes kiválasztott kijelzőt fedi).
+- [x] **ÚJ:** kalibrációs profil visszatöltése LiDAR sorozatszám + célkijelző alapján, ötpontos geometriai és középponti hibával történő validálással; az aktív leképezés betöltése a Game Hostba.
+- [ ] A betöltött kalibráció tényleges LiDAR-kattintásokhoz használata, kattintás továbbítása a játékba.
 - [ ] Radar nagyítás/kicsinyítés és a tanult görbe teljes megjelenítése.
 
 ### Minőség
@@ -46,7 +48,7 @@ A **[x]** azt jelenti, hogy a forráskód elkészült és GitHubra került; **ne
 - [ ] Teljes Windows/.NET 10 build ellenőrzése a legújabb változtatások után.
 - [ ] LiDAR A1M8 hardverteszt, kétmonitoros/projektoros próba és automatizált koordinátatesztek.
 
-**2026-12-02, következő fejlesztési kör:** a `ProjectionCalibration.cs` új, 3/4 pontos affin/homográfiás transzformációt valósít meg. A `CalibrationSession` élőben mutatja a becsült koordinátát, a tükrözési állapotot és az ötödik pont középponti hibáját. A `GameHostWindow` csak legfeljebb 50 px középponti hiba esetén engedi az elfogadást. **A tényleges játékvezérlés és a tükrözött célkijelzős megjelenítés továbbra sincs kész.**
+**2026-12-02, aktuális kör:** a kalibráció 10 másodperces háttértanulása és az öt célpont a kiválasztott **online** kijelzőn is megjelenik (külön overlay, nem második játékpéldány). Új „Kalibráció betöltése” gomb: sorozatszám és kijelzőazonosító alapján visszatölti és ellenőrzi a mentett ötpontos profilt. **A kalibrációs overlay még nem DPI-pontos és nem kezeli a külön vetítési téglalapot; a valódi játék-kattintástovábbítás, a Unity EXE és a játék kétkijelzős tükrözése továbbra sincs kész.**
 
 ---
 
