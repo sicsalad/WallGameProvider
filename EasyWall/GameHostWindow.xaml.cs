@@ -16,6 +16,7 @@ public partial class GameHostWindow : Window
     private List<DisplayProfile> _displays = [];
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private IRplidarController? _lidar;
+    private MainWindow? _lidarControllerWindow;
     private readonly CalibrationSession _calibration = new();
     private readonly LidarTouchDetector _touch = new();
     private CalibrationProfile? _activeProfile;
@@ -619,6 +620,26 @@ public partial class GameHostWindow : Window
         catch (Exception ex) { GameStatus.Text = $"Webes előnézet: {ex.Message}"; }
         finally { _webCaptureBusy = false; }
     }
+    private void OpenLidarController_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lidarControllerWindow is { IsLoaded: true })
+        {
+            if (_lidarControllerWindow.WindowState == WindowState.Minimized)
+                _lidarControllerWindow.WindowState = WindowState.Normal;
+            _lidarControllerWindow.Activate();
+            return;
+        }
+
+        var controller = new MainWindow { Owner = this };
+        _lidarControllerWindow = controller;
+        controller.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_lidarControllerWindow, controller))
+                _lidarControllerWindow = null;
+        };
+        controller.Show();
+    }
+
     private async void FindLidar_Click(object sender, RoutedEventArgs e)
     {
         try
