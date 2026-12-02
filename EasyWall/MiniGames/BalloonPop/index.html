@@ -30,8 +30,9 @@ button{background:#ffd264;color:#172c47;font-weight:800;border:0;cursor:pointer;
 <h1>🎈 Lufipukkasztó</h1><p>Pukkaszd ki a színes lufikat! A ✹ bombalufi a közeli lufikat is kipukkasztja. Több játékosnál az eltalált lufi tulajdonosának nő a pontszáma; a legkevesebb pont nyer.</p>
 <div class="row"><label>Csapat neve (opcionális)<input id="team" maxlength="60" placeholder="Pl. Kék csapat"></label></div>
 <div class="row"><label>Játékosok száma<select id="count"><option value="1">1 játékos</option><option value="2">2 játékos</option><option value="3">3 játékos</option><option value="4">4 játékos</option></select></label>
+<label>Játékmód<select id="mode"><option value="versus">Verseny – legkevesebb találat nyer</option><option value="coop">Kooperatív – közös pontgyűjtés</option></select></label>
 <label>Időtartam<select id="duration"><option value="60">1 perc</option><option value="120">2 perc</option><option value="300">5 perc</option><option value="600">10 perc</option></select></label></div>
-<div id="players"></div><p class="small">Többjátékos módban egymás után következnek a játékosok. Mindenki ugyanazt a lufisorozatot kapja. Az eltalált lufi tulajdonosának pontszáma nő, és a legkevesebb pontot szerző játékos nyer.</p>
+<div id="players"></div><p class="small">Versenyben mindenki egyszerre játszik, és az eltalált szín tulajdonosának nő a pontja. A legkevesebb pont nyer. Kooperatív módban közösen pukkasztjátok a sokszínű lufikat.</p>
 <button id="start">Játék indítása</button></div></div>
 <div id="between" class="overlay hide"><div class="panel"><h1 id="betweenTitle"></h1><p id="betweenText"></p><div id="podium" class="podium hide"></div><div id="resultDetails" class="result-details"></div><button id="next">Következő játékos</button></div></div>
 <script>
@@ -39,7 +40,7 @@ button{background:#ffd264;color:#172c47;font-weight:800;border:0;cursor:pointer;
 const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),W=1280,H=800;
 const palette=[['Piros','#ff5877'],['Kék','#46b5ff'],['Zöld','#61d8a1'],['Sárga','#ffd05a']];
 const $=id=>document.getElementById(id);
-let players=[],turn=0,duration=60,remaining=60,started=false,paused=false,finished=false,balloons=[],particles=[],scenery=[],spawnIndex=0,elapsed=0,last=0,seed=1;
+let players=[],turn=0,mode="versus",duration=60,remaining=60,started=false,paused=false,finished=false,balloons=[],particles=[],scenery=[],spawnIndex=0,elapsed=0,last=0,seed=1;
 function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
 function buildPlayers(){let n=+$('count').value,container=$('players');container.replaceChildren();for(let i=0;i<n;i++){let row=document.createElement('div');row.className='player';let name=document.createElement('input');name.placeholder='Játékos neve';name.value='Játékos '+(i+1);name.maxLength=24;name.id='name'+i;let color=document.createElement('select');color.id='color'+i;palette.forEach((p,j)=>{let o=document.createElement('option');o.value=j;o.textContent=p[0];color.append(o)});color.value=i;row.append(name,color);container.append(row)}}
 $('count').addEventListener('change',buildPlayers);buildPlayers();
@@ -48,11 +49,11 @@ function fit(){let dpr=Math.min(devicePixelRatio||1,2),width=innerWidth,height=i
 function transform(){let scale=Math.min(canvas.width/W,canvas.height/H),ox=(canvas.width-W*scale)/2,oy=(canvas.height-H*scale)/2;ctx.setTransform(scale,0,0,scale,ox,oy);return {scale,ox,oy}}
 addEventListener('resize',()=>{canvas.width=Math.round(innerWidth*Math.min(devicePixelRatio||1,2));canvas.height=Math.round(innerHeight*Math.min(devicePixelRatio||1,2))});dispatchEvent(new Event('resize'));
 function startTurn(){seed=0x5EED1234;turn=Math.max(0,turn);remaining=duration;elapsed=0;spawnIndex=0;balloons=[];particles=[];scenery=[];started=true;paused=false;finished=false;$('menu').classList.add('hide');$('between').classList.add('hide');$('hud').classList.remove('hide');$('pause').textContent='Szünet';updateHud()}
-function start(){let n=+$('count').value;players=Array.from({length:n},(_,i)=>({name:$('name'+i).value.trim()||'Játékos '+(i+1),color:+$('color'+i).value,score:0,hits:0,own:0}));if(new Set(players.map(p=>p.color)).size!==n){alert('Minden játékos különböző lufiszínt válasszon!');return}duration=+$('duration').value;turn=0;startTurn()}
+function start(){let n=+$('count').value;players=Array.from({length:n},(_,i)=>({name:$('name'+i).value.trim()||'Játékos '+(i+1),color:+$('color'+i).value,score:0,hits:0,own:0}));if(new Set(players.map(p=>p.color)).size!==n){alert('Minden játékos különböző lufiszínt válasszon!');return}mode=$('mode').value;duration=+$('duration').value;turn=0;startTurn()}
 $('start').onclick=start;$('next').onclick=()=>{turn++;startTurn()};$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Folytatás':'Szünet'};
-function updateHud(){$('score').textContent=players.length===1 ? players[turn].name+' · '+players[turn].score+' pont · '+players[turn].hits+' lufi' : players[turn].name+' köre · '+players.map(p=>p.name+': '+p.score).join(' | ');let s=Math.max(0,Math.ceil(remaining));$('timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function updateHud(){$('score').textContent=mode==='coop'||players.length===1 ? 'Közös pont: '+players[0].score+' · '+players[0].hits+' lufi' : players.map(p=>p.name+': '+p.score).join(' | ');let s=Math.max(0,Math.ceil(remaining));$('timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function spawn(){
- let n=players.length,owner=n===1?Math.floor(random()*palette.length):players[spawnIndex%n].color;
+ let n=players.length,owner=mode==="coop"||n===1?Math.floor(random()*palette.length):players[spawnIndex%n].color;
  let index=spawnIndex++;let bomb=index>6&&random()<.075;
  let small=random()<.35,fast=random()<.38,r=bomb?42:small?25+random()*11:43+random()*17;
  let speed=(fast?110:65)+random()*25;
@@ -77,11 +78,11 @@ function pop(b){
 }
 function scoreBalloon(b,me){
  let value=(b.small?3:1)+(b.fast?2:0);
- if(players.length===1){me.score+=value;me.hits++;return}
+ if(mode==="coop"||players.length===1){players[0].score+=value;players[0].hits++;return}
  // Multiplayer: the balloon owner's score grows, irrespective of who popped it.
  let owner=players.find(p=>p.color===b.owner);
  if(owner){owner.score+=value;owner.hits++}
- if(owner===me)me.own++;
+ // A LiDAR egyetlen érintésből nem tudja megállapítani, ki lőtt; a találat színhez kötött.
 }
 function spawnScenery(){
  let kinds=['cloud','cloud','bird','bird','eagle','dragon'];
@@ -128,7 +129,7 @@ function drawMascot(kind,r){
 function hit(ev){if(!started||paused||finished)return;let rect=canvas.getBoundingClientRect(),px=(ev.clientX-rect.left)*canvas.width/rect.width,py=(ev.clientY-rect.top)*canvas.height/rect.height,t=transform(),x=(px-t.ox)/t.scale,y=(py-t.oy)/t.scale;for(let i=balloons.length-1;i>=0;i--){let b=balloons[i];if(b.alive&&Math.hypot(x-b.x,y-b.y)<b.r*1.08){pop(b);break}}}
 canvas.addEventListener('pointerdown',hit);
 function saveGameResult(){
- let ranked=[...players].sort((a,b)=>players.length===1?b.score-a.score:a.score-b.score);
+ let ranked=mode==='coop'?[{name:'Közös csapat',score:players[0].score,color:0,hits:players[0].hits}]:[...players].sort((a,b)=>players.length===1?b.score-a.score:a.score-b.score);
  let result={type:'game-result',game:'Lufipukkasztó',team:$('team').value.trim(),
  players:ranked.map((p,i)=>({name:p.name,score:p.score,place:i+1}))};
  if(window.chrome&&window.chrome.webview)window.chrome.webview.postMessage(result);
@@ -136,30 +137,23 @@ function saveGameResult(){
 function endTurn(){
  started=false;finished=true;$('hud').classList.add('hide');$('between').classList.remove('hide');
  $('podium').classList.add('hide');$('podium').replaceChildren();$('resultDetails').textContent='';
- if(turn<players.length-1){
-  $('betweenTitle').textContent=players[turn].name+' köre véget ért';
-  $('betweenText').textContent='Aktuális pontok: '+players.map(p=>p.name+' '+p.score).join(' · ')+'. Következik: '+players[turn+1].name+'.';
-  $('next').textContent='Következő játékos';
-  $('next').onclick=()=>{turn++;startTurn()};
- }else{
-  saveGameResult();
-  let ranked=[...players].sort((a,b)=>players.length===1?b.score-a.score:a.score-b.score);
-  $('betweenTitle').textContent='🏆 Végeredmény – a legkevesebb pont nyer!';
-  $('betweenText').textContent=ranked.length>1&&ranked[0].score===ranked[1].score?'Az első helyen pontegyenlőség alakult ki.':'';
-  let podium=$('podium');podium.classList.remove('hide');
-  for(let place of [1,0,2]){
-   let p=ranked[place];if(!p)continue;
-   let slot=document.createElement('div');slot.className='podium-slot';
-   let name=document.createElement('div');name.className='podium-name';name.textContent=p.name;
-   name.style.color=palette[p.color][1];
-   let points=document.createElement('div');points.className='podium-points';points.textContent=p.score+' pont';
-   let step=document.createElement('div');step.className='podium-step '+['first','second','third'][place];step.textContent=(place+1)+'.';
-   slot.append(name,points,step);podium.append(slot);
-  }
-  $('resultDetails').textContent=ranked.map((p,i)=>(i+1)+'. '+p.name+': '+p.score+' pont ('+p.hits+' eltalált saját színű lufi)').join(' · ');
-  $('next').textContent='Új játék';
-  $('next').onclick=()=>{$('between').classList.add('hide');$('menu').classList.remove('hide')};
+ saveGameResult();
+ let ranked=mode==='coop'?[{name:'Közös csapat',score:players[0].score,color:0,hits:players[0].hits}]:[...players].sort((a,b)=>players.length===1?b.score-a.score:a.score-b.score);
+ $('betweenTitle').textContent=mode==='coop'?'🎉 Közös eredmény':players.length===1?'🏆 Eredmény':'🏆 Végeredmény – a legkevesebb pont nyer!';
+ $('betweenText').textContent=ranked.length>1&&ranked[0].score===ranked[1].score?'Az első helyen pontegyenlőség alakult ki.':'';
+ let podium=$('podium');podium.classList.remove('hide');
+ for(let place of [1,0,2]){
+  let p=ranked[place];if(!p)continue;
+  let slot=document.createElement('div');slot.className='podium-slot';
+  let name=document.createElement('div');name.className='podium-name';name.textContent=p.name;
+  name.style.color=palette[p.color][1];
+  let points=document.createElement('div');points.className='podium-points';points.textContent=p.score+' pont';
+  let step=document.createElement('div');step.className='podium-step '+['first','second','third'][place];step.textContent=(place+1)+'.';
+  slot.append(name,points,step);podium.append(slot);
  }
+ $('resultDetails').textContent=ranked.map((p,i)=>(i+1)+'. '+p.name+': '+p.score+' pont').join(' · ');
+ $('next').textContent='Új játék';
+ $('next').onclick=()=>{$('between').classList.add('hide');$('menu').classList.remove('hide')};
 }
 function drawBalloon(b){
  let c=b.bomb?'#303d56':palette[b.owner][1];
@@ -183,6 +177,12 @@ function drawBalloon(b){
  ctx.restore();
 }
 function render(dt){
+ // The viewport can be wider than 16:10. Erase *all* physical pixels first,
+ // then clip scenery and particles to the logical playfield.
+ ctx.save();ctx.setTransform(1,0,0,1,0,0);
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ ctx.fillStyle='#102842';ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.restore();transform();ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();
  let grad=ctx.createLinearGradient(0,0,0,H);
  grad.addColorStop(0,'#1b457c');grad.addColorStop(.7,'#3b85ba');grad.addColorStop(1,'#83cbd2');
  ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
@@ -190,7 +190,7 @@ function render(dt){
  ctx.fillStyle='#75ba8c';ctx.beginPath();ctx.ellipse(600,840,850,120,0,0,7);ctx.fill();
  for(let b of balloons)if(b.alive)drawBalloon(b);
  for(let p of particles){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,5,0,7);ctx.fill()}
- ctx.globalAlpha=1;
+ ctx.globalAlpha=1;ctx.restore();
 }
 function frame(t){let dt=Math.min(.05,(t-last)/1000||0);last=t;transform();if(started&&!paused){elapsed+=dt;remaining-=dt;while(spawnIndex<Math.floor(elapsed*2.4)){spawn()}if(scenery.length===0||elapsed>scenery[scenery.length-1].born+7){spawnScenery();scenery[scenery.length-1].born=elapsed}for(let s of scenery)s.x+=s.speed*dt;scenery=scenery.filter(s=>s.x<1500);for(let b of balloons){b.y-=b.speed*dt}balloons=balloons.filter(b=>b.alive&&b.y>-100);for(let p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=280*dt;p.life-=dt}particles=particles.filter(p=>p.life>0);updateHud();if(remaining<=0)endTurn()}render(dt);requestAnimationFrame(frame)}requestAnimationFrame(frame);
 </script></body></html>
