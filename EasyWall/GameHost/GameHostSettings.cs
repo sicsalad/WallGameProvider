@@ -1,0 +1,30 @@
+using System.IO;
+using System.Text.Json;
+
+namespace EasyWall.GameHost;
+public enum ImageFitMode { Fit, Fill, Stretch }
+public sealed class GameHostSettings
+{
+    public string Url { get; set; } = "https://example.com";
+    public List<string> UrlHistory { get; set; } = [];
+    public string TargetDisplayId { get; set; } = "";
+    public int GameWidth { get; set; } = 1280;
+    public int GameHeight { get; set; } = 800;
+    public int ProjectionWidth { get; set; } = 1280;
+    public int ProjectionHeight { get; set; } = 800;
+    public ImageFitMode PreviewMode { get; set; } = ImageFitMode.Fit;
+    public ImageFitMode ProjectionMode { get; set; } = ImageFitMode.Fit;
+    private static readonly string PathName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EasyWall", "game-host.json");
+    public static GameHostSettings Load()
+    {
+        try { return File.Exists(PathName) ? JsonSerializer.Deserialize<GameHostSettings>(File.ReadAllText(PathName)) ?? new() : new(); }
+        catch (JsonException) { return new(); }
+    }
+    public void Save()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(PathName)!);
+        var tmp = PathName + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(tmp, PathName, true);
+    }
+}
