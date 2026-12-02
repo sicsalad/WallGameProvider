@@ -5,7 +5,7 @@ using EasyWall.RPLIDAR;
 namespace EasyWall.GameHost;
 
 public sealed record CalibrationTarget(int Number, string Label, double X, double Y, bool Done);
-public sealed record CalibrationSnapshot(bool Completed, string Description, IReadOnlyList<CalibrationTarget> Points);
+public sealed record CalibrationSnapshot(bool Completed, string Description, IReadOnlyList<CalibrationTarget> Points, double? CenterErrorPixels = null);
 public sealed record CalibrationMeasurement(int Number, double ScreenX, double ScreenY, float Angle, float Distance, int Samples);
 public sealed record CalibrationProfile(string LidarSerial, string DisplayId, DateTimeOffset SavedAt, CalibrationMeasurement[] Points);
 
@@ -82,16 +82,36 @@ public sealed class CalibrationSession
             }
             var completed = _completed.Count == Targets.Length;
             var targets = Targets.Select((t, i) => new CalibrationTarget(i + 1, t.Label, t.X, t.Y, i < _completed.Count)).ToArray();
+            var model = ProjectionCalibration.TryCreate(_completed);
             string message;
             if (completed) message = "Mind az öt pont rögzítve.";
             else if (_collecting)
             {
                 var x = Median(_samples.Select(p => p.X));
                 var y = Median(_samples.Select(p => p.Y));
-                message = $"Pont {_completed.Count + 1}: cél ({Targets[_completed.Count].X * _width:0}, {Targets[_completed.Count].Y * _height:0}) px | LiDAR átlag/medián ({x:0}, {y:0}) mm | minták: {_samples.Count}";
+                var angle = (float)((Math.Atan2(y, x) * 180 / Math.PI + 360) % 360);
+                var distance = (float)Math.Sqrt(x * x + y * y);
+                var mapped = model?.Transform(angle, distance);
+                var estimate = mapped is { } pos ? $"({pos.X:0}, {pos.Y:0}) px [{model!.Mode}]" : "még nem számítható";
+                message = $"Pont {_completed.Count + 1}: cél ({Targets[_completed.Count].X * _width:0}, {Targets[_completed.Count].Y * _height:0}) px | LiDAR ({x:0}, {y:0}) mm, {angle:0.0}°, {distance:0} mm | becsült képernyő: {estimate} | minták: {_samples.Count}";
             }
             else message = $"Pont {_completed.Count + 1}/5: érintsd meg a piros pontot, majd engedd el.";
-            return new CalibrationSnapshot(completed, message, targets);
+            double? centerError = null;
+            if (model is not null)
+            {
+                message += $" | Leképezés: {model.Mode}; tükrözés: {(model.Mirrored ? "igen" : "nem")}";
+                if (completed)
+                {
+                    var c = _completed[4];
+                    var projected = model.Transform(c.Angle, c.Distance);
+                    if (projected is { } p)
+                    {
+                        centerError = Math.Sqrt(Math.Pow(p.X - c.ScreenX, 2) + Math.Pow(p.Y - c.ScreenY, 2));
+                        message += $" | Középponti hiba: {centerError:0.0} px";
+                    }
+                }
+            }
+            return new CalibrationSnapshot(completed, message, targets, centerError);
         }
     }
     private static double Median(IEnumerable<double> values)
@@ -109,9 +129,9 @@ public sealed class CalibrationSession
             if (_completed.Count != Targets.Length) throw new InvalidOperationException("Öt mérési pont szükséges.");
             points = _completed.ToArray();
         }
-        // Validate non-collinear reference geometry before persisting.
-        var model = new RplidarCoordinateCalibration();
-        model.SetPoints(points.Take(4).Select(p => new RplidarCalibrationPoint(p.Angle, p.Distance, p.ScreenX, p.ScreenY, p.Number)));
+        // Validate the actual four-corner homography, then independently check the centre.
+        var model = ProjectionCalibration.TryCreate(points)
+            ?? throw new InvalidOperationException("A sarokpontok nem adnak érvényes homográfiát.");
         var center = points[4];
         var estimated = model.Transform(center.Angle, center.Distance);
         if (estimated is null || !double.IsFinite(estimated.Value.X) || !double.IsFinite(estimated.Value.Y))
