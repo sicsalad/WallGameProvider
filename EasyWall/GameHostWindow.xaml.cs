@@ -355,19 +355,52 @@ public partial class GameHostWindow : Window
         }
         catch (Exception ex) { GameStatus.Text = ex.Message; }
     }
-    private void ExternalPreview_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private bool _externalPreviewDragging;
+    private bool TryPreviewPoint(System.Windows.FrameworkElement panel, System.Windows.Media.Imaging.BitmapSource? bitmap,
+        System.Windows.Point point, out double x, out double y)
     {
-        if (!_externalGame.IsRunning || ExternalPreviewImage.Source is not System.Windows.Media.Imaging.BitmapSource bitmap)
-            return;
-        var width = ExternalPreviewPanel.ActualWidth;
-        var height = ExternalPreviewPanel.ActualHeight;
-        if (width <= 0 || height <= 0) return;
-        var p = e.GetPosition(ExternalPreviewPanel);
-        if (!ProjectionGeometry.TryTargetToSource(p.X / width, p.Y / height,
-            bitmap.PixelWidth, bitmap.PixelHeight, (int)width, (int)height, _settings.PreviewMode,
-            out var nx, out var ny)) return;
-        if (!_externalGame.ClickClient(nx, ny))
-            GameStatus.Text = "Nem sikerült a külső játékba kattintani.";
+        x = y = 0;
+        if (bitmap is null || panel.ActualWidth <= 0 || panel.ActualHeight <= 0) return false;
+        return ProjectionGeometry.TryTargetToSource(
+            point.X / panel.ActualWidth, point.Y / panel.ActualHeight,
+            bitmap.PixelWidth, bitmap.PixelHeight,
+            Math.Max(1, (int)Math.Round(panel.ActualWidth)),
+            Math.Max(1, (int)Math.Round(panel.ActualHeight)),
+            _settings.PreviewMode, out x, out y);
+    }
+    private void ExternalPreview_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (!_externalGame.IsRunning || !TryPreviewPoint(ExternalPreviewPanel,
+            ExternalPreviewImage.Source as System.Windows.Media.Imaging.BitmapSource,
+            e.GetPosition(ExternalPreviewPanel), out var x, out var y)) return;
+        _externalPreviewDragging = _externalGame.PointerClient(x, y, "down");
+        if (_externalPreviewDragging) ExternalPreviewPanel.CaptureMouse();
+        e.Handled = _externalPreviewDragging;
+    }
+    private void ExternalPreview_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (!_externalPreviewDragging) return;
+        if (TryPreviewPoint(ExternalPreviewPanel,
+            ExternalPreviewImage.Source as System.Windows.Media.Imaging.BitmapSource,
+            e.GetPosition(ExternalPreviewPanel), out var x, out var y))
+            _externalGame.PointerClient(x, y, "move");
+    }
+    private void ExternalPreview_MouseUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (!_externalPreviewDragging) return;
+        _externalPreviewDragging = false;
+        if (TryPreviewPoint(ExternalPreviewPanel,
+            ExternalPreviewImage.Source as System.Windows.Media.Imaging.BitmapSource,
+            e.GetPosition(ExternalPreviewPanel), out var x, out var y))
+            _externalGame.PointerClient(x, y, "up");
+        _externalGame.ReleasePointer();
+        ExternalPreviewPanel.ReleaseMouseCapture();
+        e.Handled = true;
+    }
+    private void ExternalPreview_LostCapture(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        _externalPreviewDragging = false;
+        _externalGame.ReleasePointer();
     }
     private void MirrorChanged(object sender, RoutedEventArgs e)
     {
@@ -389,18 +422,54 @@ public partial class GameHostWindow : Window
         _webProjection = null;
         window.Close();
     }
-    private async void WebProjectionPreview_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private bool _webPreviewDragging;
+    private double _lastWebX, _lastWebY;
+    private async Task SendWebPointerAsync(double x, double y, string action)
     {
-        if (_webProjection is null || WebProjectionPreviewImage.Source is not System.Windows.Media.Imaging.BitmapSource bitmap) return;
-        var w = WebProjectionPreviewPanel.ActualWidth;
-        var h = WebProjectionPreviewPanel.ActualHeight;
-        if (w <= 0 || h <= 0) return;
-        var p = e.GetPosition(WebProjectionPreviewPanel);
-        if (!ProjectionGeometry.TryTargetToSource(p.X / w, p.Y / h,
-            bitmap.PixelWidth, bitmap.PixelHeight, (int)w, (int)h, _settings.PreviewMode,
-            out var nx, out var ny)) return;
-        try { await _webProjection.ClickAsync(nx, ny); }
-        catch (Exception ex) { GameStatus.Text = $"Webes kattintás: {ex.Message}"; }
+        var window = _webProjection;
+        if (window is null) return;
+        try { await window.PointerAsync(x, y, action); }
+        catch (Exception ex) { GameStatus.Text = "Webes egér: " + ex.Message; }
+    }
+    private async void WebProjectionPreview_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_webProjection is null || !TryPreviewPoint(WebProjectionPreviewPanel,
+            WebProjectionPreviewImage.Source as System.Windows.Media.Imaging.BitmapSource,
+            e.GetPosition(WebProjectionPreviewPanel), out var x, out var y)) return;
+        _webPreviewDragging = true;
+        _lastWebX = x; _lastWebY = y;
+        WebProjectionPreviewPanel.CaptureMouse();
+        await SendWebPointerAsync(x, y, "down");
+        e.Handled = true;
+    }
+    private async void WebProjectionPreview_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (!_webPreviewDragging) return;
+        if (TryPreviewPoint(WebProjectionPreviewPanel,
+            WebProjectionPreviewImage.Source as System.Windows.Media.Imaging.BitmapSource,
+            e.GetPosition(WebProjectionPreviewPanel), out var x, out var y))
+        {
+            _lastWebX = x; _lastWebY = y;
+            await SendWebPointerAsync(x, y, "move");
+        }
+    }
+    private async void WebProjectionPreview_MouseUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (!_webPreviewDragging) return;
+        _webPreviewDragging = false;
+        if (TryPreviewPoint(WebProjectionPreviewPanel,
+            WebProjectionPreviewImage.Source as System.Windows.Media.Imaging.BitmapSource,
+            e.GetPosition(WebProjectionPreviewPanel), out var x, out var y))
+        { _lastWebX = x; _lastWebY = y; }
+        await SendWebPointerAsync(_lastWebX, _lastWebY, "up");
+        WebProjectionPreviewPanel.ReleaseMouseCapture();
+        e.Handled = true;
+    }
+    private async void WebProjectionPreview_LostCapture(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (!_webPreviewDragging) return;
+        _webPreviewDragging = false;
+        await SendWebPointerAsync(_lastWebX, _lastWebY, "up");
     }
     private async Task SendWebTouchAsync(double x, double y)
     {
