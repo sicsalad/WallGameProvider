@@ -36,6 +36,8 @@ public partial class GameHostWindow : Window
         InitializeComponent();
         _displays = DisplayProfiles.Discover();
         RefreshDisplayList();
+        MiniGameResultLog.SetTeam(_settings.ActiveTeam);
+        RefreshTeamList();
         MiniGamesCombo.ItemsSource = MiniGameCatalog.Discover();
         MiniGamesCombo.SelectedIndex = MiniGamesCombo.Items.Count > 0 ? 0 : -1;
         UrlCombo.ItemsSource = _settings.UrlHistory;
@@ -290,7 +292,9 @@ public partial class GameHostWindow : Window
     {
         try
         {
-            var file = ProjectionRecorder.SaveScreenshot(CurrentProjectionRectangle());
+            var file = ProjectionRecorder.SaveScreenshot(CurrentProjectionRectangle(),
+                MiniGameResultLog.NewMediaPath("Screenshots", ".png"));
+            MiniGameResultLog.AppendMedia(file, CurrentGameLabel(), false);
             GameStatus.Text = "PNG mentve: " + file;
         }
         catch (Exception ex) { GameStatus.Text = "Képernyőmentés: " + ex.Message; }
@@ -300,7 +304,8 @@ public partial class GameHostWindow : Window
     {
         try
         {
-            _recordedVideoPath = _projectionRecorder.Start(CurrentProjectionRectangle());
+            _recordedVideoPath = _projectionRecorder.Start(CurrentProjectionRectangle(), outputPath:
+                MiniGameResultLog.NewMediaPath("Videos", ".mp4"));
             StartVideoButton.IsEnabled = false;
             StopVideoButton.IsEnabled = true;
             GameStatus.Text = "Videófelvétel folyamatban: " + _recordedVideoPath;
@@ -313,6 +318,8 @@ public partial class GameHostWindow : Window
         try
         {
             await _projectionRecorder.StopAsync();
+            if (_recordedVideoPath is not null && System.IO.File.Exists(_recordedVideoPath))
+                MiniGameResultLog.AppendMedia(_recordedVideoPath, CurrentGameLabel(), true);
             GameStatus.Text = "Videó mentve: " + _recordedVideoPath;
         }
         catch (Exception ex) { GameStatus.Text = "Videó leállítása: " + ex.Message; }
@@ -327,9 +334,9 @@ public partial class GameHostWindow : Window
     {
         try
         {
-            System.IO.Directory.CreateDirectory(ProjectionRecorder.OutputDirectory);
+            System.IO.Directory.CreateDirectory(MiniGameResultLog.TeamDirectory);
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                "explorer.exe", $"\"{ProjectionRecorder.OutputDirectory}\"") { UseShellExecute = true });
+                "explorer.exe", $"\"{MiniGameResultLog.TeamDirectory}\"") { UseShellExecute = true });
         }
         catch (Exception ex) { GameStatus.Text = "Mentések mappája: " + ex.Message; }
     }
@@ -391,6 +398,31 @@ public partial class GameHostWindow : Window
         }
         catch (Exception ex) { InputTestStatus.Text = "Teszt hiba: " + ex.Message; }
     }
+
+    private void RefreshTeamList()
+    {
+        System.IO.Directory.CreateDirectory(MiniGameResultLog.RootDirectory);
+        TeamCombo.ItemsSource = System.IO.Directory.EnumerateDirectories(MiniGameResultLog.RootDirectory)
+            .Select(System.IO.Path.GetFileName).OrderBy(x => x).ToList();
+        TeamCombo.Text = MiniGameResultLog.TeamName;
+        ActiveTeamText.Text = "Aktív: " + MiniGameResultLog.TeamName;
+    }
+    private void SelectMiniGameTeam_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (_projectionRecorder.IsRecording)
+                throw new InvalidOperationException("Videófelvétel közben nem lehet csapatot váltani.");
+            MiniGameResultLog.SetTeam(TeamCombo.Text);
+            _settings.ActiveTeam = MiniGameResultLog.TeamName;
+            _settings.Save();
+            RefreshTeamList();
+            GameStatus.Text = "Aktív csapat: " + MiniGameResultLog.TeamName;
+        }
+        catch (Exception ex) { GameStatus.Text = "Csapat kiválasztása: " + ex.Message; }
+    }
+    private string CurrentGameLabel() =>
+        MiniGamesCombo.SelectedItem is MiniGameEntry game ? game.Name : "EasyWall játék";
 
     private void StartMiniGame_Click(object sender, RoutedEventArgs e)
     {
