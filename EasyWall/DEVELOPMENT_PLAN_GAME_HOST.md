@@ -1,13 +1,16 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **IMPLEMENTÁCIÓ ELINDÍTVA – részleges, fordítás és hardverteszt még szükséges**  
-> Verzió: 2.4 · 2026-12-02  
+> Verzió: 2.5 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > A felhasználó 2026-12-02-án kifejezetten engedélyezte a megvalósítást. A terv mellett a ténylegesen elkészült és a hiányzó részeket is nyomon követjük.
 
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] **ÚJ:** kompakt „Kijelző” választó és frissítés egy sorban a mellette lévő összecsukható LiDAR panellel; a részletes kijelzőadatok nem foglalnak helyet.
+- [x] **ÚJ:** LiDAR és a C rész négy funkciócsoportja WPF Expander panelként jelenik meg; mind az öt panel induláskor összecsukott, külön-külön nyitható/zárható; az előnézet külön marad.
+- [ ] **TESZTELENDŐ:** WPF fordítás, Expander panelek méretezése és gördítése különböző felbontásokon és DPI-beállításokon.
 - [x] **JAVÍTVA:** CS0103 `d` hiányzó deklarációja a `DisplayCombo_SelectionChanged` eseménykezelőben; üres kijelzőválasztás kezelése.
 - [x] **ÚJ:** A – Kijelzők egyszerűsítve: kijelzőválasztó, frissítés és automatikusan felismert fizikai adatok; kézi név/X/Y/szélesség/magasság, mentés és törlés eltávolítva a felületről és a hozzájuk tartozó eseménykezelőkből.
 - [x] **ÚJ:** C – Játék és megjelenítés négy vizuálisan elkülönített, számozott funkciócsoportban: webes játék; futó Windows-program és bemenetdiagnosztika; vetítési geometria; képernyőmentés/videó. Vezérlők részletes ToolTip súgóval; a teljes felső vezérlőterület görgethető, az előnézet külön területen marad.
