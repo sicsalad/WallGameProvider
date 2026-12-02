@@ -18,10 +18,10 @@ public sealed class ProjectionRecorder : IDisposable
         return Path.Combine(OutputDirectory, $"EasyWall_{DateTime.Now:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid():N}" + extension);
     }
 
-    public static string SaveScreenshot(PixelRect area)
+    public static string SaveScreenshot(PixelRect area, string? outputPath = null)
     {
         if (area.Width <= 0 || area.Height <= 0) throw new ArgumentException("Érvénytelen vetítési terület.");
-        var file = CreateOutputPath(".png");
+        var file = outputPath ?? CreateOutputPath(".png");
         using var bitmap = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppArgb);
         using (var graphics = Graphics.FromImage(bitmap))
             graphics.CopyFromScreen(area.X, area.Y, 0, 0, new System.Drawing.Size(area.Width, area.Height));
@@ -29,11 +29,11 @@ public sealed class ProjectionRecorder : IDisposable
         return file;
     }
 
-    public string Start(PixelRect area, int fps = 20)
+    public string Start(PixelRect area, int fps = 20, string? outputPath = null)
     {
         if (IsRecording) throw new InvalidOperationException("Már folyik videófelvétel.");
         if (area.Width <= 0 || area.Height <= 0) throw new ArgumentException("Érvénytelen vetítési terület.");
-        var file = CreateOutputPath(".mp4");
+        var file = outputPath ?? CreateOutputPath(".mp4");
         // gdigrab captures the visible desktop rectangle, including overlays.
         var args = $"-hide_banner -loglevel error -y -f gdigrab -framerate {fps} -offset_x {area.X} -offset_y {area.Y} -video_size {area.Width}x{area.Height} -i desktop -an -c:v libx264 -preset ultrafast -pix_fmt yuv420p -movflags +faststart \"{file}\"";
         var process = new Process
