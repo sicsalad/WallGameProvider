@@ -1,9 +1,54 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **IMPLEMENTÁCIÓ ELINDÍTVA – részleges, fordítás és hardverteszt még szükséges**  
-> Verzió: 0.6 · 2026-12-02  
+> Verzió: 0.7 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > A felhasználó 2026-12-02-án kifejezetten engedélyezte a megvalósítást. A terv mellett a ténylegesen elkészült és a hiányzó részeket is nyomon követjük.
+
+---
+
+## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+
+A **[x]** azt jelenti, hogy a forráskód elkészült és GitHubra került; **nem** jelenti azt, hogy a Windows build, hardveres működés vagy teljes végponttól végpontig teszt sikerült. A **[ ]** még nincs kész.
+
+### Ablakok és kijelzők
+- [x] Új indítóablak, régi LiDAR-ablak és új Game Host megnyitása.
+- [x] A Game Host négy szekciójának alap WPF felülete.
+- [x] Aktív kijelzők felismerése, korábban mentett offline profilok listája és JSON mentése.
+- [ ] Valódi kijelző-metaadatok és szerkesztett profilmezők teljes szétválasztása, DPI/orientáció kezelése.
+- [ ] Kijelzőre vetített, közös állapotú játékablak.
+
+### Játék és előnézet
+- [x] WebView2 beágyazott URL-megjelenítés, URL-előzmények.
+- [x] Játék-/vetítési méretek és Fit/Fill/Stretch opciók perzisztenciája.
+- [ ] Fit/Fill/Stretch tényleges megjelenítés és helyes előnézeti kattintáskoordináták.
+- [ ] Unity/Windows EXE indítás, áthelyezés, élő képrögzítés a WPF előnézetbe.
+- [ ] Egyetlen futó játék állapotazonos megjelenítése a WPF előnézetben és a célkijelzőn.
+- [ ] Egér- és LiDAR-bemenet továbbítása a játékba.
+
+### LiDAR és kalibráció
+- [x] Meglévő LiDAR-felderítés, health, motor és Normal/Force scan vezérlés felhasználása.
+- [x] Tíz másodperces háttértanulás, öt célpont, folyamatos találatgyűjtés az ujj elvételéig (első változat).
+- [x] Mérési pontok mediánja, a LiDAR- és elvárt képernyőkoordináták kijelzése.
+- [x] **ÚJ:** három referencia-ponttól affin, négy saroktól projektív (homográfiás) leképezés számítása a `ProjectionCalibration` osztályban.
+- [x] **ÚJ:** automatikus orientáció-/tükrözés-diagnosztika a transzformációból, külön dupla tükrözés nélkül.
+- [x] **ÚJ:** mérés közbeni becsült képernyőkoordináták, leképezési mód kijelzése.
+- [x] **ÚJ:** ötödik, középső pont független ellenőrzése pixelhibával; 50 px feletti hiba esetén az elfogadás tiltása (ideiglenes küszöb, hardverteszttel finomítandó).
+- [x] Ötpontos mérési adatok JSON mentése.
+- [ ] Az új kalibrációs pontgyűjtés beemelése a `IRplidarController` dedikált progress/completed eseményeibe (jelenleg a GameHost `CalibrationSession` figyeli a meglévő eltéréses eseményt).
+- [ ] Pontonkénti hibakezelés, újramérés, többszereplős érintések és release-debounce hardveres finomhangolása.
+- [ ] Kalibrációs célpontok célmonitoron/projektoron történő megjelenítése.
+- [ ] Kalibrációs profil visszatöltése, ellenőrzése és tényleges LiDAR-kattintásokhoz használata.
+- [ ] Radar nagyítás/kicsinyítés és a tanult görbe teljes megjelenítése.
+
+### Minőség
+- [x] A felhasználó által jelzett WPF/WinForms típusütközések és `Math.Hypot` fordítási hibák javítása.
+- [ ] Teljes Windows/.NET 10 build ellenőrzése a legújabb változtatások után.
+- [ ] LiDAR A1M8 hardverteszt, kétmonitoros/projektoros próba és automatizált koordinátatesztek.
+
+**2026-12-02, következő fejlesztési kör:** a `ProjectionCalibration.cs` új, 3/4 pontos affin/homográfiás transzformációt valósít meg. A `CalibrationSession` élőben mutatja a becsült koordinátát, a tükrözési állapotot és az ötödik pont középponti hibáját. A `GameHostWindow` csak legfeljebb 50 px középponti hiba esetén engedi az elfogadást. **A tényleges játékvezérlés és a tükrözött célkijelzős megjelenítés továbbra sincs kész.**
+
+---
 
 ## 1. Cél és alapelvek
 
@@ -216,64 +261,6 @@ A kalibráció a **Játékmegjelenítő új ablakának nagy előnézeti paneljé
 
 - **0.1 – 2026-12-02**: Első fejlesztési terv a felhasználó szóbeli specifikációjából. Kizárólag Markdown dokumentáció; **programkód nem módosul**.
 
-## 13. Implementáció állapota – 2026-12-02
+## 13. Korábbi implementációs állapotnapló – 2026-12-02
 
-**Első fejlesztési kör a `main` branchen (még nem ellenőrzött build):**
-- Új `LauncherWindow`, az alkalmazás kezdőablaka; régi LiDAR-vezérlő és új `GameHostWindow` megnyitása.
-- Új Game Host WPF XAML: kijelző-, LiDAR-, játékforrás- és előnézeti szekció.
-- Kijelzők automatikus felismerése, offline mentett profilok, név és méretek szerkesztése, JSON mentés/törlés.
-- WebView2 URL betöltés és URL-előzmények; játék-/vetítési méret és Fit/Fill/Stretch módok beállításainak JSON tárolása.
-- LiDAR keresés, health-ellenőrzés, motor és Normal/Force scan indítása/leállítása.
-- Kalibrációs felület: 10 másodperces háttértanulás, öt egymást követő célpont, eltéréses találatok gyűjtése ujj elvételéig, medián-koordináták, helyi JSON mentés.
-
-**Hiányzik / még nem kész:**
-- A kalibrációs felület célkijelzőre vetítése és az előnézettel szinkronizálása; a jelenlegi kalibráció csak a Game Host ablakában rajzol.
-- Webes egyetlen példány tényleges, valós idejű kétkijelzős tükrözése; a kapcsoló jelenleg figyelmeztetéssel visszaáll.
-- Unity/Windows EXE indítása, áthelyezése, élőképének beágyazott előnézete és egérbemenet-továbbítása.
-- A Fit/Fill/Stretch módok tényleges megjelenítési geometriájának alkalmazása (jelenleg a beállítások tárolhatók).
-- LiDAR kalibrált játék-kattintások továbbítása, valódi homográfia, automatikus tükrözés, fokozatos becslés, középponti hibakijelzés, a korábbi kalibráció aktív visszatöltése.
-- Kalibrációs radar zoom, teljes élő koordinátakijelzés és kalibrációs vezérlő-esemény API.
-- WPF/.NET 10 build, WebView2 futtatási teszt, többmonitoros és A1M8 hardverteszt.
-
-**Fontos:** az ötpontos gyűjtés jelenleg a meglévő `DeviationDetected` eseményre épül, nem a teljes tervezett új `IRplidarController` esemény API-ra. A mentett kalibráció jelenleg csak adatként tárolódik; még nem használható kész vetítési bemenetként.
-
-## 14. Megvalósítási ellenőrzőlista (folyamatosan frissítendő)
-
-A **[x]** azt jelenti, hogy a forráskód elkészült és GitHubra került; **nem** jelenti azt, hogy a Windows build, hardveres működés vagy teljes végponttól végpontig teszt sikerült. A **[ ]** még nincs kész.
-
-### Ablakok és kijelzők
-- [x] Új indítóablak, régi LiDAR-ablak és új Game Host megnyitása.
-- [x] A Game Host négy szekciójának alap WPF felülete.
-- [x] Aktív kijelzők felismerése, korábban mentett offline profilok listája és JSON mentése.
-- [ ] Valódi kijelző-metaadatok és szerkesztett profilmezők teljes szétválasztása, DPI/orientáció kezelése.
-- [ ] Kijelzőre vetített, közös állapotú játékablak.
-
-### Játék és előnézet
-- [x] WebView2 beágyazott URL-megjelenítés, URL-előzmények.
-- [x] Játék-/vetítési méretek és Fit/Fill/Stretch opciók perzisztenciája.
-- [ ] Fit/Fill/Stretch tényleges megjelenítés és helyes előnézeti kattintáskoordináták.
-- [ ] Unity/Windows EXE indítás, áthelyezés, élő képrögzítés a WPF előnézetbe.
-- [ ] Egyetlen futó játék állapotazonos megjelenítése a WPF előnézetben és a célkijelzőn.
-- [ ] Egér- és LiDAR-bemenet továbbítása a játékba.
-
-### LiDAR és kalibráció
-- [x] Meglévő LiDAR-felderítés, health, motor és Normal/Force scan vezérlés felhasználása.
-- [x] Tíz másodperces háttértanulás, öt célpont, folyamatos találatgyűjtés az ujj elvételéig (első változat).
-- [x] Mérési pontok mediánja, a LiDAR- és elvárt képernyőkoordináták kijelzése.
-- [x] **ÚJ:** három referencia-ponttól affin, négy saroktól projektív (homográfiás) leképezés számítása a `ProjectionCalibration` osztályban.
-- [x] **ÚJ:** automatikus orientáció-/tükrözés-diagnosztika a transzformációból, külön dupla tükrözés nélkül.
-- [x] **ÚJ:** mérés közbeni becsült képernyőkoordináták, leképezési mód kijelzése.
-- [x] **ÚJ:** ötödik, középső pont független ellenőrzése pixelhibával; 50 px feletti hiba esetén az elfogadás tiltása (ideiglenes küszöb, hardverteszttel finomítandó).
-- [x] Ötpontos mérési adatok JSON mentése.
-- [ ] Az új kalibrációs pontgyűjtés beemelése a `IRplidarController` dedikált progress/completed eseményeibe (jelenleg a GameHost `CalibrationSession` figyeli a meglévő eltéréses eseményt).
-- [ ] Pontonkénti hibakezelés, újramérés, többszereplős érintések és release-debounce hardveres finomhangolása.
-- [ ] Kalibrációs célpontok célmonitoron/projektoron történő megjelenítése.
-- [ ] Kalibrációs profil visszatöltése, ellenőrzése és tényleges LiDAR-kattintásokhoz használata.
-- [ ] Radar nagyítás/kicsinyítés és a tanult görbe teljes megjelenítése.
-
-### Minőség
-- [x] A felhasználó által jelzett WPF/WinForms típusütközések és `Math.Hypot` fordítási hibák javítása.
-- [ ] Teljes Windows/.NET 10 build ellenőrzése a legújabb változtatások után.
-- [ ] LiDAR A1M8 hardverteszt, kétmonitoros/projektoros próba és automatizált koordinátatesztek.
-
-**2026-12-02, következő fejlesztési kör:** a `ProjectionCalibration.cs` új, 3/4 pontos affin/homográfiás transzformációt valósít meg. A `CalibrationSession` élőben mutatja a becsült koordinátát, a tükrözési állapotot és az ötödik pont középponti hibáját. A `GameHostWindow` csak legfeljebb 50 px középponti hiba esetén engedi az elfogadást. **A tényleges játékvezérlés és a tükrözött célkijelzős megjelenítés továbbra sincs kész.**
+A korábbi részletes állapotleírást az egységes, naprakész **Implementáció állapota – ellenőrzőlista** váltotta fel a dokumentum tetején. A még hátralévő feladatokat és az elkészült kódot ott vezetjük, hogy ne maradjon a dokumentumban ellentmondó, elavult lista.
