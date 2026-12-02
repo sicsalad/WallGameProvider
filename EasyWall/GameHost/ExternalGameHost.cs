@@ -58,8 +58,14 @@ public sealed class ExternalGameHost : IDisposable
         finally { DeleteObject(hbitmap); }
     }
 
+    private bool _mouseDown;
     // Real mouse input: foreground activation and pointer movement are unavoidable.
     public bool ClickClient(double normalizedX, double normalizedY)
+    {
+        if (!PointerClient(normalizedX, normalizedY, "down")) return false;
+        return PointerClient(normalizedX, normalizedY, "up");
+    }
+    public bool PointerClient(double normalizedX, double normalizedY, string action)
     {
         var hwnd = WindowHandle;
         if (hwnd == IntPtr.Zero || IsIconic(hwnd) || !GetClientRect(hwnd, out var rect)) return false;
@@ -71,10 +77,19 @@ public sealed class ExternalGameHost : IDisposable
             Y = (int)Math.Round(normalizedY * Math.Max(0, rect.Bottom - rect.Top - 1))
         };
         if (!ClientToScreen(hwnd, ref point)) return false;
+        if (action is not ("down" or "move" or "up")) return false;
         SetForegroundWindow(hwnd);
         if (!SetCursorPos(point.X, point.Y)) return false;
-        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
-        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+        if (action == "down" && !_mouseDown)
+        {
+            mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+            _mouseDown = true;
+        }
+        else if (action == "up" && _mouseDown)
+        {
+            mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+            _mouseDown = false;
+        }
         return true;
     }
 
@@ -115,7 +130,7 @@ public sealed class ExternalGameHost : IDisposable
             var placement = ProjectionGeometry.Placement(display, projectionWidth ?? width, projectionHeight ?? height, offsetX, offsetY);
             var x = placement.X;
             var y = placement.Y;
-            if (!SetWindowPos(hwnd, IntPtr.Zero, x, y, width, height,
+            if (!SetWindowPos(hwnd, IntPtr.Zero, x, y, placement.Width, placement.Height,
                 SetWindowPosFlags.NOZORDER | SetWindowPosFlags.NOACTIVATE | SetWindowPosFlags.SHOWWINDOW))
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
         }
@@ -137,14 +152,22 @@ public sealed class ExternalGameHost : IDisposable
 
     public void Stop()
     {
+        ReleasePointer();
         if (_process is null) return;
         if (!_process.HasExited && !_process.CloseMainWindow())
             throw new InvalidOperationException("A játék nem fogadta a bezárási kérést. Zárd be a saját ablakában.");
         ReleaseExitedProcess();
     }
 
+    public void ReleasePointer()
+    {
+        if (!_mouseDown) return;
+        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+        _mouseDown = false;
+    }
     public void Dispose()
     {
+        ReleasePointer();
         _process?.Dispose();
         _process = null;
     }
