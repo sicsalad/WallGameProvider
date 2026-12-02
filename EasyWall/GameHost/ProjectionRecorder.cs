@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
-using System.Windows.Media.Imaging;
 
 namespace EasyWall.GameHost;
 
@@ -16,7 +15,7 @@ public sealed class ProjectionRecorder : IDisposable
     public static string CreateOutputPath(string extension)
     {
         Directory.CreateDirectory(OutputDirectory);
-        return Path.Combine(OutputDirectory, $"EasyWall_{DateTime.Now:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid():N}"[..45] + extension);
+        return Path.Combine(OutputDirectory, $"EasyWall_{DateTime.Now:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid():N}" + extension);
     }
 
     public static string SaveScreenshot(PixelRect area)
