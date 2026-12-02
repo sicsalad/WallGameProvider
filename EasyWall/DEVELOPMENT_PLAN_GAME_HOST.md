@@ -1,13 +1,16 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **IMPLEMENTÁCIÓ ELINDÍTVA – részleges, fordítás és hardverteszt még szükséges**  
-> Verzió: 2.5 · 2026-12-02  
+> Verzió: 2.6 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > A felhasználó 2026-12-02-án kifejezetten engedélyezte a megvalósítást. A terv mellett a ténylegesen elkészült és a hiányzó részeket is nyomon követjük.
 
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] **ÚJ:** négy minijáték részletes külön terve: `EasyWall/MINIGAMES_DEVELOPMENT_PLAN.md`.
+- [x] **ÚJ:** első játszható Lufipukkasztó HTML5 prototípus, EasyWall indítógomb, build-kimenetbe másolt játékfájl.
+- [ ] **TESZTELENDŐ:** Lufipukkasztó projektoros és LiDAR-integráció, Windows build; többjátékos teljes időszakra egzakt színegyenlőség és végleges grafika.
 - [x] **ÚJ:** kompakt „Kijelző” választó és frissítés egy sorban a mellette lévő összecsukható LiDAR panellel; a részletes kijelzőadatok nem foglalnak helyet.
 - [x] **ÚJ:** LiDAR és a C rész négy funkciócsoportja WPF Expander panelként jelenik meg; mind az öt panel induláskor összecsukott, külön-külön nyitható/zárható; az előnézet külön marad.
 - [ ] **TESZTELENDŐ:** WPF fordítás, Expander panelek méretezése és gördítése különböző felbontásokon és DPI-beállításokon.
