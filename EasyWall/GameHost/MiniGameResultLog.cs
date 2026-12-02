@@ -19,7 +19,7 @@ public static class MiniGameResultLog
     }
     private static string SafeFolder(string name)
     {
-        var safe=new string(name.Select(c=>char.IsLetterOrDigit(c)||c is '-' or '_'?' '+c:' ').ToArray())
+        var safe=new string(name.Select(c=>char.IsLetterOrDigit(c)||c is '-' or '_'?c:' ').ToArray())
             .Trim().Replace(' ','_');
         return string.IsNullOrEmpty(safe)?"Alapertelmezett":safe[..Math.Min(safe.Length,60)];
     }
