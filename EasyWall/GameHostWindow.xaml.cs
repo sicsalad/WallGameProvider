@@ -170,6 +170,8 @@ public partial class GameHostWindow : Window
                 if (!int.TryParse(ProjectionW.Text, out var pw) || !int.TryParse(ProjectionH.Text, out var ph)
                     || pw <= 0 || ph <= 0) throw new ArgumentException("Érvénytelen vetítési méret.");
                 CloseWebProjection();
+                // Stop any previously embedded web game: only the projected instance runs.
+                if (Browser.CoreWebView2 is not null) Browser.CoreWebView2.Navigate("about:blank");
                 _webProjection = new WebProjectionWindow(display, pw, ph);
                 _webProjection.Closed += (_, _) =>
                 {
