@@ -92,25 +92,57 @@ public sealed class ExternalGameHost : IDisposable
     }
 
     private bool _mouseDown;
-    // Real mouse input: foreground activation and pointer movement are unavoidable.
+    private IntPtr _pressedWindow;
+    private ExternalMouseMode _mouseMode = ExternalMouseMode.Background;
+    public ExternalMouseMode MouseMode
+    {
+        get => _mouseMode;
+        set
+        {
+            if (_mouseMode == value) return;
+            ReleasePointer();
+            _mouseMode = value;
+        }
+    }
+
     public bool ClickClient(double normalizedX, double normalizedY)
     {
         if (!PointerClient(normalizedX, normalizedY, "down")) return false;
         return PointerClient(normalizedX, normalizedY, "up");
     }
+
     public bool PointerClient(double normalizedX, double normalizedY, string action)
     {
         var hwnd = WindowHandle;
         if (hwnd == IntPtr.Zero || IsIconic(hwnd) || !GetClientRect(hwnd, out var rect)) return false;
         if (!double.IsFinite(normalizedX) || !double.IsFinite(normalizedY)
             || normalizedX < 0 || normalizedX > 1 || normalizedY < 0 || normalizedY > 1) return false;
-        var point = new NativePoint
-        {
-            X = (int)Math.Round(normalizedX * Math.Max(0, rect.Right - rect.Left - 1)),
-            Y = (int)Math.Round(normalizedY * Math.Max(0, rect.Bottom - rect.Top - 1))
-        };
-        if (!ClientToScreen(hwnd, ref point)) return false;
         if (action is not ("down" or "move" or "up")) return false;
+
+        int x = (int)Math.Round(normalizedX * Math.Max(0, rect.Right - rect.Left - 1));
+        int y = (int)Math.Round(normalizedY * Math.Max(0, rect.Bottom - rect.Top - 1));
+        if (_mouseMode == ExternalMouseMode.Background)
+        {
+            // WM_MOUSE* messages use CLIENT coordinates and never move the real system pointer.
+            // Raw Input / DirectInput games may ignore these posted messages.
+            var lParam = (IntPtr)((y & 0xFFFF) << 16 | (x & 0xFFFF));
+            uint message = action switch
+            {
+                "down" => 0x0201, // WM_LBUTTONDOWN
+                "up" => 0x0202,   // WM_LBUTTONUP
+                _ => 0x0200       // WM_MOUSEMOVE
+            };
+            if (action == "up" && !_mouseDown) return true;
+            if (action == "down" && _mouseDown) return true;
+            var wParam = (IntPtr)(action == "up" ? 0 : (_mouseDown || action == "down" ? 0x0001 : 0));
+            if (!PostMessage(hwnd, message, wParam, lParam)) return false;
+            if (action == "down") { _mouseDown = true; _pressedWindow = hwnd; }
+            if (action == "up") { _mouseDown = false; _pressedWindow = IntPtr.Zero; }
+            return true;
+        }
+
+        var point = new NativePoint { X = x, Y = y };
+        if (!ClientToScreen(hwnd, ref point)) return false;
         SetForegroundWindow(hwnd);
         if (!SetCursorPos(point.X, point.Y)) return false;
         if (action == "down" && !_mouseDown)
@@ -125,7 +157,6 @@ public sealed class ExternalGameHost : IDisposable
         }
         return true;
     }
-
 
     public async Task StartAsync(string executable, DisplayProfile display, int width, int height, bool unityMode,
         CancellationToken cancellationToken = default, int? projectionWidth = null, int? projectionHeight = null,
@@ -198,8 +229,14 @@ public sealed class ExternalGameHost : IDisposable
     public void ReleasePointer()
     {
         if (!_mouseDown) return;
-        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+        if (_mouseMode == ExternalMouseMode.Background)
+        {
+            if (_pressedWindow != IntPtr.Zero && IsWindow(_pressedWindow))
+                PostMessage(_pressedWindow, 0x0202, IntPtr.Zero, IntPtr.Zero);
+        }
+        else mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
         _mouseDown = false;
+        _pressedWindow = IntPtr.Zero;
     }
     public void Dispose()
     {
@@ -214,6 +251,9 @@ public sealed class ExternalGameHost : IDisposable
     private static extern bool IsWindow(IntPtr hwnd);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
 
     [StructLayout(LayoutKind.Sequential)]
