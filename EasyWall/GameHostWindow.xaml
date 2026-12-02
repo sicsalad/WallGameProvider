@@ -7,11 +7,10 @@
 </Window.Resources>
 <Grid Margin="12"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
 <ScrollViewer Grid.Row="0" MaxHeight="520" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
-<GroupBox Header="A – Kijelző kiválasztása" Padding="10" Margin="0,0,0,8"><StackPanel>
-<WrapPanel><TextBlock Text="Célkijelző:" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="DisplayCombo" Width="310" Margin="3" SelectionChanged="DisplayCombo_SelectionChanged" ToolTip="Válaszd ki a projektort vagy a másodlagos Windows-kijelzőt."/><Button Content="Kijelzők frissítése" Click="RefreshDisplays_Click" Style="{StaticResource ActionButton}" ToolTip="Újraolvassa a Windows által felismert monitorokat, és megőrzi a kiválasztást, ha lehetséges."/></WrapPanel>
-<TextBlock x:Name="DisplayDetectedInfo" Margin="5,4,0,0" Foreground="#526777" TextWrapping="Wrap" ToolTip="A Windowsból kiolvasott tényleges felbontás, pozíció, DPI és EDID-azonosító; nem kell kézzel megadni."/>
-</StackPanel></GroupBox>
-<GroupBox Header="B – LiDAR érzékelő és kalibrálás" Padding="10" Margin="0,0,0,8"><StackPanel>
+<Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+<Border Grid.Column="0" BorderBrush="#D6E2EA" BorderThickness="1" CornerRadius="7" Padding="6" Margin="0,0,8,0">
+<WrapPanel VerticalAlignment="Center"><TextBlock Text="Kijelző:" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="DisplayCombo" Width="245" Margin="3" SelectionChanged="DisplayCombo_SelectionChanged" ToolTip="A játék vetítéséhez használt Windows-kijelző kiválasztása."/><Button Content="Frissítés" Click="RefreshDisplays_Click" Style="{StaticResource ActionButton}" ToolTip="Újraolvassa a Windows-kijelzőket."/></WrapPanel></Border>
+<Expander Grid.Column="1" Header="LiDAR érzékelő és kalibrálás" IsExpanded="False" VerticalAlignment="Top" ToolTip="Kattints a fejlécre a LiDAR-vezérlés megnyitásához vagy összecsukásához."><Expander.Content><StackPanel Margin="7,9,7,7">
 <WrapPanel>
 <ComboBox x:Name="LidarCombo" Width="280" Margin="3" ToolTip="A megtalált RPLIDAR eszközök listája."/>
 <Button Content="Eszközök keresése" Click="FindLidar_Click" Style="{StaticResource ActionButton}" ToolTip="Elérhető LiDAR soros portok felderítése."/>
@@ -25,19 +24,21 @@
 <Button Content="Előző pont újramérése" Click="RetryCalibrationPoint_Click" Style="{StaticResource ActionButton}" ToolTip="Kalibráláskor megismétli az előző pont mérését."/>
 <CheckBox x:Name="LidarGameClicksCheck" Content="LiDAR játék-kattintás" IsChecked="False" VerticalAlignment="Center" Margin="12,3" ToolTip="A kalibrált LiDAR érintéseket továbbítja a webes vagy csatlakoztatott játékhoz."/>
 </WrapPanel><TextBlock x:Name="LidarStatus" Margin="5,3" Foreground="#526777" Text="Nincs csatlakoztatva" TextWrapping="Wrap"/>
-</StackPanel></GroupBox>
-<GroupBox Header="C – Játék és megjelenítés" Padding="10" Margin="0,0,0,8"><StackPanel>
-<Border BorderBrush="#D6E2EA" BorderThickness="1" CornerRadius="7" Padding="9" Margin="0,0,0,8"><StackPanel>
-<TextBlock Text="1. Webes játék megnyitása" Style="{StaticResource SectionHeader}"/>
+</StackPanel></Expander.Content></Expander>
+<TextBlock x:Name="DisplayDetectedInfo" Visibility="Collapsed" Grid.ColumnSpan="2" ToolTip="A Windows által automatikusan felismert monitoradatok."/>
+</Grid>
+<StackPanel Margin="0,0,0,8">
+<Expander Header="1. Webes játék megnyitása" IsExpanded="False" Margin="0,0,0,5" ToolTip="Kattints ide a szekció kibontásához vagy összecsukásához."><Expander.Content><StackPanel Margin="9,9,9,7">
+
 <WrapPanel><TextBlock Text="Webcím:" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="UrlCombo" IsEditable="True" Width="460" Margin="3" ToolTip="HTTP/HTTPS játék vagy weboldal címe; a korábbi címekből is választhatsz."/><Button Content="Weboldal betöltése" Click="LoadUrl_Click" Style="{StaticResource ActionButton}" ToolTip="Megnyitja a megadott weboldalt. A célkijelzős megjelenítéshez kapcsold be a vetítést."/></WrapPanel>
-</StackPanel></Border>
-<Border BorderBrush="#D6E2EA" BorderThickness="1" CornerRadius="7" Padding="9" Margin="0,0,0,8"><StackPanel>
-<TextBlock Text="2. Kapcsolódás már futó Windows-programhoz" Style="{StaticResource SectionHeader}"/>
+</StackPanel></Expander.Content></Expander>
+<Expander Header="2. Kapcsolódás már futó Windows-programhoz" IsExpanded="False" Margin="0,0,0,5" ToolTip="Kattints ide a szekció kibontásához vagy összecsukásához."><Expander.Content><StackPanel Margin="9,9,9,7">
+
 <WrapPanel><Button Content="Futó programok keresése" Click="FindRunningGames_Click" Style="{StaticResource ActionButton}" ToolTip="Kilístázza a látható, saját ablakkal rendelkező Windows-programokat."/><ComboBox x:Name="RunningGamesCombo" Width="340" Margin="3" ToolTip="Válaszd ki a programot, amelynek képét látni és bemenetét vezérelni szeretnéd."/><Button Content="Csatlakozás" Click="AttachRunningGame_Click" Style="{StaticResource ActionButton}" ToolTip="A már futó programhoz csatlakozik; nem indít új EXE-t, és nem mozgatja át a program ablakát."/><Button Content="Leválasztás" Click="DetachRunningGame_Click" Style="{StaticResource ActionButton}" ToolTip="Leválik a programról, de nem zárja be azt."/></WrapPanel>
 <WrapPanel><TextBlock Text="Egérvezérlés:" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="ExternalMouseModeCombo" Width="235" Margin="3" SelectionChanged="ExternalMouseModeChanged" ToolTip="Háttérkattintás: a rendszerkurzor nem mozdul. Windows-egér: a valódi kurzor a játékhoz kerül."><ComboBoxItem Content="Háttérkattintás (alapértelmezett)"/><ComboBoxItem Content="Windows-egér (valódi kurzor)"/></ComboBox><Button Content="Tesztkattintás középre" Click="TestExternalClick_Click" Style="{StaticResource ActionButton}" ToolTip="Egy kattintást küld a csatlakoztatott ablak közepére, és jelzi a küldés eredményét; a célprogram reakcióját külön kell ellenőrizni."/><TextBlock x:Name="InputTestStatus" Text="Kattintási teszt: –" VerticalAlignment="Center" Margin="6,3" TextWrapping="Wrap" MaxWidth="440"/></WrapPanel>
-</StackPanel></Border>
-<Border BorderBrush="#D6E2EA" BorderThickness="1" CornerRadius="7" Padding="9" Margin="0,0,0,8"><StackPanel>
-<TextBlock Text="3. Vetítési terület és képarány" Style="{StaticResource SectionHeader}"/>
+</StackPanel></Expander.Content></Expander>
+<Expander Header="3. Vetítési terület és képarány" IsExpanded="False" Margin="0,0,0,5" ToolTip="Kattints ide a szekció kibontásához vagy összecsukásához."><Expander.Content><StackPanel Margin="9,9,9,7">
+
 <WrapPanel><TextBlock Text="Játék alapmérete:" Style="{StaticResource FieldLabel}"/><TextBox x:Name="GameW" Style="{StaticResource FieldInput}" ToolTip="A webes játék belső szélessége pixelben."/><TextBlock Text="×" Style="{StaticResource FieldLabel}"/><TextBox x:Name="GameH" Style="{StaticResource FieldInput}" ToolTip="A webes játék belső magassága pixelben."/>
 <TextBlock Text="Vetítés:" Style="{StaticResource FieldLabel}"/><TextBox x:Name="ProjectionW" Style="{StaticResource FieldInput}" ToolTip="A kivetített terület szélessége pixelben."/><TextBlock Text="×" Style="{StaticResource FieldLabel}"/><TextBox x:Name="ProjectionH" Style="{StaticResource FieldInput}" ToolTip="A kivetített terület magassága pixelben."/>
 <CheckBox x:Name="FullDisplayProjectionCheck" Content="Teljes kijelzőméret" Margin="12,4" VerticalAlignment="Center" Checked="FullDisplayProjectionChanged" Unchecked="FullDisplayProjectionChanged" ToolTip="A vetítési terület automatikusan a kiválasztott monitor teljes felbontását használja."/><TextBlock x:Name="FullDisplayResolution" Text="Kijelző: –" Style="{StaticResource FieldLabel}"/></WrapPanel>
@@ -45,11 +46,11 @@
 <TextBlock Text="Előnézet képaránya:" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="PreviewMode" Width="120" Margin="3" ToolTip="Fit: teljes kép; Fill: kitöltés vágással; Stretch: nyújtás."><ComboBoxItem Content="Fit"/><ComboBoxItem Content="Fill"/><ComboBoxItem Content="Stretch"/></ComboBox>
 <TextBlock Text="Vetítés képaránya:" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="ProjectionMode" Width="120" Margin="3" ToolTip="A célkijelzőn használt Fit / Fill / Stretch megjelenítés."><ComboBoxItem Content="Fit"/><ComboBoxItem Content="Fill"/><ComboBoxItem Content="Stretch"/></ComboBox></WrapPanel>
 <WrapPanel><CheckBox x:Name="MirrorCheck" Content="Célkijelzőn megjelenítés" Margin="7,6" VerticalAlignment="Center" Checked="MirrorChanged" Unchecked="MirrorChanged" ToolTip="Webes játék betöltésekor a kiválasztott kijelzőre nyitja a játékot; az EasyWallban előnézet marad."/><Button Content="Vetítés alkalmazása" Click="ApplyProjection_Click" Style="{StaticResource ActionButton}" ToolTip="Mentés és a már futó vetítési ablak átméretezése/áthelyezése."/><Button Content="Beállítások mentése" Click="SaveSettings_Click" Style="{StaticResource ActionButton}" ToolTip="A képméret, eltolás és képarány-beállítások elmentése későbbi indításhoz."/></WrapPanel>
-</StackPanel></Border>
-<Border BorderBrush="#D6E2EA" BorderThickness="1" CornerRadius="7" Padding="9"><StackPanel>
-<TextBlock Text="4. Képernyőmentés és videófelvétel" Style="{StaticResource SectionHeader}"/>
+</StackPanel></Expander.Content></Expander>
+<Expander Header="4. Képernyőmentés és videófelvétel" IsExpanded="False" Margin="0,0,0,5" ToolTip="Kattints ide a szekció kibontásához vagy összecsukásához."><Expander.Content><StackPanel Margin="9,9,9,7">
+
 <WrapPanel><Button Content="Képernyőkép (PNG)" Click="SaveProjectionScreenshot_Click" Style="{StaticResource ActionButton}" ToolTip="A kiválasztott vetítési téglalap aktuálisan látható képpontjait PNG-be menti."/><Button x:Name="StartVideoButton" Content="Videó indítása" Click="StartProjectionVideo_Click" Style="{StaticResource ActionButton}" ToolTip="MP4 felvétel indítása a vetítési képernyőterületről. Az ffmpeg.exe szükséges a PATH-ban."/><Button x:Name="StopVideoButton" Content="Videó leállítása" Click="StopProjectionVideo_Click" IsEnabled="False" Style="{StaticResource ActionButton}" ToolTip="A futó MP4 felvétel lezárása."/><Button Content="Mentések mappája" Click="OpenCaptureFolder_Click" Style="{StaticResource ActionButton}" ToolTip="Az EasyWall Captures almappájának megnyitása."/><TextBlock x:Name="GameStatus" Text="Készen áll." VerticalAlignment="Center" Margin="10,3" TextWrapping="Wrap" MaxWidth="500"/></WrapPanel>
-</StackPanel></Border>
+</StackPanel></Expander.Content></Expander>
 </StackPanel></GroupBox>
 </StackPanel></ScrollViewer>
 <GroupBox Grid.Row="1" Header="D – Beágyazott játék-előnézet" Margin="0,6,0,0"><Grid Background="#101923"><wv:WebView2 x:Name="Browser" Margin="6"/><Border x:Name="ExternalPreviewPanel" Background="Black" Margin="6" Visibility="Collapsed" MouseLeftButtonDown="ExternalPreview_MouseDown" MouseMove="ExternalPreview_MouseMove" MouseLeftButtonUp="ExternalPreview_MouseUp" LostMouseCapture="ExternalPreview_LostCapture"><Image x:Name="ExternalPreviewImage" Stretch="Uniform" IsHitTestVisible="False"/></Border><Border x:Name="WebProjectionPreviewPanel" Background="Black" Margin="6" Visibility="Collapsed" MouseLeftButtonDown="WebProjectionPreview_MouseDown" MouseMove="WebProjectionPreview_MouseMove" MouseLeftButtonUp="WebProjectionPreview_MouseUp" LostMouseCapture="WebProjectionPreview_LostCapture"><Image x:Name="WebProjectionPreviewImage" Stretch="Uniform" IsHitTestVisible="False"/></Border><Grid x:Name="CalibrationOverlay" Background="#101923" Visibility="Collapsed"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><TextBlock x:Name="CalibrationStatus" Foreground="White" FontSize="18" HorizontalAlignment="Center" Margin="12" Text="Kalibráció"/><Canvas x:Name="CalibrationCanvas" Grid.Row="1" Background="#101923" SizeChanged="CalibrationCanvas_SizeChanged"/><WrapPanel Grid.Row="2" HorizontalAlignment="Center" Margin="10"><TextBlock x:Name="CalibrationValues" Foreground="White" Margin="10" VerticalAlignment="Center"/><Button Content="Elfogadás és mentés" x:Name="AcceptCalibrationButton" Click="AcceptCalibration_Click" IsEnabled="False" Margin="5" Padding="8,5"/><Button Content="Újrakezdés" Click="RestartCalibration_Click" Margin="5" Padding="8,5"/><Button Content="Mégse" Click="CancelCalibration_Click" Margin="5" Padding="8,5"/></WrapPanel></Grid></Grid></GroupBox></Grid></Window>
