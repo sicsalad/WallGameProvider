@@ -22,6 +22,8 @@ public partial class GameHostWindow : Window
     private WebProjectionWindow? _webProjection;
     private bool _webCaptureBusy;
     private DateTimeOffset _lastWebCapture;
+    private DateTimeOffset _lastDisplayRefresh;
+    private bool _refreshingDisplays;
     private volatile bool _touchEnabled;
     private DateTimeOffset _learningUntil;
     private CalibrationProjectionWindow? _projectionCalibration;
@@ -39,11 +41,15 @@ public partial class GameHostWindow : Window
         GameH.Text = _settings.GameHeight.ToString();
         ProjectionW.Text = _settings.ProjectionWidth.ToString();
         ProjectionH.Text = _settings.ProjectionHeight.ToString();
+        ProjectionOffsetX.Text = _settings.ProjectionOffsetX.ToString();
+        ProjectionOffsetY.Text = _settings.ProjectionOffsetY.ToString();
+        ApplyPreviewStretch();
         PreviewMode.SelectedIndex = (int)_settings.PreviewMode;
         ProjectionMode.SelectedIndex = (int)_settings.ProjectionMode;
         _ready = true;
         _timer.Tick += (_, _) => Tick();
         _timer.Start();
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplaySettingsChanged;
     }
     private void RefreshDisplayList()
     {
@@ -62,6 +68,53 @@ public partial class GameHostWindow : Window
             : "Offline profil – nincs ellenőrizhető fizikai kijelző.";
         _settings.TargetDisplayId = d.Id;
     }
+    private void DisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.BeginInvoke(() => RefreshDetectedDisplays());
+    }
+    private void RefreshDetectedDisplays()
+    {
+        if (_refreshingDisplays) return;
+        _refreshingDisplays = true;
+        try
+        {
+            var selected = (DisplayCombo.SelectedItem as DisplayProfile)?.Id ?? _settings.TargetDisplayId;
+            var latest = DisplayProfiles.Discover();
+            // Retain in-memory edits without overwriting the physical detection.
+            foreach (var old in _displays)
+            {
+                var current = latest.FirstOrDefault(x => x.Id == old.Id);
+                if (current is null) continue;
+                current.Name = old.Name;
+                current.X = old.X; current.Y = old.Y;
+                current.Width = old.Width; current.Height = old.Height;
+            }
+            _displays = latest;
+            _settings.TargetDisplayId = selected;
+            RefreshDisplayList();
+            var target = _displays.FirstOrDefault(d => d.Id == selected);
+            if (target is null || !target.Online)
+            {
+                if (_webProjection is not null) CloseWebProjection();
+                if (_externalGame.IsRunning)
+                {
+                    _externalGame.Stop(); // Request graceful exit; do not kill the process.
+                    ExternalPreviewPanel.Visibility = Visibility.Collapsed;
+                    ExternalPreviewImage.Source = null;
+                }
+                MirrorCheck.IsChecked = false;
+                GameStatus.Text = "A kiválasztott kijelző levált. A vetítés leállt.";
+            }
+            else if (_webProjection is not null || _externalGame.IsRunning)
+            {
+                try { ApplyProjectionToRunningGame(); }
+                catch (Exception ex) { GameStatus.Text = "Kijelzőváltozás: " + ex.Message; }
+            }
+        }
+        catch (Exception ex) { GameStatus.Text = "Kijelzőfelderítés: " + ex.Message; }
+        finally { _refreshingDisplays = false; }
+    }
+
     private void ReadDisplayFields()
     {
         if (DisplayCombo.SelectedItem is not DisplayProfile d) return;
@@ -97,14 +150,52 @@ public partial class GameHostWindow : Window
                 || Math.Min(Math.Min(gw, gh), Math.Min(pw, ph)) <= 0) throw new ArgumentException("Érvénytelen képméret.");
             _settings.GameWidth = gw; _settings.GameHeight = gh;
             _settings.ProjectionWidth = pw; _settings.ProjectionHeight = ph;
+            if (!int.TryParse(ProjectionOffsetX.Text, out var ox) || !int.TryParse(ProjectionOffsetY.Text, out var oy))
+                throw new ArgumentException("Érvénytelen vetítési X/Y eltolás.");
+            _settings.ProjectionOffsetX = ox; _settings.ProjectionOffsetY = oy;
             _settings.PreviewMode = (ImageFitMode)Math.Max(0, PreviewMode.SelectedIndex);
             _settings.ProjectionMode = (ImageFitMode)Math.Max(0, ProjectionMode.SelectedIndex);
             _settings.Url = UrlCombo.Text;
             _settings.Save();
-            GameStatus.Text = "Beállítások mentve.";
+            ApplyPreviewStretch();
+            ApplyProjectionToRunningGame();
+            GameStatus.Text = "Beállítások mentve, a vetítési geometria alkalmazva.";
         }
         catch (Exception ex) { GameStatus.Text = ex.Message; }
     }
+    private void ApplyPreviewStretch()
+    {
+        var mode = _settings.PreviewMode;
+        var stretch = mode switch
+        {
+            ImageFitMode.Fill => Stretch.UniformToFill,
+            ImageFitMode.Stretch => Stretch.Fill,
+            _ => Stretch.Uniform
+        };
+        ExternalPreviewImage.Stretch = stretch;
+        WebProjectionPreviewImage.Stretch = stretch;
+        ExternalPreviewPanel.ClipToBounds = true;
+        WebProjectionPreviewPanel.ClipToBounds = true;
+    }
+
+    private void ApplyProjectionToRunningGame()
+    {
+        if (DisplayCombo.SelectedItem is not DisplayProfile display || !display.Online)
+            throw new InvalidOperationException("Válassz aktív kijelzőt.");
+        if (_webProjection is not null)
+            _webProjection.Reconfigure(display, _settings.ProjectionWidth, _settings.ProjectionHeight,
+                _settings.ProjectionOffsetX, _settings.ProjectionOffsetY,
+                _settings.GameWidth, _settings.GameHeight, _settings.ProjectionMode);
+        if (_externalGame.IsRunning && !_externalGame.Relocate(display, _settings.ProjectionWidth,
+            _settings.ProjectionHeight, _settings.ProjectionOffsetX, _settings.ProjectionOffsetY))
+            throw new InvalidOperationException("A külső játékablak áthelyezése sikertelen.");
+    }
+
+    private void ApplyProjection_Click(object sender, RoutedEventArgs e)
+    {
+        SaveSettings_Click(sender, e);
+    }
+
     private async void StartExe_Click(object sender, RoutedEventArgs e)
     {
         if (_externalGame.IsRunning)
@@ -131,6 +222,8 @@ public partial class GameHostWindow : Window
                 throw new ArgumentException("Adj meg érvényes játékablak-méretet.");
             GameStatus.Text = "Külső játék indítása...";
             await _externalGame.StartAsync(picker.FileName, display, width, height, UnityExeCheck.IsChecked == true);
+            // Projection rectangle is independent of the game's requested startup size.
+            ApplyProjectionToRunningGame();
             CloseWebProjection();
             MirrorCheck.IsChecked = false;
             Browser.Visibility = Visibility.Collapsed;
@@ -172,7 +265,14 @@ public partial class GameHostWindow : Window
                 CloseWebProjection();
                 // Stop any previously embedded web game: only the projected instance runs.
                 if (Browser.CoreWebView2 is not null) Browser.CoreWebView2.Navigate("about:blank");
-                _webProjection = new WebProjectionWindow(display, pw, ph);
+                if (!int.TryParse(ProjectionOffsetX.Text, out var ox) || !int.TryParse(ProjectionOffsetY.Text, out var oy)
+                    || !int.TryParse(GameW.Text, out var gw) || !int.TryParse(GameH.Text, out var gh)
+                    || gw <= 0 || gh <= 0) throw new ArgumentException("Érvénytelen vetítési beállítás.");
+                _settings.ProjectionWidth = pw; _settings.ProjectionHeight = ph;
+                _settings.ProjectionOffsetX = ox; _settings.ProjectionOffsetY = oy;
+                _settings.GameWidth = gw; _settings.GameHeight = gh;
+                _settings.ProjectionMode = (ImageFitMode)Math.Max(0, ProjectionMode.SelectedIndex);
+                _webProjection = new WebProjectionWindow(display, pw, ph, ox, oy, gw, gh, _settings.ProjectionMode);
                 _webProjection.Closed += (_, _) =>
                 {
                     _webProjection = null;
@@ -210,16 +310,10 @@ public partial class GameHostWindow : Window
         var width = ExternalPreviewPanel.ActualWidth;
         var height = ExternalPreviewPanel.ActualHeight;
         if (width <= 0 || height <= 0) return;
-        var scale = Math.Min(width / bitmap.PixelWidth, height / bitmap.PixelHeight);
-        var visibleWidth = bitmap.PixelWidth * scale;
-        var visibleHeight = bitmap.PixelHeight * scale;
-        var left = (width - visibleWidth) / 2;
-        var top = (height - visibleHeight) / 2;
         var p = e.GetPosition(ExternalPreviewPanel);
-        if (p.X < left || p.Y < top || p.X >= left + visibleWidth || p.Y >= top + visibleHeight)
-            return;
-        var nx = (p.X - left) / visibleWidth;
-        var ny = (p.Y - top) / visibleHeight;
+        if (!ProjectionGeometry.TryTargetToSource(p.X / width, p.Y / height,
+            bitmap.PixelWidth, bitmap.PixelHeight, (int)width, (int)height, _settings.PreviewMode,
+            out var nx, out var ny)) return;
         if (!_externalGame.ClickClient(nx, ny))
             GameStatus.Text = "Nem sikerült a külső játékba kattintani.";
     }
@@ -249,14 +343,11 @@ public partial class GameHostWindow : Window
         var w = WebProjectionPreviewPanel.ActualWidth;
         var h = WebProjectionPreviewPanel.ActualHeight;
         if (w <= 0 || h <= 0) return;
-        var scale = Math.Min(w / bitmap.PixelWidth, h / bitmap.PixelHeight);
-        var iw = bitmap.PixelWidth * scale;
-        var ih = bitmap.PixelHeight * scale;
-        var left = (w - iw) / 2;
-        var top = (h - ih) / 2;
         var p = e.GetPosition(WebProjectionPreviewPanel);
-        if (p.X < left || p.Y < top || p.X >= left + iw || p.Y >= top + ih) return;
-        try { await _webProjection.ClickAsync((p.X - left) / iw, (p.Y - top) / ih); }
+        if (!ProjectionGeometry.TryTargetToSource(p.X / w, p.Y / h,
+            bitmap.PixelWidth, bitmap.PixelHeight, (int)w, (int)h, _settings.PreviewMode,
+            out var nx, out var ny)) return;
+        try { await _webProjection.ClickAsync(nx, ny); }
         catch (Exception ex) { GameStatus.Text = $"Webes kattintás: {ex.Message}"; }
     }
     private async Task SendWebTouchAsync(double x, double y)
@@ -389,6 +480,11 @@ public partial class GameHostWindow : Window
     }
     private void Tick()
     {
+        if (DateTimeOffset.UtcNow - _lastDisplayRefresh >= TimeSpan.FromSeconds(3))
+        {
+            _lastDisplayRefresh = DateTimeOffset.UtcNow;
+            RefreshDetectedDisplays();
+        }
         if (_webProjection is not null && DateTimeOffset.UtcNow - _lastWebCapture > TimeSpan.FromMilliseconds(350))
         {
             _lastWebCapture = DateTimeOffset.UtcNow;
@@ -410,7 +506,12 @@ public partial class GameHostWindow : Window
                     if (width > 0 && height > 0 && p.X >= 0 && p.X < width && p.Y >= 0 && p.Y < height)
                     {
                         if (_webProjection is not null)
-                            _ = SendWebTouchAsync(p.X / width, p.Y / height);
+                        {
+                            if (ProjectionGeometry.TryTargetToSource(p.X / width, p.Y / height,
+                                _settings.GameWidth, _settings.GameHeight, width, height,
+                                _settings.ProjectionMode, out var sx, out var sy))
+                                _ = SendWebTouchAsync(sx, sy);
+                        }
                         else if (!_externalGame.ClickClient(p.X / width, p.Y / height))
                             LidarStatus.Text = "A LiDAR-kattintás továbbítása sikertelen.";
                     }
@@ -527,6 +628,7 @@ public partial class GameHostWindow : Window
     private async void Window_Closing(object? sender, CancelEventArgs e)
     {
         _timer.Stop();
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplaySettingsChanged;
         _externalGame.Dispose();
         CloseWebProjection();
         CloseProjectionCalibration();
