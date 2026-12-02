@@ -12,9 +12,14 @@ public partial class CalibrationProjectionWindow : Window
     private CalibrationSnapshot? _snapshot;
     private bool _learning;
     private int _seconds;
-    public CalibrationProjectionWindow(DisplayProfile display)
+    private readonly int _projectionWidth;
+    private readonly int _projectionHeight;
+    public CalibrationProjectionWindow(DisplayProfile display, int projectionWidth, int projectionHeight)
     {
         if (!display.Online) throw new InvalidOperationException("A kijelző nincs csatlakoztatva.");
+        if (projectionWidth <= 0 || projectionHeight <= 0) throw new ArgumentOutOfRangeException(nameof(projectionWidth));
+        _projectionWidth = projectionWidth;
+        _projectionHeight = projectionHeight;
         InitializeComponent();
         Left = display.X;
         Top = display.Y;
@@ -46,6 +51,12 @@ public partial class CalibrationProjectionWindow : Window
         var width = TargetsCanvas.ActualWidth;
         var height = TargetsCanvas.ActualHeight;
         if (width <= 0 || height <= 0) return;
+        // The target area is centred inside the selected display. Never stretch calibration
+        // geometry to the full display if the configured projection is smaller.
+        var targetWidth = Math.Min(width, _projectionWidth);
+        var targetHeight = Math.Min(height, _projectionHeight);
+        var offsetX = (width - targetWidth) / 2;
+        var offsetY = (height - targetHeight) / 2;
         var current = _snapshot.Points.FirstOrDefault(p => !p.Done);
         foreach (var point in _snapshot.Points)
         {
@@ -58,12 +69,12 @@ public partial class CalibrationProjectionWindow : Window
                 Stroke = Brushes.White,
                 StrokeThickness = 3
             };
-            Canvas.SetLeft(dot, point.X * width - dot.Width / 2);
-            Canvas.SetTop(dot, point.Y * height - dot.Height / 2);
+            Canvas.SetLeft(dot, offsetX + point.X * targetWidth - dot.Width / 2);
+            Canvas.SetTop(dot, offsetY + point.Y * targetHeight - dot.Height / 2);
             TargetsCanvas.Children.Add(dot);
             var label = new TextBlock { Text = $"{point.Number}. {point.Label}", Foreground = Brushes.White, FontSize = 20 };
-            Canvas.SetLeft(label, point.X * width + 24);
-            Canvas.SetTop(label, point.Y * height + 18);
+            Canvas.SetLeft(label, offsetX + point.X * targetWidth + 24);
+            Canvas.SetTop(label, offsetY + point.Y * targetHeight + 18);
             TargetsCanvas.Children.Add(label);
         }
     }
