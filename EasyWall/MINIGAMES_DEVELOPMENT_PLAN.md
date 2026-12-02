@@ -4,6 +4,11 @@
 > Forrás: `EasyWall/MiniGames/`; beépített HTML5/Canvas/WebView2; Windows 11 / .NET 10 WPF
 
 ## Implementáció állapota – ellenőrzőlista
+- [x] Sprite Pack v2 elkészítve a négy játékhoz: 91 egyedi RGBA PNG/WebP sprite, 41 darab nyolcképkockás WebP animációs sorozat, négy háttérkép, JSON manifest. A bináris állományok külön telepítő ZIP-ben érhetők el, GitHubra még nem kerültek fel.
+- [x] BalloonPop: rajzolt Canvas lufik, állatarcok és repülő karakterek WebP sprite-okkal helyettesíthetők; nyolcképkockás animáció, fallback a régi Canvas rajzolásra.
+- [x] FruitSlice, WhackAMole és BubblePop: működő első HTML5 Canvas prototípus, sprite-betöltés és nyolcképkockás animáció, időzítő, kattintás/gesztus, pontszám és WebView2 eredményküldés.
+- [ ] A v2 telepítő ZIP bináris fájljainak bemásolása `EasyWall/MiniGames/<játék>/Assets` alá és Git commit/push; az új HTML5 játékok e nélkül csak egyszerű tartalék alakzatokat rajzolnak.
+- [ ] Sprite-kivágások széleinek kézi retusálása, új pózokkal való valódi karakteranimációk, játékegyensúly és LiDAR/WPF hardvertesztek; a prototípusok még nem végleges játékok.
 - [x] Lufipukkasztó: közös, egykörös, egyidejű többjátékos verseny; az eltalált szín tulajdonosának nő a pontja, a legkevesebb pont nyer. A LiDAR nem azonosítja külön a lövő játékost.
 - [x] Kooperatív Lufipukkasztó mód: közös pontgyűjtés és sokszínű lufik, egyetlen körben.
 - [x] A 16:10 játéktéren kívül maradó madár-, felhő- és sárkányrajzolási maradványok javítása: teljes fizikai vászon törlése és Canvas clipping.
