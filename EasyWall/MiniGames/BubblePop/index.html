@@ -1,0 +1,45 @@
+<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>🫧 Buborékvadászat</title><style>
+*{box-sizing:border-box}body{margin:0;background:#063f70;font-family:Segoe UI,Arial,sans-serif;color:white;overflow:hidden}canvas{width:100vw;height:100vh;display:block;touch-action:none}#hud{position:absolute;top:15px;left:15px;background:#06233bce;border-radius:12px;padding:12px;font-weight:bold}#menu,#end{position:absolute;inset:0;display:grid;place-items:center;background:#08243bc9}#end{display:none}.panel{padding:30px;background:#164771;border:2px solid #8cc9ff;border-radius:22px;text-align:center;max-width:90vw}button,input,select{font:inherit;padding:12px;border-radius:10px;margin:6px}button{background:#ffcf61;border:0;font-weight:bold;cursor:pointer}h1{font-size:clamp(28px,5vw,58px)}p{font-size:20px}</style></head>
+<body><canvas id="canvas"></canvas><div id="hud" hidden></div><div id="menu"><div class="panel"><h1>🫧 Buborékvadászat</h1><p>Pukkaszd ki a buborékokat, és gyűjts pontokat!</p><label>Csapat <input id="team" placeholder="Csapat neve"></label><label>Játékos <input id="player" value="Játékos 1"></label><label>Idő <select id="duration"><option value="60">1 perc</option><option value="120">2 perc</option><option value="300">5 perc</option></select></label><p><button id="start">Játék indítása</button></p></div></div><div id="end"><div class="panel"><h1>🏆 Végeredmény</h1><p id="result"></p><button id="again">Új játék</button></div></div>
+<script>
+'use strict';const W=1280,H=800,canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d'),hud=document.getElementById('hud');
+const gameType='bubble',spriteNames=["bubble_1","bubble_2","bubble_3","bubble_4","bubble_5","sea_clownfish","sea_bluefish","sea_puffer","sea_octopus","sea_turtle","treasure_star"],images={},objects=[],particles=[],trail=[];
+let running=false,score=0,time=60,elapsed=0,last=0,spawnTimer=0,drag=false,prev=null;
+for(let name of spriteNames){let im=new Image();im.src='Assets/sprites/'+name+'.webp';images[name]=im}
+const bg=new Image();bg.src='Assets/background.webp';
+function transform(){let scale=Math.min(canvas.width/W,canvas.height/H),ox=(canvas.width-W*scale)/2,oy=(canvas.height-H*scale)/2;ctx.setTransform(scale,0,0,scale,ox,oy);return{scale,ox,oy}}
+function resize(){let dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(innerWidth*dpr);canvas.height=Math.round(innerHeight*dpr)}addEventListener('resize',resize);resize();
+function drawSprite(name,x,y,w,h,angle=0){let im=images[name];if(!im||!im.complete||!im.naturalWidth)return false;ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.drawImage(im,-w/2,-h/2,w,h);ctx.restore();return true}
+function spawn(){let name=spriteNames[Math.floor(Math.random()*spriteNames.length)],x=110+Math.random()*1060,y=120+Math.random()*560;
+ if(gameType==='fruit'){y=H+60;objects.push({name,x,y,vx:(Math.random()-.5)*140,vy:-490-Math.random()*130,r:48,age:0})}
+ else if(gameType==='mole'){let col=Math.floor(Math.random()*4),row=Math.floor(Math.random()*2);x=190+col*295;y=330+row*290;objects.push({name,x,y,r:65,age:0,life:1.9})}
+ else objects.push({name,x,y:H+70,vx:(Math.random()-.5)*25,vy:-50-Math.random()*65,r:42,age:0});
+}
+function burst(o){o.dead=true;score+=gameType==='mole'?10:5;for(let i=0;i<16;i++){let a=Math.random()*Math.PI*2;particles.push({x:o.x,y:o.y,vx:Math.cos(a)*150,vy:Math.sin(a)*150,life:.6})}}
+function position(e){let r=canvas.getBoundingClientRect(),t=transform();return{x:((e.clientX-r.left)*canvas.width/r.width-t.ox)/t.scale,y:((e.clientY-r.top)*canvas.height/r.height-t.oy)/t.scale}}
+function distanceToSegment(px,py,a,b){let dx=b.x-a.x,dy=b.y-a.y,q=Math.max(0,Math.min(1,((px-a.x)*dx+(py-a.y)*dy)/(dx*dx+dy*dy||1)));return Math.hypot(px-(a.x+q*dx),py-(a.y+q*dy))}
+function touch(e){if(!running)return;let p=position(e);if(gameType==='fruit'){if(prev){for(let o of objects)if(!o.dead&&distanceToSegment(o.x,o.y,prev,p)<o.r)burst(o)}trail.push({...p,life:.25});prev=p}else{for(let o of objects.slice().reverse())if(!o.dead&&Math.hypot(o.x-p.x,o.y-p.y)<o.r){burst(o);break}}}
+canvas.addEventListener('pointerdown',e=>{drag=true;prev=null;canvas.setPointerCapture(e.pointerId);touch(e)});
+canvas.addEventListener('pointermove',e=>{if(drag&&gameType==='fruit')touch(e)});
+for(let ev of ['pointerup','pointercancel'])canvas.addEventListener(ev,()=>{drag=false;prev=null});
+document.getElementById('start').onclick=()=>{score=0;elapsed=0;time=+document.getElementById('duration').value;spawnTimer=0;objects.length=0;particles.length=0;trail.length=0;running=true;document.getElementById('menu').style.display='none';document.getElementById('end').style.display='none';hud.hidden=false};
+document.getElementById('again').onclick=()=>{document.getElementById('end').style.display='none';document.getElementById('menu').style.display='grid'};
+function finish(){running=false;hud.hidden=true;document.getElementById('result').textContent=score+' pont';document.getElementById('end').style.display='grid';
+if(window.chrome?.webview)window.chrome.webview.postMessage({type:'game-result',game:'🫧 Buborékvadászat',team:document.getElementById('team').value,players:[{name:document.getElementById('player').value||'Játékos 1',score,place:1}]})}
+function frame(t){let dt=Math.min(.05,(t-last)/1000||0);last=t;ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#063f70';ctx.fillRect(0,0,canvas.width,canvas.height);transform();ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();
+if(bg.complete&&bg.naturalWidth)ctx.drawImage(bg,0,0,W,H);else{ctx.fillStyle='#063f70';ctx.fillRect(0,0,W,H)}
+if(running){elapsed+=dt;spawnTimer+=dt;let interval=gameType==='mole'?.62:.5;while(spawnTimer>=interval){spawn();spawnTimer-=interval}
+for(let o of objects){o.age+=dt;if(gameType!=='mole'){o.x+=o.vx*dt;o.y+=o.vy*dt;if(gameType==='fruit')o.vy+=480*dt}else if(o.age>o.life)o.dead=true}
+for(let p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt}for(let p of trail)p.life-=dt;
+for(let i=objects.length-1;i>=0;i--)if(objects[i].dead||objects[i].y < -100 ||objects[i].age>9)objects.splice(i,1);
+for(let i=particles.length-1;i>=0;i--)if(particles[i].life<=0)particles.splice(i,1);
+for(let i=trail.length-1;i>=0;i--)if(trail[i].life<=0)trail.splice(i,1);
+hud.textContent=score+' pont · '+Math.max(0,Math.ceil(time-elapsed))+' mp';
+if(elapsed>=time)finish()}
+for(let o of objects){let sway=Math.sin(t*.004+o.x)*.09;
+if(gameType==='mole'){ctx.fillStyle='#56321f';ctx.beginPath();ctx.ellipse(o.x,o.y+40,80,30,0,0,7);ctx.fill()}
+if(!drawSprite(o.name,o.x,o.y+Math.sin(o.age*7)*4,o.r*2.2,o.r*2.2,sway)){ctx.fillStyle='#ffce55';ctx.beginPath();ctx.arc(o.x,o.y,o.r,0,7);ctx.fill()}}
+for(let p of particles){ctx.globalAlpha=p.life/.6;ctx.fillStyle='#fff5a8';ctx.beginPath();ctx.arc(p.x,p.y,5,0,7);ctx.fill()}ctx.globalAlpha=1;
+if(gameType==='fruit'&&trail.length>1){ctx.strokeStyle='#8afaff';ctx.lineWidth=9;ctx.lineCap='round';ctx.beginPath();trail.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke()}
+ctx.restore();requestAnimationFrame(frame)}requestAnimationFrame(frame);
+</script></body></html>
