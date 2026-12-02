@@ -14,6 +14,13 @@ public sealed class ExternalGameHost : IDisposable
 {
     private Process? _process;
     public bool IsRunning => _process is { HasExited: false };
+    public bool HasExited => _process is { HasExited: true };
+    public void ReleaseExitedProcess()
+    {
+        if (_process is not { HasExited: true }) return;
+        _process.Dispose();
+        _process = null;
+    }
     public int? ProcessId => IsRunning ? _process!.Id : null;
     public IntPtr WindowHandle => IsRunning ? _process!.MainWindowHandle : IntPtr.Zero;
 
@@ -71,6 +78,7 @@ public sealed class ExternalGameHost : IDisposable
         if (!display.Online) throw new InvalidOperationException("A célkijelző jelenleg nincs csatlakoztatva.");
         if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width));
         if (IsRunning) throw new InvalidOperationException("Már fut egy külső játék.");
+        ReleaseExitedProcess();
 
         var args = unityMode ? $"-screen-fullscreen 0 -screen-width {width} -screen-height {height}" : "";
         var process = Process.Start(new ProcessStartInfo(executable)
@@ -120,15 +128,9 @@ public sealed class ExternalGameHost : IDisposable
     public void Stop()
     {
         if (_process is null) return;
-        try
-        {
-            if (!_process.HasExited) _process.CloseMainWindow();
-        }
-        finally
-        {
-            _process.Dispose();
-            _process = null;
-        }
+        if (!_process.HasExited && !_process.CloseMainWindow())
+            throw new InvalidOperationException("A játék nem fogadta a bezárási kérést. Zárd be a saját ablakában.");
+        ReleaseExitedProcess();
     }
 
     public void Dispose()
