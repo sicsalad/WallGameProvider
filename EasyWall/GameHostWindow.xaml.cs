@@ -1,0 +1,255 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using EasyWall.GameHost;
+using EasyWall.RPLIDAR;
+
+namespace EasyWall;
+
+public partial class GameHostWindow : Window
+{
+    private readonly GameHostSettings _settings = GameHostSettings.Load();
+    private List<DisplayProfile> _displays = [];
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private IRplidarController? _lidar;
+    private readonly CalibrationSession _calibration = new();
+    private DateTimeOffset _learningUntil;
+    private bool _ready;
+    public GameHostWindow()
+    {
+        InitializeComponent();
+        _displays = DisplayProfiles.Discover();
+        RefreshDisplayList();
+        UrlCombo.ItemsSource = _settings.UrlHistory;
+        UrlCombo.Text = _settings.Url;
+        GameW.Text = _settings.GameWidth.ToString();
+        GameH.Text = _settings.GameHeight.ToString();
+        ProjectionW.Text = _settings.ProjectionWidth.ToString();
+        ProjectionH.Text = _settings.ProjectionHeight.ToString();
+        PreviewMode.SelectedIndex = (int)_settings.PreviewMode;
+        ProjectionMode.SelectedIndex = (int)_settings.ProjectionMode;
+        _ready = true;
+        _timer.Tick += (_, _) => Tick();
+        _timer.Start();
+    }
+    private void RefreshDisplayList()
+    {
+        var selected = _settings.TargetDisplayId;
+        DisplayCombo.ItemsSource = null;
+        DisplayCombo.ItemsSource = _displays;
+        DisplayCombo.SelectedItem = _displays.FirstOrDefault(x => x.Id == selected) ?? _displays.FirstOrDefault();
+    }
+    private void DisplayCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (DisplayCombo.SelectedItem is not DisplayProfile d) return;
+        DisplayName.Text = d.Name; DisplayX.Text = d.X.ToString(); DisplayY.Text = d.Y.ToString();
+        DisplayW.Text = d.Width.ToString(); DisplayH.Text = d.Height.ToString();
+        _settings.TargetDisplayId = d.Id;
+    }
+    private void ReadDisplayFields()
+    {
+        if (DisplayCombo.SelectedItem is not DisplayProfile d) return;
+        if (!int.TryParse(DisplayX.Text, out var x) || !int.TryParse(DisplayY.Text, out var y)
+            || !int.TryParse(DisplayW.Text, out var w) || !int.TryParse(DisplayH.Text, out var h) || w <= 0 || h <= 0)
+            throw new ArgumentException("Érvénytelen kijelző-koordináták vagy méret.");
+        d.Name = DisplayName.Text; d.X = x; d.Y = y; d.Width = w; d.Height = h;
+    }
+    private void RefreshDisplays_Click(object sender, RoutedEventArgs e) { _displays = DisplayProfiles.Discover(); RefreshDisplayList(); }
+    private void SaveDisplays_Click(object sender, RoutedEventArgs e)
+    {
+        try { ReadDisplayFields(); DisplayProfiles.Save(_displays); RefreshDisplayList(); GameStatus.Text = "Kijelzőprofilok mentve."; }
+        catch (Exception ex) { GameStatus.Text = ex.Message; }
+    }
+    private void DeleteDisplay_Click(object sender, RoutedEventArgs e)
+    {
+        if (DisplayCombo.SelectedItem is not DisplayProfile d) return;
+        _displays.Remove(d); DisplayProfiles.Save(_displays); _displays = DisplayProfiles.Discover(); RefreshDisplayList();
+    }
+    private void SaveSettings_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!int.TryParse(GameW.Text, out var gw) || !int.TryParse(GameH.Text, out var gh)
+                || !int.TryParse(ProjectionW.Text, out var pw) || !int.TryParse(ProjectionH.Text, out var ph)
+                || Math.Min(Math.Min(gw, gh), Math.Min(pw, ph)) <= 0) throw new ArgumentException("Érvénytelen képméret.");
+            _settings.GameWidth = gw; _settings.GameHeight = gh;
+            _settings.ProjectionWidth = pw; _settings.ProjectionHeight = ph;
+            _settings.PreviewMode = (ImageFitMode)Math.Max(0, PreviewMode.SelectedIndex);
+            _settings.ProjectionMode = (ImageFitMode)Math.Max(0, ProjectionMode.SelectedIndex);
+            _settings.Url = UrlCombo.Text;
+            _settings.Save();
+            GameStatus.Text = "Beállítások mentve.";
+        }
+        catch (Exception ex) { GameStatus.Text = ex.Message; }
+    }
+    private async void LoadUrl_Click(object sender, RoutedEventArgs e)
+    {
+        var url = UrlCombo.Text.Trim();
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != "https" && uri.Scheme != "http"))
+        { GameStatus.Text = "HTTP vagy HTTPS URL szükséges."; return; }
+        try
+        {
+            await Browser.EnsureCoreWebView2Async();
+            Browser.CoreWebView2.Navigate(uri.AbsoluteUri);
+            _settings.Url = url;
+            _settings.UrlHistory.RemoveAll(x => x == url);
+            _settings.UrlHistory.Insert(0, url);
+            if (_settings.UrlHistory.Count > 30) _settings.UrlHistory.RemoveRange(30, _settings.UrlHistory.Count - 30);
+            _settings.Save();
+            GameStatus.Text = "Webes játék betöltése...";
+        }
+        catch (Exception ex) { GameStatus.Text = ex.Message; }
+    }
+    private void MirrorChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_ready || MirrorCheck.IsChecked != true) return;
+        MirrorCheck.IsChecked = false;
+        GameStatus.Text = "A két kijelző közös játékállapotú tükrözése még nincs megvalósítva; két külön WebView2 példányt nem indítunk.";
+    }
+    private async void FindLidar_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            LidarStatus.Text = "LiDAR keresése...";
+            var devices = await new WindowsRplidarDeviceDiscovery().DiscoverAsync();
+            LidarCombo.ItemsSource = devices;
+            LidarCombo.SelectedIndex = devices.Count > 0 ? 0 : -1;
+            LidarStatus.Text = devices.Count == 0 ? "Nem található LiDAR." : $"{devices.Count} eszköz található.";
+        }
+        catch (Exception ex) { LidarStatus.Text = ex.Message; }
+    }
+    private async void LidarOn_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (_lidar is null)
+            {
+                if (LidarCombo.SelectedItem is not RplidarDevice d) throw new InvalidOperationException("Válassz LiDAR-t.");
+                _lidar = new RplidarController(d);
+                _lidar.DeviationDetected += OnDeviation;
+            }
+            if (_lidar.State == RplidarConnectionState.Disconnected) await _lidar.ConnectAsync();
+            if (_lidar.Health?.Status == RplidarHealthStatus.Error) throw new InvalidOperationException("LiDAR health hiba.");
+            if (!_lidar.IsMotorRunning) await _lidar.StartMotorAsync();
+            if (_lidar.State != RplidarConnectionState.Scanning)
+                await _lidar.StartScanAsync(ScanModeCombo.SelectedIndex == 1 ? RplidarScanMode.Force : RplidarScanMode.Normal);
+            LidarStatus.Text = $"Scan BE | {_lidar.SerialNumber} | Health: {_lidar.Health?.Status}";
+        }
+        catch (Exception ex) { LidarStatus.Text = ex.Message; }
+    }
+    private async void LidarOff_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (_lidar is null) return;
+            if (_lidar.IsLearning) _lidar.StopLearning();
+            _calibration.Cancel();
+            if (_lidar.State == RplidarConnectionState.Scanning) await _lidar.StopScanAsync();
+            if (_lidar.IsMotorRunning) await _lidar.StopMotorAsync();
+            LidarStatus.Text = "LiDAR leállítva.";
+        }
+        catch (Exception ex) { LidarStatus.Text = ex.Message; }
+    }
+    private void OnDeviation(object? sender, RplidarDeviationEventArgs e) => _calibration.Observe(e);
+    private void Calibrate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lidar?.State != RplidarConnectionState.Scanning) { LidarStatus.Text = "Előbb indítsd a LiDAR szkennelést."; return; }
+        _calibration.Cancel();
+        _lidar.StartLearning();
+        _learningUntil = DateTimeOffset.UtcNow.AddSeconds(10);
+        CalibrationOverlay.Visibility = Visibility.Visible;
+        AcceptCalibrationButton.IsEnabled = false;
+        CalibrationStatus.Text = "Háttértanulás – 10";
+        DrawCalibration();
+    }
+    private void Tick()
+    {
+        if (CalibrationOverlay.Visibility != Visibility.Visible) return;
+        if (_lidar?.IsLearning == true)
+        {
+            var left = (_learningUntil - DateTimeOffset.UtcNow).TotalSeconds;
+            if (left > 0) CalibrationStatus.Text = $"Háttértanulás – {Math.Ceiling(left):0}";
+            else
+            {
+                _lidar.StopLearning();
+                _calibration.Begin(_settings.ProjectionWidth, _settings.ProjectionHeight);
+                CalibrationStatus.Text = "Érintsd meg a piros pontot, tartsd ott az ujjad, majd vedd el.";
+            }
+        }
+        else if (_calibration.Active)
+        {
+            var snap = _calibration.Snapshot();
+            CalibrationValues.Text = snap.Description;
+            if (snap.Completed)
+            {
+                AcceptCalibrationButton.IsEnabled = true;
+                CalibrationStatus.Text = "Öt pont kész. Ellenőrizd, majd fogadd el vagy kezdd újra.";
+            }
+            DrawCalibration();
+        }
+    }
+    private void DrawCalibration()
+    {
+        if (CalibrationCanvas is null) return;
+        CalibrationCanvas.Children.Clear();
+        var w = CalibrationCanvas.ActualWidth; var h = CalibrationCanvas.ActualHeight;
+        if (w < 20 || h < 20) return;
+        if (_lidar?.IsLearning == true)
+        {
+            var learned = _lidar.GetLearnedDistances();
+            var points = _lidar.GetLatestPoints();
+            var max = 6000d; var radius = Math.Min(w, h) * .43;
+            var center = new System.Windows.Point(w / 2, h / 2);
+            foreach (var p in points.Where(x => x.DistanceMillimeters > 0).Take(1000))
+            {
+                var a = p.AngleDegrees * Math.PI / 180;
+                var r = Math.Min(radius, p.DistanceMillimeters / max * radius);
+                var dot = new Ellipse { Width = 2, Height = 2, Fill = Brushes.LightGreen };
+                Canvas.SetLeft(dot, center.X + Math.Cos(a) * r); Canvas.SetTop(dot, center.Y - Math.Sin(a) * r);
+                CalibrationCanvas.Children.Add(dot);
+            }
+            return;
+        }
+        var snap = _calibration.Snapshot();
+        foreach (var p in snap.Points)
+        {
+            var dot = new Ellipse { Width = 22, Height = 22, Fill = p.Done ? Brushes.LimeGreen : Brushes.Red, Stroke = Brushes.White, StrokeThickness = 2 };
+            Canvas.SetLeft(dot, p.X * w - 11); Canvas.SetTop(dot, p.Y * h - 11); CalibrationCanvas.Children.Add(dot);
+            var text = new TextBlock { Text = p.Label, Foreground = Brushes.White };
+            Canvas.SetLeft(text, p.X * w + 14); Canvas.SetTop(text, p.Y * h - 12); CalibrationCanvas.Children.Add(text);
+        }
+    }
+    private void CalibrationCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => DrawCalibration();
+    private void AcceptCalibration_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_calibration.Snapshot().Completed || _lidar is null) return;
+        try
+        {
+            _calibration.Save(_lidar.SerialNumber, _settings.TargetDisplayId);
+            CalibrationOverlay.Visibility = Visibility.Collapsed;
+            LidarStatus.Text = "Ötpontos kalibráció mentve.";
+        }
+        catch (Exception ex) { LidarStatus.Text = ex.Message; }
+    }
+    private void RestartCalibration_Click(object sender, RoutedEventArgs e) => Calibrate_Click(sender, e);
+    private void CancelCalibration_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lidar?.IsLearning == true) _lidar.StopLearning();
+        _calibration.Cancel();
+        CalibrationOverlay.Visibility = Visibility.Collapsed;
+    }
+    private async void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        _timer.Stop();
+        if (_lidar is not null)
+        {
+            _lidar.DeviationDetected -= OnDeviation;
+            try { await _lidar.DisposeAsync(); } catch { }
+            _lidar = null;
+        }
+    }
+}
