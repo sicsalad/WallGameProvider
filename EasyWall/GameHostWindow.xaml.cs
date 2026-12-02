@@ -36,6 +36,8 @@ public partial class GameHostWindow : Window
         InitializeComponent();
         _displays = DisplayProfiles.Discover();
         RefreshDisplayList();
+        MiniGamesCombo.ItemsSource = MiniGameCatalog.Discover();
+        MiniGamesCombo.SelectedIndex = MiniGamesCombo.Items.Count > 0 ? 0 : -1;
         UrlCombo.ItemsSource = _settings.UrlHistory;
         UrlCombo.Text = _settings.Url;
         GameW.Text = _settings.GameWidth.ToString();
@@ -390,16 +392,39 @@ public partial class GameHostWindow : Window
         catch (Exception ex) { InputTestStatus.Text = "Teszt hiba: " + ex.Message; }
     }
 
-    private void StartBalloonPop_Click(object sender, RoutedEventArgs e)
+    private void StartMiniGame_Click(object sender, RoutedEventArgs e)
     {
-        var file = System.IO.Path.Combine(AppContext.BaseDirectory, "MiniGames", "BalloonPop", "index.html");
-        if (!System.IO.File.Exists(file))
-        {
-            GameStatus.Text = "A Lufipukkasztó játékfájl nem található: " + file;
-            return;
-        }
-        UrlCombo.Text = new Uri(file).AbsoluteUri;
+        if (MiniGamesCombo.SelectedItem is not MiniGameEntry game) { GameStatus.Text = "Válassz minijátékot."; return; }
+        if (!System.IO.File.Exists(game.EntryPath)) { GameStatus.Text = "A játékfájl hiányzik."; return; }
+        UrlCombo.Text = new Uri(game.EntryPath).AbsoluteUri;
         LoadUrl_Click(sender, e);
+    }
+    private void StopMiniGame_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            CloseWebProjection();
+            if (Browser.CoreWebView2 is not null) Browser.CoreWebView2.Navigate("about:blank");
+            WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
+            Browser.Visibility = Visibility.Visible;
+            GameStatus.Text = "Minijáték leállítva.";
+        }
+        catch (Exception ex) { GameStatus.Text = "Leállítási hiba: " + ex.Message; }
+    }
+    private void OpenMiniGameLog_Click(object sender, RoutedEventArgs e)
+    {
+        new MiniGameLogWindow { Owner = this }.Show();
+    }
+    private void BrowserMiniGameMessageReceived(object? sender, Microsoft.Web.WebView2.Core.CoreWebView2WebMessageReceivedEventArgs e)
+        => HandleMiniGameResult(e.WebMessageAsJson);
+    private void HandleMiniGameResult(string json)
+    {
+        try
+        {
+            MiniGameResultLog.Append(json);
+            GameStatus.Text = "Játékeredmény naplózva: " + MiniGameResultLog.FilePath;
+        }
+        catch (Exception ex) { GameStatus.Text = "Eredménynapló hiba: " + ex.Message; }
     }
 
     private async void LoadUrl_Click(object sender, RoutedEventArgs e)
@@ -407,10 +432,9 @@ public partial class GameHostWindow : Window
         var url = UrlCombo.Text.Trim();
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
             || (uri.Scheme != "https" && uri.Scheme != "http"
-                && !(uri.IsFile && string.Equals(
-                    System.IO.Path.GetFullPath(uri.LocalPath),
-                    System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "MiniGames", "BalloonPop", "index.html")),
-                    StringComparison.OrdinalIgnoreCase))))
+                && !(uri.IsFile && MiniGameCatalog.Discover().Any(game => string.Equals(
+                    System.IO.Path.GetFullPath(uri.LocalPath), System.IO.Path.GetFullPath(game.EntryPath),
+                    StringComparison.OrdinalIgnoreCase)))))
         { GameStatus.Text = "HTTP/HTTPS URL vagy beépített minijáték szükséges."; return; }
         try
         {
@@ -443,6 +467,7 @@ public partial class GameHostWindow : Window
                     Browser.Visibility = Visibility.Visible;
                     MirrorCheck.IsChecked = false;
                 };
+                _webProjection.MiniGameResultReceived += HandleMiniGameResult;
                 _webProjection.Show();
                 await _webProjection.NavigateAsync(uri.AbsoluteUri);
                 Browser.Visibility = Visibility.Collapsed;
@@ -454,6 +479,8 @@ public partial class GameHostWindow : Window
                 WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
                 Browser.Visibility = Visibility.Visible;
                 await Browser.EnsureCoreWebView2Async();
+                Browser.CoreWebView2.WebMessageReceived -= BrowserMiniGameMessageReceived;
+                Browser.CoreWebView2.WebMessageReceived += BrowserMiniGameMessageReceived;
                 Browser.CoreWebView2.Navigate(uri.AbsoluteUri);
             }
             _settings.Url = url;
