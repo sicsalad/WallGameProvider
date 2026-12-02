@@ -1,7 +1,7 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **TERVEZET – egyeztetés alatt, implementáció NEM engedélyezett**  
-> Verzió: 0.3 · 2026-12-02  
+> Verzió: 0.4 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > Ezt a dokumentumot minden új követelmény után módosítjuk. Programkódot csak a felhasználó külön, egyértelmű „valósítsd meg” utasítására írunk.
 
@@ -109,12 +109,22 @@ A kalibráció a **Játékmegjelenítő új ablakának nagy előnézeti paneljé
 4. **Bal alsó**.
 5. **Középső** ellenőrzőpont.
 
-- Egyszerre **egy aktív piros célpont** jelenik meg, ismert vetítési/játékpixel-koordinátán. A program szöveggel kéri a célpont kézzel történő megérintését.
-- A rendszer **időkorlát nélkül vár** az adott célpont LiDAR-találatára; a következő pontra csak sikeres, elfogadott mérés után lép.
-- A mérés során ne az első zajos mintát fogadjuk el: több egymást követő szkennelésből **stabil, újonnan megjelenő előtér-találatot** keressünk. A minimális stabilitási idő, zajküszöb, több találat kezelése és kéz elengedésének szükségessége megvalósítás előtt finomítandó.
-- Siker esetén a célpont **pirosról zöldre vált**, és alatta/ mellette megjelenik az **észlelt LiDAR-mérés koordinátája** (pl. szög, távolság mm; kalibrált fal XY, ha már számolható), valamint az **ismert célpixel-koordináta**. A felhasználó által említett **„mettől meddig” koordinátatartomány** kijelzése a találati minták minimum–maximum szög/távolság/XY intervallumával valósítható meg; a végső pontos formátum később eldöntendő.
-- A korábban bemért pontok zöldek maradnak; az új aktív pont piros. A program csak új, különálló érintést fogadjon el a következő ponthoz (ne vigye tovább az előző kézérintést).
-- Ha egy pont hibásan lett bemérve, legyen **„Pont újramérése”** lehetőség (javaslat), és ne mentődjön automatikusan hibás adat.
+- Egyszerre **egy aktív piros célpont** jelenik meg ismert játék-/vetítési pixelkoordinátán. A GameHost átadja a LiDAR-vezérlőnek a célpont azonosítóját és **elvárt képernyőkoordinátáját**, majd aktiválja a célpont mérési módját.
+- A LiDAR-vezérlőben a már meglévő **háttértanulás + tanult háttérhez képest közelebbi eltérés felismerése** szolgál az érintésdetektálás alapjául. Nem új, párhuzamos találatdetektálót építünk; a jelenlegi tanulási és eseménylogikát egészítjük ki.
+- A mérési állapotok: **WaitingForTouch → Collecting → TouchReleased/Completed**, illetve Cancelled/Error. Az első érvényes új előtér-érintés elindítja a gyűjtést. A felhasználó tetszőleges ideig (akár egy percig) a célponton tarthatja az ujját; **nincs rögzített fordulatszám, mintaszám vagy mérési időkorlát**.
+- A gyűjtés alatt az ugyanahhoz az érintéshez tartozó LiDAR-találatokból **folyamatosan frissített, robusztus átlagolt mérési pontot** számolunk (például XY-pontok átlagolása kiugró értékek szűrésével; a pontos algoritmus később tesztelendő). A felhalmozott mintaszám és minőség/stabilitás megjeleníthető, de önmagában nem fejezi be a mérést.
+- A célpont mellett **élőben, egymás alatt** látható: **(1) az EasyWall által várt célképernyő-koordináta** pixelben; **(2) a LiDAR aktuális átlagolt koordinátája** (szög, távolság és/vagy LiDAR XY mm-ben); **(3) a LiDAR-mérésből aktuálisan számított képernyőkoordináta**, ha van már érvényes vagy ideiglenes transzformáció. Ha még nincs, egyértelműen „még nem számítható” felirat jelenjen meg, ne hamis pontosságú érték.
+- **Az első pontnál még nincs ismert képernyő→LiDAR transzformáció:** a várt képernyőkoordináta ezért a vezérlőnek átadott célpont-metaadat, **nem használható önmagában fizikai LiDAR-találatok szűrésére**. Kezdetben a tanult háttérhez képest új, megfelelően elkülöníthető előtér-objektumot követjük; később, elegendő érvényes referenciapontból számolt ideiglenes leképezéssel szűkíthető a keresési tartomány. Több egyidejű előtér-objektum esetén bizonytalan találatot nem fogadunk el automatikusan.
+- **Az ujj elvétele zárja le a mérést.** A találat megszűnését rövid, konfigurálható elengedési holtidő/debounce után tekintjük véglegesnek, hogy egyetlen kimaradt fordulat ne zárja le tévesen. Ekkor a vezérlő véglegesíti az átlagolt LiDAR-koordinátát, és **Completion eseményt** küld.
+- A sikeresen lezárt pont **pirosról zöldre vált**, és a végleges mért koordináták a pont mellett maradnak. A következő piros pont csak az előző érintés tényleges megszűnése után aktiválódik. A program nem kér külön kattintást a rögzítéshez.
+- Ha nem volt elegendő érvényes minta, a mérés megszakadt, vagy a pont túl bizonytalan, a rendszer figyelmeztet és az adott pont **újramérhető**; a hibás pont nem menthető automatikusan.
+
+**2.1 LiDAR-vezérlő API és események – tervezett kiterjesztés**
+- A meglévő `IRplidarController` / `RplidarController` tanult háttér- és eltérésészlelési képességeinek felhasználásával új **kalibrációs pontgyűjtési üzemmód**. A meglévő normál érintéses eseményeket ne törjük el; a két üzemmód eseményei és életciklusa legyenek elkülönítve.
+- Tervezett API-szemantika (elnevezések nem véglegesek): `BeginCalibrationPoint(pointId, expectedScreenX, expectedScreenY)`, `CancelCalibrationPoint()`, `CalibrationPointProgress`, `CalibrationPointCompleted`, `CalibrationPointFailed`.
+- A `Progress` esemény tartalmazza a célpontazonosítót, az elvárt képernyőkoordinátát, a gyűjtés állapotát, az aktuális átlagolt LiDAR-koordinátát, mintaszámot/minőségi mutatót és **opcionális** számított képernyőkoordinátát; a `Completed` a végleges mért pontot és a felhasznált minták összegzését. Az események WPF-szálra továbbítása a UI réteg feladata.
+- A vezérlő feladata a LiDAR-találatok gyűjtése, háttérszűrése, követése, átlagolása és elengedés felismerése; a képernyőre rajzolás és a teljes ötpontos munkafolyamat a GameHost/CalibrationWizard feladata. A képernyő-koordinátára leképezést külön `ProjectionCalibration` szolgáltatás számolja; eredménye megjeleníthető a `Progress` mellett.
+- A kalibrációs események és az aktív célpont **egyértelműen korrelálhatók**, hogy régi/késve érkező esemény ne rögzíthesse a következő pontot.
 
 **3. Transzformáció és ellenőrzés**
 - A négy sarok **ismert játék-/vetítési célkoordinátája** és a LiDAR által észlelt **négy különböző falpontja** alapján számoljuk a síkbeli projektív leképezést (**homográfia**), amennyiben a mérési geometria megfelelő. Ez eltér a korábbi hárompontos affin kalibrációtól; a meglévő LiDAR→fal XY transzformációval való kapcsolatot a megvalósításkor tisztázni kell.
@@ -183,6 +193,8 @@ A kalibráció a **Játékmegjelenítő új ablakának nagy előnézeti paneljé
 - Windows képrögzítési és inputkorlátok Unity/DirectX/exkluzív fullscreen esetén.
 
 ## 12. Változásnapló
+
+- **0.4 – 2026-12-02**: A kalibrációs célpont mérése idő- és mintaszámkorlát nélkül, ujjérintéstől elengedésig tart; folyamatos átlag és három koordinátasor, külön LiDAR kalibrációs üzemmód és progress/completion események. Csak dokumentáció.
 
 - **0.3 – 2026-12-02**: Interaktív LiDAR-kalibráció: zoomolható radar, 10 másodperces háttértanulás, öt célpont, piros/zöld visszajelzés, mért koordináták, középponti ellenőrzés, jóváhagyás/újrakezdés és mentés. Csak dokumentáció.
 
