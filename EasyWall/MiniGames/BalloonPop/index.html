@@ -42,6 +42,7 @@ const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),W=1280,
 const palette=Array.from({length:100},(_,i)=>{let names=['Piros','Kék','Zöld','Sárga','Lila','Narancs','Türkiz','Rózsaszín','Bordó','Világoskék','Lime','Arany'];let hues=[350,203,146,46,275,25,180,323,340,195,95,39];return [i<names.length?names[i]:'Szín '+(i+1),'hsl('+((i<12?hues[i]:(i*137.508)%360))+',82%,60%)']});
 const $=id=>document.getElementById(id);
 const backgroundArt=new Image();backgroundArt.src='Assets/background.webp';
+const sceneryArt={};for(let kind of ['cloud','bird','eagle','dragon']){let im=new Image();im.src='Assets/scenery/'+kind+'.svg';sceneryArt[kind]=im}
 const art={};const spriteNames=['balloon_red','balloon_blue','balloon_yellow','balloon_green','balloon_purple','balloon_pink','balloon_orange','balloon_cyan','animal_cat','animal_dog','animal_bunny','animal_panda','animal_chick','animal_lion','animal_unicorn','special_bomb'];
 function loadArt(name,path){let img=new Image();img.src=path;art[name]=img}
 for(let name of spriteNames)loadArt(name,'Assets/sprites/'+name+'.webp');
@@ -127,6 +128,11 @@ function drawScenery(s){
  let choices=names[s.kind]||names.bird;
  let chosen=choices[Math.floor(s.phase/6.28*choices.length)%choices.length];
  let bob=Math.sin(elapsed*2+s.phase)*8,tilt=Math.sin(elapsed*5+s.phase)*.08;
+ let svg=sceneryArt[s.kind];if(svg?.complete&&svg.naturalWidth){
+   let flap=s.kind==='cloud'?1:1+Math.sin(elapsed*(s.kind==='dragon'?7:11)+s.phase)*.10;
+   ctx.save();ctx.translate(s.x,s.y+bob);ctx.rotate(tilt);ctx.scale(1,flap);
+   ctx.drawImage(svg,-95*s.scale,-62*s.scale,190*s.scale,124*s.scale);ctx.restore();return;
+ }
  if(sprite(chosen,s.x,s.y+bob,170*s.scale,100*s.scale,tilt))return;
  ctx.save();ctx.translate(s.x,s.y+Math.sin(elapsed*1.6+s.phase)*5);ctx.scale(s.scale,s.scale);
  if(s.kind==='cloud'){
