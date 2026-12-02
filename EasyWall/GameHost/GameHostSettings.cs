@@ -6,6 +6,7 @@ public enum ImageFitMode { Fit, Fill, Stretch }
 public enum ExternalMouseMode { Background = 0, WindowsMouse = 1 }
 public sealed class GameHostSettings
 {
+    public string ActiveTeam { get; set; } = "Alapértelmezett";
     public string Url { get; set; } = "https://example.com";
     public List<string> UrlHistory { get; set; } = [];
     public string TargetDisplayId { get; set; } = "";
