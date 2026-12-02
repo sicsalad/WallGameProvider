@@ -1,6 +1,10 @@
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
+using System.Windows;
+using System.Drawing;
 
 namespace EasyWall.GameHost;
 
@@ -11,6 +15,53 @@ public sealed class ExternalGameHost : IDisposable
     private Process? _process;
     public bool IsRunning => _process is { HasExited: false };
     public int? ProcessId => IsRunning ? _process!.Id : null;
+    public IntPtr WindowHandle => IsRunning ? _process!.MainWindowHandle : IntPtr.Zero;
+
+    // Screen capture requires the source window to remain visible and unobstructed.
+    public BitmapSource? CaptureVisibleClient()
+    {
+        var hwnd = WindowHandle;
+        if (hwnd == IntPtr.Zero || IsIconic(hwnd) || !GetClientRect(hwnd, out var rect))
+            return null;
+        var width = rect.Right - rect.Left;
+        var height = rect.Bottom - rect.Top;
+        if (width <= 0 || height <= 0 || width > 8192 || height > 8192) return null;
+        var origin = new NativePoint();
+        if (!ClientToScreen(hwnd, ref origin)) return null;
+        using var bitmap = new Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using (var graphics = Graphics.FromImage(bitmap))
+            graphics.CopyFromScreen(origin.X, origin.Y, 0, 0, new System.Drawing.Size(width, height));
+        var hbitmap = bitmap.GetHbitmap();
+        try
+        {
+            var source = Imaging.CreateBitmapSourceFromHBitmap(hbitmap, IntPtr.Zero,
+                Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            source.Freeze();
+            return source;
+        }
+        finally { DeleteObject(hbitmap); }
+    }
+
+    // Real mouse input: foreground activation and pointer movement are unavoidable.
+    public bool ClickClient(double normalizedX, double normalizedY)
+    {
+        var hwnd = WindowHandle;
+        if (hwnd == IntPtr.Zero || IsIconic(hwnd) || !GetClientRect(hwnd, out var rect)) return false;
+        if (!double.IsFinite(normalizedX) || !double.IsFinite(normalizedY)
+            || normalizedX < 0 || normalizedX > 1 || normalizedY < 0 || normalizedY > 1) return false;
+        var point = new NativePoint
+        {
+            X = (int)Math.Round(normalizedX * Math.Max(0, rect.Right - rect.Left - 1)),
+            Y = (int)Math.Round(normalizedY * Math.Max(0, rect.Bottom - rect.Top - 1))
+        };
+        if (!ClientToScreen(hwnd, ref point)) return false;
+        SetForegroundWindow(hwnd);
+        if (!SetCursorPos(point.X, point.Y)) return false;
+        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+        return true;
+    }
+
 
     public async Task StartAsync(string executable, DisplayProfile display, int width, int height, bool unityMode,
         CancellationToken cancellationToken = default)
@@ -75,6 +126,25 @@ public sealed class ExternalGameHost : IDisposable
         _process?.Dispose();
         _process = null;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint { public int X, Y; }
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetClientRect(IntPtr hwnd, out NativeRect rect);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ClientToScreen(IntPtr hwnd, ref NativePoint point);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")]
+    private static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extraInfo);
+    [DllImport("gdi32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeleteObject(IntPtr hObject);
 
     [Flags]
     private enum SetWindowPosFlags : uint
