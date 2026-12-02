@@ -1,7 +1,7 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **TERVEZET – egyeztetés alatt, implementáció NEM engedélyezett**  
-> Verzió: 0.4 · 2026-12-02  
+> Verzió: 0.5 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > Ezt a dokumentumot minden új követelmény után módosítjuk. Programkódot csak a felhasználó külön, egyértelmű „valósítsd meg” utasítására írunk.
 
@@ -132,6 +132,18 @@ A kalibráció a **Játékmegjelenítő új ablakának nagy előnézeti paneljé
 - Fontos korlát: az öt pont **csak a ténylegesen megérintett falpontok és a kijelzett célpontok párosítását** bizonyítja; nem garantálja a pontos kalibrációt, ha a LiDAR nem látja megbízhatóan a kéz érintését vagy a fal geometriája nem síkbeli.
 - A Fit/Fill/Stretch módok, a vetített téglalap X/Y-ja és a játék mérete figyelembe veendő; a referencia-pontok a **ténylegesen látható aktív játékterületen** belül legyenek, nem a fekete sávon. Ha a vetítési geometria később módosul, a kalibráció érvényességét ellenőrizni kell.
 
+**3.1 Fokozatos koordinátabecslés és automatikus tükrözésfelismerés**
+- A LiDAR kalibrációs komponens minden újonnan lezárt referenciapont után újraszámolja a **legjobb jelenleg rendelkezésre álló** LiDAR→képernyő leképezést, és a `CalibrationPointProgress` adataival együtt elérhetővé teszi az aktuálisan becsült képernyőkoordinátát és a becslés állapotát.
+- **1 pont:** csak egy referencia-eltolás ismert; teljes kétdimenziós képernyőkoordináta még nem becsülhető megbízhatóan. A UI ezt jelezze.
+- **2 pont:** a két pont közötti irány, távolság és skála egy tengely mentén becsülhető; a teljes síkbeli leképezés és a tükrözés még **nem egyértelmű**, ezért a kijelzett képernyőpozíció csak feltételes közelítés, megfelelő jelöléssel.
+- **3 nem kollineáris pont:** számolható teljes **affin transzformáció**; ennek lineáris részéből a koordinátarendszerek orientációja és az esetleges tükrözés (negatív determináns) automatikusan megállapítható, az alkalmazott koordinátakonvenciókhoz viszonyítva. Ekkortól már értelmes, de ideiglenes becsült képernyőkoordinátát mutatunk.
+- **4 sarokpont:** kiszámoljuk a véglegesebb **projektív homográfiát**; a mért sarokpontok és az ismert képernyős célpontok párosítása automatikusan kezeli a fordított tengelyirányt/tükröződést is. A pontok sorrendjét és a leképezés érvényességét ellenőrizzük (degenerált vagy ellentmondásos geometria esetén hibajelzés).
+- **5. középpont:** független ellenőrzőmérés a 4 sarok alapján számított transzformációhoz; az eltérés alapján a program jelezheti, ha az automatikus orientáció vagy a mérés hibás. A középpontot alapértelmezésben nem használjuk a négy sarokra illesztett modell elrejtett korrigálására.
+- A **tükrözés automatikus**, nincs kötelező manuális „Tükrözés” kapcsoló a kalibrációs folyamatban. Az eredményben tárolható diagnosztikai adatként az orientáció/tükrözés állapota, de a kattintásokat mindig a számolt transzformáció alapján képezzük le, **nem alkalmazunk rá még egy külön, dupla tükrözést**.
+- A LiDAR saját szögirány- és szögeltolás-beállításait külön kezeljük a **vetített képernyőhöz viszonyított** orientációtól: a kalibráció a ténylegesen mért pontpárok alapján határozza meg az összes szükséges képernyőirány-korrekciót. Nem írjuk felül automatikusan a hardverhez mentett szögbeállításokat.
+- A WPF felület minden pontnál jelenítse meg, hogy a számított képernyőkoordináta **nem elérhető / becsült / affin / homográfiás / ellenőrzött** állapotú. A folyamat közben ezek frissülnek, miközben az elvárt célpont-koordináta változatlan.
+- A mentett kalibráció tartalmazza a pontpárokat, a választott transzformációt és az orientációra vonatkozó diagnosztikai információt. Vetítési terület, képarány vagy a LiDAR helyének változásakor a kalibráció újraellenőrzendő.
+
 **4. Jóváhagyás, újrakezdés, mentés**
 - Az öt sikeres mérés után **összegző képernyő**: mind az öt zöld pont, ismert célkoordináták, mért LiDAR-koordináták, középponti eltérés és az esetleges figyelmeztetések.
 - Két egyértelmű gomb: **„Kalibráció elfogadása és mentése”** / **„Kalibráció újrakezdése”**.
@@ -193,6 +205,8 @@ A kalibráció a **Játékmegjelenítő új ablakának nagy előnézeti paneljé
 - Windows képrögzítési és inputkorlátok Unity/DirectX/exkluzív fullscreen esetén.
 
 ## 12. Változásnapló
+
+- **0.5 – 2026-12-02**: Fokozatos koordinátabecslés 1–5 pont alapján, automatikus tükrözés-/orientációfelismerés, affin→homográfia váltás, minőségi státusz és dupla tükrözés kizárása. Csak dokumentáció.
 
 - **0.4 – 2026-12-02**: A kalibrációs célpont mérése idő- és mintaszámkorlát nélkül, ujjérintéstől elengedésig tart; folyamatos átlag és három koordinátasor, külön LiDAR kalibrációs üzemmód és progress/completion események. Csak dokumentáció.
 
