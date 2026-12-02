@@ -8,6 +8,7 @@
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] **JAVÍTVA:** CS0103 `d` hiányzó deklarációja a `DisplayCombo_SelectionChanged` eseménykezelőben; üres kijelzőválasztás kezelése.
 - [x] **ÚJ:** A – Kijelzők egyszerűsítve: kijelzőválasztó, frissítés és automatikusan felismert fizikai adatok; kézi név/X/Y/szélesség/magasság, mentés és törlés eltávolítva a felületről és a hozzájuk tartozó eseménykezelőkből.
 - [x] **ÚJ:** C – Játék és megjelenítés négy vizuálisan elkülönített, számozott funkciócsoportban: webes játék; futó Windows-program és bemenetdiagnosztika; vetítési geometria; képernyőmentés/videó. Vezérlők részletes ToolTip súgóval; a teljes felső vezérlőterület görgethető, az előnézet külön területen marad.
 - [ ] **TESZTELENDŐ:** új XAML elrendezés Windows 11-en, 100–200% DPI mellett, kis ablakméretnél; tényleges fordítás és interaktív teszt.
