@@ -71,7 +71,8 @@ public sealed class ExternalGameHost : IDisposable
 
 
     public async Task StartAsync(string executable, DisplayProfile display, int width, int height, bool unityMode,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, int? projectionWidth = null, int? projectionHeight = null,
+        int offsetX = 0, int offsetY = 0)
     {
         if (!File.Exists(executable) || !string.Equals(Path.GetExtension(executable), ".exe", StringComparison.OrdinalIgnoreCase))
             throw new FileNotFoundException("Válassz létező Windows EXE-fájlt.", executable);
@@ -102,7 +103,7 @@ public sealed class ExternalGameHost : IDisposable
             }
             cancellationToken.ThrowIfCancellationRequested();
             if (hwnd == IntPtr.Zero) throw new TimeoutException("15 másodpercen belül nem jelent meg a program főablaka.");
-            var placement = ProjectionGeometry.Placement(display, width, height);
+            var placement = ProjectionGeometry.Placement(display, projectionWidth ?? width, projectionHeight ?? height, offsetX, offsetY);
             var x = placement.X;
             var y = placement.Y;
             if (!SetWindowPos(hwnd, IntPtr.Zero, x, y, width, height,
