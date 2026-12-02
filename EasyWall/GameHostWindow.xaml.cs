@@ -627,7 +627,7 @@ public partial class GameHostWindow : Window
             && CalibrationOverlay.Visibility != Visibility.Visible && _activeCalibration is not null
             && _activeProfile is not null)
         {
-            var touch = _touch.PollReleased();
+            var touch = _touch.PollPointer();
             if (touch is { } hit)
             {
                 var mapped = _activeCalibration.Transform(hit.Angle, hit.Distance);
@@ -642,10 +642,12 @@ public partial class GameHostWindow : Window
                             if (ProjectionGeometry.TryTargetToSource(p.X / width, p.Y / height,
                                 _settings.GameWidth, _settings.GameHeight, width, height,
                                 _settings.ProjectionMode, out var sx, out var sy))
-                                _ = SendWebTouchAsync(sx, sy);
+                                _ = SendWebPointerAsync(sx, sy, hit.Action);
+                            else if (hit.Action == "up")
+                                _ = SendWebPointerAsync(.5, .5, "up");
                         }
-                        else if (!_externalGame.ClickClient(p.X / width, p.Y / height))
-                            LidarStatus.Text = "A LiDAR-kattintás továbbítása sikertelen.";
+                        else if (!_externalGame.PointerClient(p.X / width, p.Y / height, hit.Action))
+                            LidarStatus.Text = "A LiDAR-egéresemény továbbítása sikertelen.";
                     }
                 }
             }
