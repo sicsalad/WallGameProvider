@@ -94,8 +94,9 @@ public sealed class ExternalGameHost : IDisposable
             }
             cancellationToken.ThrowIfCancellationRequested();
             if (hwnd == IntPtr.Zero) throw new TimeoutException("15 másodpercen belül nem jelent meg a program főablaka.");
-            var x = display.X + Math.Max(0, (display.Width - width) / 2);
-            var y = display.Y + Math.Max(0, (display.Height - height) / 2);
+            var placement = ProjectionGeometry.Placement(display, width, height);
+            var x = placement.X;
+            var y = placement.Y;
             if (!SetWindowPos(hwnd, IntPtr.Zero, x, y, width, height,
                 SetWindowPosFlags.NOZORDER | SetWindowPosFlags.NOACTIVATE | SetWindowPosFlags.SHOWWINDOW))
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
@@ -105,6 +106,15 @@ public sealed class ExternalGameHost : IDisposable
             // The launched program is left running if positioning fails, so the user can close it safely.
             throw;
         }
+    }
+
+    public bool Relocate(DisplayProfile display, int width, int height, int offsetX, int offsetY)
+    {
+        var hwnd = WindowHandle;
+        if (hwnd == IntPtr.Zero) return false;
+        var r = ProjectionGeometry.Placement(display, width, height, offsetX, offsetY);
+        return SetWindowPos(hwnd, IntPtr.Zero, r.X, r.Y, r.Width, r.Height,
+            SetWindowPosFlags.NOZORDER | SetWindowPosFlags.SHOWWINDOW);
     }
 
     public void Stop()
