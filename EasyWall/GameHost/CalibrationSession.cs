@@ -55,7 +55,7 @@ public sealed class CalibrationSession
             {
                 var centroidX = _samples.Average(p => p.X);
                 var centroidY = _samples.Average(p => p.Y);
-                if (Math.Hypot(x - centroidX, y - centroidY) > 90) return;
+                if (Math.Sqrt((x - centroidX) * (x - centroidX) + (y - centroidY) * (y - centroidY)) > 90) return;
             }
             _samples.Add((x, y));
             if (_samples.Count > 10000) _samples.RemoveRange(0, 1000);
@@ -73,7 +73,7 @@ public sealed class CalibrationSession
                     var x = Median(_samples.Select(p => p.X));
                     var y = Median(_samples.Select(p => p.Y));
                     var angle = (float)((Math.Atan2(y, x) * 180 / Math.PI + 360) % 360);
-                    var distance = (float)Math.Hypot(x, y);
+                    var distance = (float)Math.Sqrt(x * x + y * y);
                     var t = Targets[_completed.Count];
                     _completed.Add(new CalibrationMeasurement(_completed.Count + 1,
                         t.X * _width, t.Y * _height, angle, distance, _samples.Count));
