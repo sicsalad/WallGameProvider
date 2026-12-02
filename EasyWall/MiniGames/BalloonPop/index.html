@@ -11,6 +11,15 @@ label{display:flex;flex-direction:column;gap:5px;font-weight:600}select,input,bu
 button{background:#ffd264;color:#172c47;font-weight:800;border:0;cursor:pointer;padding:12px 22px}button:hover{filter:brightness(1.09)}
 .player{display:flex;gap:10px;align-items:center;margin:9px 0}.player input{flex:1;min-width:120px}.player select{width:160px}
 .small{font-size:14px;color:#c5def3}.hide{display:none!important}
+.podium{display:flex;align-items:flex-end;justify-content:center;gap:12px;min-height:220px;margin:20px 0 8px}
+.podium-slot{display:flex;flex-direction:column;align-items:center;width:30%;min-width:0;text-align:center}
+.podium-name{font-weight:800;overflow-wrap:anywhere;margin-bottom:8px;font-size:clamp(13px,2vw,20px)}
+.podium-points{font-size:13px;margin-bottom:7px;color:#d4e8fb}
+.podium-step{width:100%;display:flex;align-items:flex-start;justify-content:center;padding-top:12px;font-size:32px;font-weight:900;border-radius:12px 12px 0 0}
+.podium-step.first{height:130px;background:linear-gradient(#ffe69a,#dca52c);color:#543b07}
+.podium-step.second{height:95px;background:linear-gradient(#e4effa,#90a8bd);color:#34445c}
+.podium-step.third{height:70px;background:linear-gradient(#f2c99e,#b87948);color:#563519}
+.result-details{font-size:14px;line-height:1.6;color:#e3efff}
 #hud{position:absolute;top:10px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
 #hud .chip{background:#09223cbd;border:1px solid #92c3eb80;border-radius:14px;padding:9px 14px;font-weight:800;text-shadow:0 1px #000}
 #hud button{pointer-events:auto;font-size:15px}
@@ -18,12 +27,12 @@ button{background:#ffd264;color:#172c47;font-weight:800;border:0;cursor:pointer;
 <body><canvas id="game"></canvas>
 <div id="hud" class="hide"><div id="score" class="chip"></div><div id="timer" class="chip"></div><button id="pause">Szünet</button></div>
 <div id="menu" class="overlay"><div class="panel">
-<h1>🎈 Lufipukkasztó</h1><p>Pukkaszd ki a színes lufikat! A ✹ bombalufi a közeli lufikat is kipukkasztja. Több játékosnál a saját színedért pontlevonás jár.</p>
+<h1>🎈 Lufipukkasztó</h1><p>Pukkaszd ki a színes lufikat! A ✹ bombalufi a közeli lufikat is kipukkasztja. Több játékosnál az eltalált lufi tulajdonosának nő a pontszáma; a legkevesebb pont nyer.</p>
 <div class="row"><label>Játékosok száma<select id="count"><option value="1">1 játékos</option><option value="2">2 játékos</option><option value="3">3 játékos</option><option value="4">4 játékos</option></select></label>
 <label>Időtartam<select id="duration"><option value="60">1 perc</option><option value="120">2 perc</option><option value="300">5 perc</option><option value="600">10 perc</option></select></label></div>
-<div id="players"></div><p class="small">Többjátékos módban egymás után következnek a játékosok. Mindenki ugyanazt a lufisorozatot kapja; az ellenfél színét kell eltalálni.</p>
+<div id="players"></div><p class="small">Többjátékos módban egymás után következnek a játékosok. Mindenki ugyanazt a lufisorozatot kapja. Az eltalált lufi tulajdonosának pontszáma nő, és a legkevesebb pontot szerző játékos nyer.</p>
 <button id="start">Játék indítása</button></div></div>
-<div id="between" class="overlay hide"><div class="panel"><h1 id="betweenTitle"></h1><p id="betweenText"></p><button id="next">Következő játékos</button></div></div>
+<div id="between" class="overlay hide"><div class="panel"><h1 id="betweenTitle"></h1><p id="betweenText"></p><div id="podium" class="podium hide"></div><div id="resultDetails" class="result-details"></div><button id="next">Következő játékos</button></div></div>
 <script>
 'use strict';
 const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),W=1280,H=800;
@@ -40,7 +49,7 @@ addEventListener('resize',()=>{canvas.width=Math.round(innerWidth*Math.min(devic
 function startTurn(){seed=0x5EED1234;turn=Math.max(0,turn);remaining=duration;elapsed=0;spawnIndex=0;balloons=[];particles=[];scenery=[];started=true;paused=false;finished=false;$('menu').classList.add('hide');$('between').classList.add('hide');$('hud').classList.remove('hide');$('pause').textContent='Szünet';updateHud()}
 function start(){let n=+$('count').value;players=Array.from({length:n},(_,i)=>({name:$('name'+i).value.trim()||'Játékos '+(i+1),color:+$('color'+i).value,score:0,hits:0,own:0}));if(new Set(players.map(p=>p.color)).size!==n){alert('Minden játékos különböző lufiszínt válasszon!');return}duration=+$('duration').value;turn=0;startTurn()}
 $('start').onclick=start;$('next').onclick=()=>{turn++;startTurn()};$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Folytatás':'Szünet'};
-function updateHud(){$('score').textContent=players[turn].name+' · '+players[turn].score+' pont · '+players[turn].hits+' ellenféllufi';let s=Math.max(0,Math.ceil(remaining));$('timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function updateHud(){$('score').textContent=players.length===1 ? players[turn].name+' · '+players[turn].score+' pont · '+players[turn].hits+' lufi' : players[turn].name+' köre · '+players.map(p=>p.name+': '+p.score).join(' | ');let s=Math.max(0,Math.ceil(remaining));$('timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function spawn(){
  let n=players.length,owner=n===1?Math.floor(random()*palette.length):players[spawnIndex%n].color;
  let index=spawnIndex++;let bomb=index>6&&random()<.075;
@@ -67,8 +76,11 @@ function pop(b){
 }
 function scoreBalloon(b,me){
  let value=(b.small?3:1)+(b.fast?2:0);
- if(players.length>1&&b.owner===me.color){me.score-=value;me.own++}
- else{me.score+=value;me.hits++}
+ if(players.length===1){me.score+=value;me.hits++;return}
+ // Multiplayer: the balloon owner's score grows, irrespective of who popped it.
+ let owner=players.find(p=>p.color===b.owner);
+ if(owner){owner.score+=value;owner.hits++}
+ if(owner===me)me.own++;
 }
 function spawnScenery(){
  let kinds=['cloud','cloud','bird','bird','eagle','dragon'];
@@ -114,7 +126,33 @@ function drawMascot(kind,r){
 }
 function hit(ev){if(!started||paused||finished)return;let rect=canvas.getBoundingClientRect(),px=(ev.clientX-rect.left)*canvas.width/rect.width,py=(ev.clientY-rect.top)*canvas.height/rect.height,t=transform(),x=(px-t.ox)/t.scale,y=(py-t.oy)/t.scale;for(let i=balloons.length-1;i>=0;i--){let b=balloons[i];if(b.alive&&Math.hypot(x-b.x,y-b.y)<b.r*1.08){pop(b);break}}}
 canvas.addEventListener('pointerdown',hit);
-function endTurn(){started=false;finished=true;$('hud').classList.add('hide');$('between').classList.remove('hide');if(turn<players.length-1){$('betweenTitle').textContent=players[turn].name+' eredménye: '+players[turn].score+' pont';$('betweenText').textContent='Következik: '+players[turn+1].name+'. Ugyanazok a lufik érkeznek ugyanabban a sorrendben.';$('next').textContent='Következő játékos'}else{let ranked=[...players].sort((a,b)=>b.score-a.score);$('betweenTitle').textContent='🏆 Eredmények';$('betweenText').textContent=ranked.map((p,i)=>(i+1)+'. '+p.name+': '+p.score+' pont · '+p.hits+' ellenféllufi · '+p.own+' saját lufi').join(' | ');$('next').textContent='Új játék';$('next').onclick=()=>{$('between').classList.add('hide');$('menu').classList.remove('hide');$('next').onclick=()=>{turn++;startTurn()}}}}
+function endTurn(){
+ started=false;finished=true;$('hud').classList.add('hide');$('between').classList.remove('hide');
+ $('podium').classList.add('hide');$('podium').replaceChildren();$('resultDetails').textContent='';
+ if(turn<players.length-1){
+  $('betweenTitle').textContent=players[turn].name+' köre véget ért';
+  $('betweenText').textContent='Aktuális pontok: '+players.map(p=>p.name+' '+p.score).join(' · ')+'. Következik: '+players[turn+1].name+'.';
+  $('next').textContent='Következő játékos';
+  $('next').onclick=()=>{turn++;startTurn()};
+ }else{
+  let ranked=[...players].sort((a,b)=>a.score-b.score||a.name.localeCompare(b.name,'hu'));
+  $('betweenTitle').textContent='🏆 Végeredmény – a legkevesebb pont nyer!';
+  $('betweenText').textContent=ranked.length>1&&ranked[0].score===ranked[1].score?'Az első helyen pontegyenlőség alakult ki.':'';
+  let podium=$('podium');podium.classList.remove('hide');
+  for(let place of [1,0,2]){
+   let p=ranked[place];if(!p)continue;
+   let slot=document.createElement('div');slot.className='podium-slot';
+   let name=document.createElement('div');name.className='podium-name';name.textContent=p.name;
+   name.style.color=palette[p.color][1];
+   let points=document.createElement('div');points.className='podium-points';points.textContent=p.score+' pont';
+   let step=document.createElement('div');step.className='podium-step '+['first','second','third'][place];step.textContent=(place+1)+'.';
+   slot.append(name,points,step);podium.append(slot);
+  }
+  $('resultDetails').textContent=ranked.map((p,i)=>(i+1)+'. '+p.name+': '+p.score+' pont ('+p.hits+' eltalált saját színű lufi)').join(' · ');
+  $('next').textContent='Új játék';
+  $('next').onclick=()=>{$('between').classList.add('hide');$('menu').classList.remove('hide')};
+ }
+}
 function drawBalloon(b){
  let c=b.bomb?'#303d56':palette[b.owner][1];
  ctx.save();ctx.translate(b.x+Math.sin(elapsed*1.6+b.wobble)*9,b.y);
