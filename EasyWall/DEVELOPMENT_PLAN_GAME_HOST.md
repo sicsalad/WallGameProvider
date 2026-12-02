@@ -1,13 +1,16 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **IMPLEMENTÁCIÓ ELINDÍTVA – részleges, fordítás és hardverteszt még szükséges**  
-> Verzió: 2.1 · 2026-12-02  
+> Verzió: 2.2 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > A felhasználó 2026-12-02-án kifejezetten engedélyezte a megvalósítást. A terv mellett a ténylegesen elkészült és a hiányzó részeket is nyomon követjük.
 
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] **ÚJ:** az EXE kiválasztása/indítása, Unity jelölő és EXE bezárása eltávolítva a Game Host felületéről; külső program csak futó ablakhoz csatlakozással, webjáték URL-betöltéssel indul; az EXE indítási API is eltávolítva.
+- [x] **ÚJ:** tesztkattintás a csatlakoztatott ablak közepére, külön státuszban HWND/PID/egérmód/lenyomás-felengedés elküldésének visszajelzése; háttérkattintásnál child HWND célzás támogatása.
+- [ ] **TESZTELENDŐ:** a célalkalmazás ténylegesen reagál-e a tesztkattintásra; a Windows-egér módban elmozduló kurzor önmagában nem igazolja a kattintás fogadását; Unity/Raw Input esetén külön inputintegráció kellhet.
 - [x] **ÚJ:** két választható külső játék-egérmód: háttérkattintás (alapértelmezett, `PostMessage`/`WM_MOUSE*`, rendszerkurzor-mozgatás nélkül) és Windows-egér (fókusz + valódi rendszerkurzor); azonnali váltás, mentés, down/move/up és biztonságos felengedés.
 - [ ] **TESZTELENDŐ:** háttérkattintás Windows 11 WPF/WinForms/Unity játékokkal; Raw Input/DirectInput, emelt jogosultság és exkluzív teljes képernyő nem garantált.
 - [x] **ÚJ:** kézi PNG képernyőmentés a kiválasztott kijelző vetítési téglalapjáról; mentés az alkalmazás `Captures` almappájába, mappa megnyitása.
