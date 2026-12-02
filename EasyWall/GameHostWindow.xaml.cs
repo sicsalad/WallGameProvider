@@ -279,7 +279,7 @@ public partial class GameHostWindow : Window
             _webProjection.Reconfigure(display, _settings.ProjectionWidth, _settings.ProjectionHeight,
                 _settings.ProjectionOffsetX, _settings.ProjectionOffsetY,
                 _settings.GameWidth, _settings.GameHeight, _settings.ProjectionMode);
-        if (_externalGame.IsRunning && !_externalGame.Relocate(display, _settings.ProjectionWidth,
+        if (_externalGame.IsRunning && !_externalGame.IsAttached && !_externalGame.Relocate(display, _settings.ProjectionWidth,
             _settings.ProjectionHeight, _settings.ProjectionOffsetX, _settings.ProjectionOffsetY))
             throw new InvalidOperationException("A külső játékablak áthelyezése sikertelen.");
     }
@@ -287,6 +287,48 @@ public partial class GameHostWindow : Window
     private void ApplyProjection_Click(object sender, RoutedEventArgs e)
     {
         SaveSettings_Click(sender, e);
+    }
+
+    private void FindRunningGames_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var windows = RunningGameWindows.Discover();
+            RunningGamesCombo.ItemsSource = windows;
+            RunningGamesCombo.SelectedIndex = windows.Count > 0 ? 0 : -1;
+            GameStatus.Text = $"{windows.Count} látható, saját ablakkal rendelkező alkalmazás található. Válassz egyet a listából.";
+        }
+        catch (Exception ex) { GameStatus.Text = "Ablakok keresése: " + ex.Message; }
+    }
+
+    private void AttachRunningGame_Click(object sender, RoutedEventArgs e)
+    {
+        if (RunningGamesCombo.SelectedItem is not RunningGameWindow target)
+        { GameStatus.Text = "Előbb nyomd meg a Futó ablakok keresése gombot, majd válassz egy programot."; return; }
+        try
+        {
+            if (_externalGame.IsRunning)
+                throw new InvalidOperationException("Már fut vagy csatlakoztatva van egy játék. Előbb zárd be vagy válaszd le.");
+            CloseWebProjection();
+            _externalGame.Attach(target);
+            Browser.Visibility = Visibility.Collapsed;
+            WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
+            ExternalPreviewPanel.Visibility = Visibility.Visible;
+            _previewErrorReported = false;
+            GameStatus.Text = $"Csatlakozva: {target.ProcessName} (PID {target.ProcessId}). A játék eredeti ablakát nem helyezzük át; a LiDAR és az előnézet kattintásai oda mennek.";
+        }
+        catch (Exception ex) { GameStatus.Text = "Csatlakozás sikertelen: " + ex.Message; }
+    }
+
+    private void DetachRunningGame_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_externalGame.IsAttached)
+        { GameStatus.Text = "Nincs csatlakoztatott külső játék."; return; }
+        _externalGame.Detach();
+        ExternalPreviewPanel.Visibility = Visibility.Collapsed;
+        ExternalPreviewImage.Source = null;
+        if (_webProjection is null) Browser.Visibility = Visibility.Visible;
+        GameStatus.Text = "Leválasztva. A külső játék tovább fut, változatlan helyen.";
     }
 
     private async void StartExe_Click(object sender, RoutedEventArgs e)
