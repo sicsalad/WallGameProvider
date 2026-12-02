@@ -37,7 +37,16 @@ public sealed class ExternalGameHost : IDisposable
         if (!ClientToScreen(hwnd, ref origin)) return null;
         using var bitmap = new Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         using (var graphics = Graphics.FromImage(bitmap))
-            graphics.CopyFromScreen(origin.X, origin.Y, 0, 0, new System.Drawing.Size(width, height));
+        {
+            // PrintWindow can capture many covered HWNDs without bringing them to the foreground.
+            // Games using protected/exclusive GPU surfaces may still return blank frames.
+            var hdc = graphics.GetHdc();
+            bool captured;
+            try { captured = PrintWindow(hwnd, hdc, 0x00000002); } // PW_CLIENTONLY
+            finally { graphics.ReleaseHdc(hdc); }
+            if (!captured)
+                graphics.CopyFromScreen(origin.X, origin.Y, 0, 0, new System.Drawing.Size(width, height));
+        }
         var hbitmap = bitmap.GetHbitmap();
         try
         {
@@ -144,6 +153,9 @@ public sealed class ExternalGameHost : IDisposable
     private struct NativeRect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)]
     private struct NativePoint { public int X, Y; }
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PrintWindow(IntPtr hwnd, IntPtr hdcBlt, uint flags);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetClientRect(IntPtr hwnd, out NativeRect rect);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
