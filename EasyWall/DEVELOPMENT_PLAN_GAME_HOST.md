@@ -1,7 +1,7 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **IMPLEMENTÁCIÓ ELINDÍTVA – részleges, fordítás és hardverteszt még szükséges**  
-> Verzió: 1.4 · 2026-12-02  
+> Verzió: 1.5 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > A felhasználó 2026-12-02-án kifejezetten engedélyezte a megvalósítást. A terv mellett a ténylegesen elkészült és a hiányzó részeket is nyomon követjük.
 
@@ -48,13 +48,17 @@ A **[x]** azt jelenti, hogy a forráskód elkészült és GitHubra került; **ne
 - [ ] Natív alkalmazások egyedi ablakkezelési eltérései, teljes DPI és többmonitoros Windows teszt.
 - [x] **ÚJ:** külső EXE esetén egyetlen natív játékfolyamat látható a célkijelzőn és a WPF panelen (az utóbbi a látható képernyőterület pillanatképe).
 - [x] **ÚJ:** webes játék közös állapotú vetítése egyetlen WebView2 ablakból, CapturePreviewAsync PNG előnézettel és DevTools-alapú egérkattintás-továbbítással.
-- [ ] WebView2 előnézet gyorsítása, videó/animáció késleltetésének csökkentése; natív játékokhoz megbízható Windows.Graphics.Capture tükrözés.
+- [ ] WebView2 előnézet gyorsítása, videó/animáció késleltetésének csökkentése; natív játékokhoz megbízható Windows.Graphics.Capture tükrözés (még nincs GPU-capture implementáció).
 - [x] **ÚJ:** külső EXE-hez a WPF-előnézet bal kattintása és a LiDAR-kalibrációból származó egyszeri bal kattintás továbbításának első, teszteletlen változata.
-- [ ] Teljes egér- és LiDAR-bemenet, lenyomás/elengedés/drag, webes játékvezérlés, megfelelő Fit/Fill/Stretch koordinátakezelés.
+- [x] **ÚJ:** WPF előnézeten lenyomás, mozgatás, elengedés és drag továbbítása natív EXE-nek és WebView2-nek; egérfogás elvesztésekor felengedés.
+- [x] **ÚJ:** egyujjas LiDAR 3 minta utáni azonnali lenyomás, mozgás és 130 ms-os elengedés; a korábbi 450 ms utáni egyszeri kattintás helyett állapotkövető pointer-események (hardveresen finomítandó).
+- [ ] Többujjas LiDAR, natív játékok speciális bemeneti módjai, teljes képernyős/protected játékok és DPI-pontos végponttól végpontig ellenőrzés.
 
 **2026-12-02, előző fejlesztési kör:** a Game Host képes Windows EXE-t fájlválasztóból indítani és a kiválasztott online kijelzőre helyezni. A „Unity” jelölővel a Unity-specifikus ablakos indítási argumentumok külön kapcsolhatók. Ez **még nem** azonos a WPF-be ágyazott élő előnézettel vagy a kétkijelzős tükrözéssel. A külső program saját ablakkezelése felülírhatja a kért méretet vagy pozíciót. A kódot még nem teszteltük Windows builddel.
 
 **2026-12-02, aktuális kör:** `ExternalGameHost.CaptureVisibleClient` 200 ms-onként a játék **látható** kliensfelületét másolja az új `ExternalPreviewPanel` WPF képébe; az előnézetre kattintás a tényleges játékablak klienskoordinátáira kerül. A megoldás szándékosan első, egyszerű változat: a játékablaknak láthatónak és nem takartnak kell lennie, az előnézet 5 FPS, és a globális egérmutató átugrik a játékra. Unity/DirectX esetén a működés **nem garantált**. A WebView2 tükrözése, LiDAR játék-kattintásai, megbízható GPU-s képrögzítés és a teljes Fit/Fill/Stretch továbbra is hiányzik. Windows build/hardverteszt még szükséges.
+
+**2026-12-02, játék/előnézet bemenet (v1.5):** natív és webes előnézetre teljes down/move/up egérútvonal készült; a WebView2 DevTools egéresemények sorrendjét aszinkron zárolás védi. A LiDAR játékbemenet az első 3 mintából már lenyomást generál, 130 ms-os eltűnés után felenged; ezzel a gyors játékok bemeneti késleltetését célozzuk. A natív EXE kezdeti ablakpozicionálásánál a kért vetítési méretet használjuk. **Nem készült el** a Windows.Graphics.Capture/Direct3D GPU-s képrögzítés, a tetszőleges harmadik féltől származó EXE tartalmának kényszerített Fit/Fill/Stretch megjelenítése és a többujjas vezérlés. Windows fordítás és hardveres próba szükséges.
 
 ### LiDAR és kalibráció
 - [x] Meglévő LiDAR-felderítés, health, motor és Normal/Force scan vezérlés felhasználása.
