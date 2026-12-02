@@ -12,10 +12,40 @@ public sealed class LidarTouchDetector
     private readonly List<(double X, double Y)> _samples = [];
     private DateTimeOffset _lastHit;
     private bool _collecting;
+    private bool _pressed;
+    public readonly record struct PointerEvent(string Action, float Angle, float Distance);
+    public PointerEvent? PollPointer()
+    {
+        lock (_gate)
+        {
+            if (!_collecting) return null;
+            var orderedX = _samples.Select(p => p.X).OrderBy(x => x).ToArray();
+            var orderedY = _samples.Select(p => p.Y).OrderBy(y => y).ToArray();
+            if (orderedX.Length == 0) return null;
+            var x = orderedX[orderedX.Length / 2];
+            var y = orderedY[orderedY.Length / 2];
+            var angle = (float)((Math.Atan2(y, x) * 180 / Math.PI + 360) % 360);
+            var distance = (float)Math.Sqrt(x * x + y * y);
+            if (DateTimeOffset.UtcNow - _lastHit > TimeSpan.FromMilliseconds(130))
+            {
+                _collecting = false;
+                _samples.Clear();
+                if (!_pressed) return null;
+                _pressed = false;
+                return new PointerEvent("up", angle, distance);
+            }
+            if (!_pressed && _samples.Count >= MinimumSamples)
+            {
+                _pressed = true;
+                return new PointerEvent("down", angle, distance);
+            }
+            return _pressed ? new PointerEvent("move", angle, distance) : null;
+        }
+    }
     private const int MinimumSamples = 3;
     public void Reset()
     {
-        lock (_gate) { _collecting = false; _samples.Clear(); }
+        lock (_gate) { _collecting = false; _pressed = false; _samples.Clear(); }
     }
     public void Observe(RplidarDeviationEventArgs e)
     {
