@@ -43,6 +43,8 @@ public partial class GameHostWindow : Window
         ProjectionH.Text = _settings.ProjectionHeight.ToString();
         ProjectionOffsetX.Text = _settings.ProjectionOffsetX.ToString();
         ProjectionOffsetY.Text = _settings.ProjectionOffsetY.ToString();
+        FullDisplayProjectionCheck.IsChecked = _settings.ProjectionUseFullDisplay;
+        UpdateFullDisplayProjectionFields();
         ApplyPreviewStretch();
         PreviewMode.SelectedIndex = (int)_settings.PreviewMode;
         ProjectionMode.SelectedIndex = (int)_settings.ProjectionMode;
@@ -73,6 +75,7 @@ public partial class GameHostWindow : Window
             ? $"Tényleges: {d.PhysicalX},{d.PhysicalY} · {d.PhysicalWidth}×{d.PhysicalHeight} px · DPI {d.DpiX}/{d.DpiY} · forgatás {d.OrientationDegrees}° · EDID: {d.EdidManufacturer} {d.EdidModel} {d.EdidSerial} · {(d.Primary ? "elsődleges" : "másodlagos")}"
             : "Offline profil – nincs ellenőrizhető fizikai kijelző.";
         _settings.TargetDisplayId = d.Id;
+        UpdateFullDisplayProjectionFields();
         if (_ready && !_refreshingDisplays && (_webProjection is not null || _externalGame.IsRunning))
         {
             try { ApplyProjectionToRunningGame(); }
@@ -125,6 +128,7 @@ public partial class GameHostWindow : Window
             _displays = latest;
             _settings.TargetDisplayId = selected;
             RefreshDisplayList();
+            UpdateFullDisplayProjectionFields();
             var target = _displays.FirstOrDefault(d => d.Id == selected);
             if ((target is null || !target.Online) && (_webProjection is not null || _externalGame.IsRunning || _projectionCalibration is not null))
             {
@@ -169,7 +173,7 @@ public partial class GameHostWindow : Window
     private void RefreshDisplays_Click(object sender, RoutedEventArgs e)
     {
         // Preserve unsaved edits of the currently selected profile before refreshing.
-        try { ReadDisplayFields(); DisplayProfiles.Save(_displays); _displays = DisplayProfiles.Discover(); RefreshDisplayList(); }
+        try { ReadDisplayFields(); DisplayProfiles.Save(_displays); _displays = DisplayProfiles.Discover(); RefreshDisplayList(); UpdateFullDisplayProjectionFields(); }
         catch (Exception ex) { GameStatus.Text = ex.Message; }
     }
     private void SaveDisplays_Click(object sender, RoutedEventArgs e)
@@ -192,6 +196,7 @@ public partial class GameHostWindow : Window
                 || Math.Min(Math.Min(gw, gh), Math.Min(pw, ph)) <= 0) throw new ArgumentException("Érvénytelen képméret.");
             _settings.GameWidth = gw; _settings.GameHeight = gh;
             _settings.ProjectionWidth = pw; _settings.ProjectionHeight = ph;
+            _settings.ProjectionUseFullDisplay = FullDisplayProjectionCheck.IsChecked == true;
             if (!int.TryParse(ProjectionOffsetX.Text, out var ox) || !int.TryParse(ProjectionOffsetY.Text, out var oy))
                 throw new ArgumentException("Érvénytelen vetítési X/Y eltolás.");
             _settings.ProjectionOffsetX = ox; _settings.ProjectionOffsetY = oy;
@@ -219,6 +224,33 @@ public partial class GameHostWindow : Window
         }
         catch (Exception ex) { GameStatus.Text = ex.Message; }
     }
+    private void FullDisplayProjectionChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        UpdateFullDisplayProjectionFields();
+        if (FullDisplayProjectionCheck.IsChecked == true)
+            GameStatus.Text = "A vetítési terület a kiválasztott kijelző teljes fizikai felbontása. A futó vetítéshez nyomd meg a Vetítés alkalmazása gombot.";
+    }
+
+    private void UpdateFullDisplayProjectionFields()
+    {
+        if (FullDisplayResolution is null || FullDisplayProjectionCheck is null) return;
+        var d = DisplayCombo.SelectedItem as DisplayProfile;
+        FullDisplayResolution.Text = d is { Online: true }
+            ? $"Kijelző: {d.PhysicalWidth} × {d.PhysicalHeight} px"
+            : "Kijelző: nem elérhető";
+        bool full = FullDisplayProjectionCheck.IsChecked == true;
+        ProjectionW.IsReadOnly = full;
+        ProjectionH.IsReadOnly = full;
+        ProjectionW.IsEnabled = !full;
+        ProjectionH.IsEnabled = !full;
+        if (full && d is { Online: true })
+        {
+            ProjectionW.Text = d.PhysicalWidth.ToString();
+            ProjectionH.Text = d.PhysicalHeight.ToString();
+        }
+    }
+
     private void ApplyPreviewStretch()
     {
         var mode = _settings.PreviewMode;
