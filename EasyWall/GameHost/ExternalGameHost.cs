@@ -176,55 +176,6 @@ public sealed class ExternalGameHost : IDisposable
         return true;
     }
 
-    public async Task StartAsync(string executable, DisplayProfile display, int width, int height, bool unityMode,
-        CancellationToken cancellationToken = default, int? projectionWidth = null, int? projectionHeight = null,
-        int offsetX = 0, int offsetY = 0)
-    {
-        if (!File.Exists(executable) || !string.Equals(Path.GetExtension(executable), ".exe", StringComparison.OrdinalIgnoreCase))
-            throw new FileNotFoundException("Válassz létező Windows EXE-fájlt.", executable);
-        if (!display.Online) throw new InvalidOperationException("A célkijelző jelenleg nincs csatlakoztatva.");
-        if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width));
-        if (IsRunning) throw new InvalidOperationException("Már fut egy külső játék.");
-        ReleaseExitedProcess();
-
-        var args = unityMode ? $"-screen-fullscreen 0 -screen-width {width} -screen-height {height}" : "";
-        var process = Process.Start(new ProcessStartInfo(executable)
-        {
-            WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(executable))!,
-            Arguments = args,
-            UseShellExecute = false
-        }) ?? throw new InvalidOperationException("Nem sikerült elindítani a programot.");
-        _process = process;
-        _ownsProcess = true;
-        _attachedWindow = IntPtr.Zero;
-        try
-        {
-            var until = DateTime.UtcNow.AddSeconds(15);
-            IntPtr hwnd = IntPtr.Zero;
-            while (DateTime.UtcNow < until && !cancellationToken.IsCancellationRequested)
-            {
-                process.Refresh();
-                if (process.HasExited) throw new InvalidOperationException("A külső program ablaknyitás előtt kilépett.");
-                hwnd = process.MainWindowHandle;
-                if (hwnd != IntPtr.Zero) break;
-                await Task.Delay(150, cancellationToken);
-            }
-            cancellationToken.ThrowIfCancellationRequested();
-            if (hwnd == IntPtr.Zero) throw new TimeoutException("15 másodpercen belül nem jelent meg a program főablaka.");
-            var placement = ProjectionGeometry.Placement(display, projectionWidth ?? width, projectionHeight ?? height, offsetX, offsetY);
-            var x = placement.X;
-            var y = placement.Y;
-            if (!SetWindowPos(hwnd, IntPtr.Zero, x, y, placement.Width, placement.Height,
-                SetWindowPosFlags.NOZORDER | SetWindowPosFlags.NOACTIVATE | SetWindowPosFlags.SHOWWINDOW))
-                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-        }
-        catch
-        {
-            // The launched program is left running if positioning fails, so the user can close it safely.
-            throw;
-        }
-    }
-
     public bool Relocate(DisplayProfile display, int width, int height, int offsetX, int offsetY)
     {
         var hwnd = WindowHandle;
