@@ -73,6 +73,11 @@ public partial class GameHostWindow : Window
             ? $"Tényleges: {d.PhysicalX},{d.PhysicalY} · {d.PhysicalWidth}×{d.PhysicalHeight} px · DPI {d.DpiX}/{d.DpiY} · forgatás {d.OrientationDegrees}° · {(d.Primary ? "elsődleges" : "másodlagos")}"
             : "Offline profil – nincs ellenőrizhető fizikai kijelző.";
         _settings.TargetDisplayId = d.Id;
+        if (_ready && !_refreshingDisplays && (_webProjection is not null || _externalGame.IsRunning))
+        {
+            try { ApplyProjectionToRunningGame(); }
+            catch (Exception ex) { GameStatus.Text = "Célkijelző váltása: " + ex.Message; }
+        }
     }
     private void DisplaySettingsChanged(object? sender, EventArgs e)
     {
@@ -111,8 +116,14 @@ public partial class GameHostWindow : Window
             _settings.TargetDisplayId = selected;
             RefreshDisplayList();
             var target = _displays.FirstOrDefault(d => d.Id == selected);
-            if ((target is null || !target.Online) && (_webProjection is not null || _externalGame.IsRunning))
+            if ((target is null || !target.Online) && (_webProjection is not null || _externalGame.IsRunning || _projectionCalibration is not null))
             {
+                if (_projectionCalibration is not null)
+                {
+                    _calibration.Cancel();
+                    CloseProjectionCalibration();
+                    CalibrationOverlay.Visibility = Visibility.Collapsed;
+                }
                 if (_webProjection is not null) CloseWebProjection();
                 if (_externalGame.IsRunning)
                 {
