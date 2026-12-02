@@ -1,0 +1,31 @@
+{
+  "resolution": [
+    512,
+    512
+  ],
+  "alpha": "RGBA",
+  "color_variants": [
+    "red",
+    "blue",
+    "green",
+    "yellow",
+    "purple",
+    "pink",
+    "orange",
+    "cyan"
+  ],
+  "faces": [
+    "cat",
+    "dog",
+    "bunny",
+    "panda",
+    "chick",
+    "lion",
+    "unicorn"
+  ],
+  "animations": {
+    "float": 8,
+    "pop": 6
+  },
+  "notes": "Each image is an independent transparent PNG and lossless WebP; face animation includes blinking."
+}
