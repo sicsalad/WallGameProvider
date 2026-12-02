@@ -14,18 +14,21 @@ public partial class CalibrationProjectionWindow : Window
     private int _seconds;
     private readonly int _projectionWidth;
     private readonly int _projectionHeight;
-    public CalibrationProjectionWindow(DisplayProfile display, int projectionWidth, int projectionHeight)
+    public CalibrationProjectionWindow(DisplayProfile display, int projectionWidth, int projectionHeight, int offsetX = 0, int offsetY = 0)
     {
         if (!display.Online) throw new InvalidOperationException("A kijelző nincs csatlakoztatva.");
         if (projectionWidth <= 0 || projectionHeight <= 0) throw new ArgumentOutOfRangeException(nameof(projectionWidth));
         _projectionWidth = projectionWidth;
         _projectionHeight = projectionHeight;
         InitializeComponent();
-        Left = display.X;
-        Top = display.Y;
-        Width = display.Width;
-        Height = display.Height;
+        var rect = ProjectionGeometry.Placement(display, projectionWidth, projectionHeight, offsetX, offsetY);
         WindowStartupLocation = WindowStartupLocation.Manual;
+        SourceInitialized += (_, _) =>
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (!SetWindowPos(hwnd, IntPtr.Zero, rect.X, rect.Y, rect.Width, rect.Height, 0x0004 | 0x0040))
+                throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+        };
     }
     public void Update(CalibrationSnapshot? snapshot, bool learning, int seconds = 0)
     {
@@ -34,6 +37,9 @@ public partial class CalibrationProjectionWindow : Window
         _seconds = seconds;
         Draw();
     }
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
     private void TargetsCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => Draw();
     private void Draw()
     {
@@ -53,10 +59,10 @@ public partial class CalibrationProjectionWindow : Window
         if (width <= 0 || height <= 0) return;
         // The target area is centred inside the selected display. Never stretch calibration
         // geometry to the full display if the configured projection is smaller.
-        var targetWidth = Math.Min(width, _projectionWidth);
-        var targetHeight = Math.Min(height, _projectionHeight);
-        var offsetX = (width - targetWidth) / 2;
-        var offsetY = (height - targetHeight) / 2;
+        var targetWidth = width;
+        var targetHeight = height;
+        var offsetX = 0d;
+        var offsetY = 0d;
         var current = _snapshot.Points.FirstOrDefault(p => !p.Done);
         foreach (var point in _snapshot.Points)
         {
