@@ -12,6 +12,8 @@ public sealed class GameHostSettings
     public int GameHeight { get; set; } = 800;
     public int ProjectionWidth { get; set; } = 1280;
     public int ProjectionHeight { get; set; } = 800;
+    public int ProjectionOffsetX { get; set; }
+    public int ProjectionOffsetY { get; set; }
     public ImageFitMode PreviewMode { get; set; } = ImageFitMode.Fit;
     public ImageFitMode ProjectionMode { get; set; } = ImageFitMode.Fit;
     private static readonly string PathName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EasyWall", "game-host.json");
