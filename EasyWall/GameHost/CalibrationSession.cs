@@ -1,0 +1,128 @@
+using System.IO;
+using System.Text.Json;
+using EasyWall.RPLIDAR;
+
+namespace EasyWall.GameHost;
+
+public sealed record CalibrationTarget(int Number, string Label, double X, double Y, bool Done);
+public sealed record CalibrationSnapshot(bool Completed, string Description, IReadOnlyList<CalibrationTarget> Points);
+public sealed record CalibrationMeasurement(int Number, double ScreenX, double ScreenY, float Angle, float Distance, int Samples);
+public sealed record CalibrationProfile(string LidarSerial, string DisplayId, DateTimeOffset SavedAt, CalibrationMeasurement[] Points);
+
+/// <summary>Collects learned-background deviations for as long as a finger remains in the scan plane.
+/// The controller supplies only real foreground deviations; the session owns release debouncing.</summary>
+public sealed class CalibrationSession
+{
+    private static readonly (string Label, double X, double Y)[] Targets =
+    [
+        ("Bal felső", .07, .07), ("Jobb felső", .93, .07),
+        ("Jobb alsó", .93, .93), ("Bal alsó", .07, .93), ("Közép", .5, .5)
+    ];
+    private readonly object _gate = new();
+    private readonly List<CalibrationMeasurement> _completed = [];
+    private readonly List<(double X, double Y)> _samples = [];
+    private DateTimeOffset _lastHit;
+    private DateTimeOffset _started;
+    private bool _collecting;
+    private int _width, _height;
+    private bool _active;
+    public bool Active { get { lock (_gate) return _active; } }
+    public void Begin(int width, int height)
+    {
+        if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width));
+        lock (_gate)
+        {
+            _width = width; _height = height; _completed.Clear(); _samples.Clear();
+            _collecting = false; _active = true;
+        }
+    }
+    public void Cancel() { lock (_gate) { _active = false; _collecting = false; _samples.Clear(); } }
+    public void Observe(RplidarDeviationEventArgs e)
+    {
+        lock (_gate)
+        {
+            if (!_active || _completed.Count >= Targets.Length) return;
+            var angle = e.AngleDegrees * Math.PI / 180d;
+            var x = e.DistanceMillimeters * Math.Cos(angle);
+            var y = e.DistanceMillimeters * Math.Sin(angle);
+            var now = DateTimeOffset.UtcNow;
+            if (!_collecting)
+            {
+                _collecting = true; _started = now; _samples.Clear();
+            }
+            // Avoid accumulating unrelated foreground objects far from the active cluster.
+            if (_samples.Count > 0)
+            {
+                var centroidX = _samples.Average(p => p.X);
+                var centroidY = _samples.Average(p => p.Y);
+                if (Math.Hypot(x - centroidX, y - centroidY) > 90) return;
+            }
+            _samples.Add((x, y));
+            if (_samples.Count > 10000) _samples.RemoveRange(0, 1000);
+            _lastHit = now;
+        }
+    }
+    public CalibrationSnapshot Snapshot()
+    {
+        lock (_gate)
+        {
+            if (_active && _collecting && DateTimeOffset.UtcNow - _lastHit > TimeSpan.FromMilliseconds(450))
+            {
+                if (_samples.Count >= 3)
+                {
+                    var x = Median(_samples.Select(p => p.X));
+                    var y = Median(_samples.Select(p => p.Y));
+                    var angle = (float)((Math.Atan2(y, x) * 180 / Math.PI + 360) % 360);
+                    var distance = (float)Math.Hypot(x, y);
+                    var t = Targets[_completed.Count];
+                    _completed.Add(new CalibrationMeasurement(_completed.Count + 1,
+                        t.X * _width, t.Y * _height, angle, distance, _samples.Count));
+                }
+                _samples.Clear(); _collecting = false;
+            }
+            var completed = _completed.Count == Targets.Length;
+            var targets = Targets.Select((t, i) => new CalibrationTarget(i + 1, t.Label, t.X, t.Y, i < _completed.Count)).ToArray();
+            string message;
+            if (completed) message = "Mind az öt pont rögzítve.";
+            else if (_collecting)
+            {
+                var x = Median(_samples.Select(p => p.X));
+                var y = Median(_samples.Select(p => p.Y));
+                message = $"Pont {_completed.Count + 1}: cél ({Targets[_completed.Count].X * _width:0}, {Targets[_completed.Count].Y * _height:0}) px | LiDAR átlag/medián ({x:0}, {y:0}) mm | minták: {_samples.Count}";
+            }
+            else message = $"Pont {_completed.Count + 1}/5: érintsd meg a piros pontot, majd engedd el.";
+            return new CalibrationSnapshot(completed, message, targets);
+        }
+    }
+    private static double Median(IEnumerable<double> values)
+    {
+        var sorted = values.OrderBy(x => x).ToArray();
+        if (sorted.Length == 0) return 0;
+        var mid = sorted.Length / 2;
+        return sorted.Length % 2 == 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+    }
+    public void Save(string serial, string displayId)
+    {
+        CalibrationMeasurement[] points;
+        lock (_gate)
+        {
+            if (_completed.Count != Targets.Length) throw new InvalidOperationException("Öt mérési pont szükséges.");
+            points = _completed.ToArray();
+        }
+        // Validate non-collinear reference geometry before persisting.
+        var model = new RplidarCoordinateCalibration();
+        model.SetPoints(points.Take(4).Select(p => new RplidarCalibrationPoint(p.Angle, p.Distance, p.ScreenX, p.ScreenY, p.Number)));
+        var center = points[4];
+        var estimated = model.Transform(center.Angle, center.Distance);
+        if (estimated is null || !double.IsFinite(estimated.Value.X) || !double.IsFinite(estimated.Value.Y))
+            throw new InvalidOperationException("Érvénytelen kalibráció.");
+        var safe = string.Concat(serial.Where(char.IsLetterOrDigit));
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EasyWall", "GameHost", "Calibrations");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, safe + ".json");
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(new CalibrationProfile(serial, displayId, DateTimeOffset.UtcNow, points),
+            new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(tmp, path, true);
+    }
+}
