@@ -65,6 +65,11 @@ public partial class GameHostWindow : Window
     }
     private void DisplayCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (DisplayCombo.SelectedItem is not DisplayProfile d)
+        {
+            DisplayDetectedInfo.Text = "Nincs kiválasztott kijelző.";
+            return;
+        }
         DisplayDetectedInfo.Text = d.Online
             ? $"Tényleges: {d.PhysicalX},{d.PhysicalY} · {d.PhysicalWidth}×{d.PhysicalHeight} px · DPI {d.DpiX}/{d.DpiY} · forgatás {d.OrientationDegrees}° · EDID: {d.EdidManufacturer} {d.EdidModel} {d.EdidSerial} · {(d.Primary ? "elsődleges" : "másodlagos")}"
             : "Offline profil – nincs ellenőrizhető fizikai kijelző.";
