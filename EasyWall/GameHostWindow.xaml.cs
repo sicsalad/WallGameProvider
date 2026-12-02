@@ -186,8 +186,8 @@ public partial class GameHostWindow : Window
             CalibrationValues.Text = snap.Description;
             if (snap.Completed)
             {
-                AcceptCalibrationButton.IsEnabled = true;
-                CalibrationStatus.Text = "Öt pont kész. Ellenőrizd, majd fogadd el vagy kezdd újra.";
+                AcceptCalibrationButton.IsEnabled = snap.CenterErrorPixels is { } error && error <= 50;
+                CalibrationStatus.Text = $"Öt pont kész. Középponti hiba: {snap.CenterErrorPixels:0.0} px. 50 px felett újramérés szükséges.";
             }
             DrawCalibration();
         }
@@ -226,7 +226,7 @@ public partial class GameHostWindow : Window
     private void CalibrationCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => DrawCalibration();
     private void AcceptCalibration_Click(object sender, RoutedEventArgs e)
     {
-        if (!_calibration.Snapshot().Completed || _lidar is null) return;
+        if (_lidar is null || _calibration.Snapshot() is not { Completed: true, CenterErrorPixels: <= 50 }) return;
         try
         {
             _calibration.Save(_lidar.SerialNumber, _settings.TargetDisplayId);
