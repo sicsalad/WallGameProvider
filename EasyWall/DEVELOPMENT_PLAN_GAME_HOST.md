@@ -1,7 +1,7 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **IMPLEMENTÁCIÓ ELINDÍTVA – részleges, fordítás és hardverteszt még szükséges**  
-> Verzió: 1.3 · 2026-12-02  
+> Verzió: 1.4 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > A felhasználó 2026-12-02-án kifejezetten engedélyezte a megvalósítást. A terv mellett a ténylegesen elkészült és a hiányzó részeket is nyomon követjük.
 
@@ -20,15 +20,19 @@ A **[x]** azt jelenti, hogy a forráskód elkészült és GitHubra került; **ne
 - [x] **ÚJ:** PnP monitorinterfész-azonosító lekérdezése (EnumDisplayDevices) és egyértelmű hardveregyezés esetén mentett profil újrakapcsolása Windows DISPLAY-szám változásakor.
 - [x] **ÚJ:** PerMonitorV2 DPI-awareness manifest; a vetített ablakok fizikai pixelkoordinátás Win32 SetWindowPos pozicionálása, negatív X/Y támogatással.
 - [x] **ÚJ:** kijelzőbeállítás-változás figyelése SystemEvents eseménnyel és 3 másodperces biztonsági felderítéssel; vetítés áthelyezése, levált kijelzőn vetítés leállítása és kalibráció érvénytelenítése.
-- [ ] Nyers EDID-gyártó/modell/sorozatszám kiolvasása és azonos típusú monitorok biztos megkülönböztetése; Windows DPI/monitorcsere hardverteszt.
+- [x] **ÚJ:** EDID gyártó-/termékkód-/modell-/sorozatszám kiolvasása a monitor PnP registry példányából; EDID-alapú profil-újrakapcsolás, egyedi sorozatszám hiányában PnP instance fallback.
+- [ ] **Hardverfüggő:** azonos típusú, EDID sorozatszám nélküli monitorok egyedi megkülönböztetése nem garantálható; Windows DPI/monitorcsere hardverteszt.
 - [x] **ÚJ:** webes játék **egyetlen** WebView2 példánya a kiválasztott kijelzőre kerül, a WPF-vezérlőben képernyőkép alapú, kattintható előnézet látható; ugyanannak a játéknak a futó állapota.
 - [x] **ÚJ:** közös fizikai vetítési téglalap (szélesség/magasság, X/Y eltolás) és kijelzőn belüli geometriai ellenőrzés; futó webes és EXE ablak áthelyezése.
 - [x] **ÚJ:** webes vetítés Fit/Fill/Stretch tartalomelhelyezése; WPF-előnézet Fit/Fill/Stretch képaránya és kattintáskoordinátái; kalibrációs célablak ugyanabban a fizikai téglalapban.
-- [ ] Natív idegen EXE belső tartalmának garantált Fit/Fill/Stretch/crop vezérlése; GPU-s, takarásálló képrögzítés és teljes hardverteszt.
+- [x] **ÚJ:** natív EXE képrögzítésnél PrintWindow(PW_CLIENTONLY) próba, majd GDI képernyőmásolat fallback; a Windows által támogatott ablakok egy részénél takarás mellett is működhet.
+- [ ] **Még nincs kész:** tetszőleges idegen EXE belső tartalmának garantált Fit/Fill/Stretch/crop vezérlése és Windows.Graphics.Capture/Direct3D GPU-s képrögzítés; teljes Windows/hardverteszt.
 
 **2026-12-02, kijelzők és ablakok kör:** a két eredetileg hiányzó feladat első használható megvalósítása elkészült: elkülönített, mentett/fizikai kijelzőadatok és monitor-DPI/orientáció; egyetlen futó webes játék a célkijelzőn, a Game Hostban képernyőkép alapú kattintható előnézettel. **Korlátok:** a webes vetítés a következő URL-betöltéssel indul; a vetítés megszüntetésekor a webes játék újratöltendő. A képrögzítés PNG, ~3 kép/mp és nem alacsony késleltetésű GPU-stream. A fizikai ablak téglalapja Win32 pixelkoordinátával állítható, de a teljes DPI-awareness, EDID-azonosítás és Windows/hardveres teszt még hiányzik. A kijelző szerkeszthető X/Y/név/méret profilmezői nem írják át a tényleges Windows monitorgeometriát.
 
 **2026-12-02, ablakok és kijelzők lezárási implementáció (v1.3):** `ProjectionGeometry` kezeli a közös pixel-téglalapot és a Fit/Fill/Stretch leképezést; `app.manifest` PerMonitorV2 DPI-t kér; a webes vetítőablak újrapozicionálható és tartalma méretezhető; a natív EXE a fizikai kijelzőn újrapozicionálható. A kijelzők újrafelderítése monitorcsere esetén a PnP-interfészazonosító alapján próbál profilt visszakeresni, és nem mozgatja fölöslegesen az ablakokat változatlan elrendezésnél. Kijelző leválasztásakor a vetítés leáll, a kalibráció újrakezdendő. Új `EasyWall.GeometryTests` konzolos regressziós ellenőrzések és kézzel indítható Windows GitHub Actions workflow készültek. **A [x] itt csak commitolt kódot jelent; a Windows build, a tényleges DPI-/hotplug-próba és a külső EXE-ek tartalomskálázásának teljes körű megoldása továbbra is nyitott.**
+
+**2026-12-02, EDID és natív képrögzítés (v1.4):** új `MonitorEdidReader` olvassa és validálja a 128 bájtos EDID alapblokkot; gyártó, termékkód, modell és sorozatszám alapján azonosítja a kijelzőt. A sorozatszám nélküli kijelzőkhöz PnP példányazonosítót használ, ami nem minden körülmény között stabil. Az EXE előnézet a PrintWindow képrögzítést is megpróbálja, de **ez nem egyenértékű a GPU-s Windows.Graphics.Capture megoldással**. A natív idegen játék saját renderelését és skálázását az EasyWall nem tudja általánosan felülírni. A felhasználó által elvégzendő Windows- és hardverteszt továbbra is nyitott.
 
 ### Játék és előnézet
 - [x] WebView2 beágyazott URL-megjelenítés, URL-előzmények.
