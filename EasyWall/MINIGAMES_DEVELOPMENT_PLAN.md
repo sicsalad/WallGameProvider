@@ -4,6 +4,10 @@
 > Forrás: `EasyWall/MiniGames/`; beépített HTML5/Canvas/WebView2; Windows 11 / .NET 10 WPF
 
 ## Implementáció állapota – ellenőrzőlista
+- [x] Minijátékok választása egyetlen legördülő listából, mellette Indítás / Leállítás; a játékok a `MiniGames/*/index.html` könyvtárakból automatikusan felfedezhetők.
+- [x] Eredménynapló Markdown fájlba: dátum/idő, játék, csapat, játékosok, pontok és helyezések; WebView2-ből automatikus eredményküldés a Lufipukkasztó végén.
+- [x] Eredménynapló szerkeszthető WPF ablaka mentéssel és újratöltéssel; fájl: `%LOCALAPPDATA%\\EasyWall\\MiniGames\\Results.md`.
+- [ ] Windows build, WebView2 üzenetküldés (vetített és nem vetített mód), naplóírás és naplószerkesztés gyakorlati tesztje; a többi játék későbbi eredményküldése.
 - [x] Többjátékos Lufipukkasztó pontozása módosítva: az eltalált lufi színének tulajdonosa kap pozitív pontot (bombalufi láncreakciójában is); az alacsonyabb pontszám jobb, az eredmény 1–3. helyezett dobogóval jelenik meg (4. játékos részletes eredménysorban).
 - [ ] Többjátékos pontozás, pontegyenlőség és dobogó ellenőrzése futó WebView2-ben; az egyjátékos pontozás változatlan.
 - [x] Lufipukkasztó látványfrissítés: egyszemélyes módban vegyes színek; rövidebb, kevésbé feltűnő lufizsinórok; finoman forgó lufik, mosolygó/kacsintó állatfigurák; mozgó felhők, madarak, sas és sárkány; ritka bombalufik 240 px sugarú láncreakcióval és a kipukkasztott normál lufik pontozásával.
