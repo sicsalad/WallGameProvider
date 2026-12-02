@@ -390,11 +390,28 @@ public partial class GameHostWindow : Window
         catch (Exception ex) { InputTestStatus.Text = "Teszt hiba: " + ex.Message; }
     }
 
+    private void StartBalloonPop_Click(object sender, RoutedEventArgs e)
+    {
+        var file = System.IO.Path.Combine(AppContext.BaseDirectory, "MiniGames", "BalloonPop", "index.html");
+        if (!System.IO.File.Exists(file))
+        {
+            GameStatus.Text = "A Lufipukkasztó játékfájl nem található: " + file;
+            return;
+        }
+        UrlCombo.Text = new Uri(file).AbsoluteUri;
+        LoadUrl_Click(sender, e);
+    }
+
     private async void LoadUrl_Click(object sender, RoutedEventArgs e)
     {
         var url = UrlCombo.Text.Trim();
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != "https" && uri.Scheme != "http"))
-        { GameStatus.Text = "HTTP vagy HTTPS URL szükséges."; return; }
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || (uri.Scheme != "https" && uri.Scheme != "http"
+                && !(uri.IsFile && string.Equals(
+                    System.IO.Path.GetFullPath(uri.LocalPath),
+                    System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "MiniGames", "BalloonPop", "index.html")),
+                    StringComparison.OrdinalIgnoreCase))))
+        { GameStatus.Text = "HTTP/HTTPS URL vagy beépített minijáték szükséges."; return; }
         try
         {
             if (_externalGame.IsRunning)
