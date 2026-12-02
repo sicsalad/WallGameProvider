@@ -5,7 +5,7 @@
         Title="EasyWall – webes játék a célkijelzőn"
         WindowStyle="None" ResizeMode="NoResize" Background="Black"
         ShowInTaskbar="False">
-    <Grid Background="Black">
-        <wv:WebView2 x:Name="ProjectionBrowser"/>
+    <Grid x:Name="ProjectionSurface" Background="Black" ClipToBounds="True" SizeChanged="ProjectionSurface_SizeChanged">
+        <wv:WebView2 x:Name="ProjectionBrowser" HorizontalAlignment="Left" VerticalAlignment="Top"/>
     </Grid>
 </Window>
