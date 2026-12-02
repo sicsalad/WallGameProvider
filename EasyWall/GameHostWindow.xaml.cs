@@ -271,7 +271,8 @@ public partial class GameHostWindow : Window
             _settings.ProjectionWidth = pw; _settings.ProjectionHeight = ph;
             _settings.ProjectionOffsetX = ox; _settings.ProjectionOffsetY = oy;
             GameStatus.Text = "Külső játék indítása...";
-            await _externalGame.StartAsync(picker.FileName, display, width, height, UnityExeCheck.IsChecked == true);
+            await _externalGame.StartAsync(picker.FileName, display, width, height, UnityExeCheck.IsChecked == true,
+                projectionWidth: pw, projectionHeight: ph, offsetX: ox, offsetY: oy);
             ApplyProjectionToRunningGame();
             CloseWebProjection();
             MirrorCheck.IsChecked = false;
