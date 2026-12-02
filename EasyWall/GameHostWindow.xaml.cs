@@ -65,15 +65,6 @@ public partial class GameHostWindow : Window
     }
     private void DisplayCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (e.RemovedItems.Count > 0 && e.RemovedItems[0] is DisplayProfile previous
-            && !ReferenceEquals(previous, DisplayCombo.SelectedItem) && _ready && !_refreshingDisplays)
-        {
-            try { ReadDisplayFields(previous); }
-            catch (Exception ex) { GameStatus.Text = ex.Message; }
-        }
-        if (DisplayCombo.SelectedItem is not DisplayProfile d) return;
-        DisplayName.Text = d.Name; DisplayX.Text = d.X.ToString(); DisplayY.Text = d.Y.ToString();
-        DisplayW.Text = d.Width.ToString(); DisplayH.Text = d.Height.ToString();
         DisplayDetectedInfo.Text = d.Online
             ? $"Tényleges: {d.PhysicalX},{d.PhysicalY} · {d.PhysicalWidth}×{d.PhysicalHeight} px · DPI {d.DpiX}/{d.DpiY} · forgatás {d.OrientationDegrees}° · EDID: {d.EdidManufacturer} {d.EdidModel} {d.EdidSerial} · {(d.Primary ? "elsődleges" : "másodlagos")}"
             : "Offline profil – nincs ellenőrizhető fizikai kijelző.";
@@ -89,7 +80,7 @@ public partial class GameHostWindow : Window
     {
         Dispatcher.BeginInvoke(() => RefreshDetectedDisplays());
     }
-    private void RefreshDetectedDisplays()
+    private void RefreshDetectedDisplays(bool force = false)
     {
         if (_refreshingDisplays) return;
         _refreshingDisplays = true;
@@ -110,16 +101,7 @@ public partial class GameHostWindow : Window
                     && o.EdidIdentity == n.EdidIdentity && o.Online == n.Online && o.PhysicalX == n.PhysicalX && o.PhysicalY == n.PhysicalY
                     && o.PhysicalWidth == n.PhysicalWidth && o.PhysicalHeight == n.PhysicalHeight
                     && o.DpiX == n.DpiX && o.DpiY == n.DpiY && o.OrientationDegrees == n.OrientationDegrees));
-            if (!changed) return;
-            // Retain in-memory edits without overwriting the physical detection.
-            foreach (var old in _displays)
-            {
-                var current = latest.FirstOrDefault(x => x.Id == old.Id);
-                if (current is null) continue;
-                current.Name = old.Name;
-                current.X = old.X; current.Y = old.Y;
-                current.Width = old.Width; current.Height = old.Height;
-            }
+            if (!changed && !force) return;
             if (_projectionCalibration is not null)
             {
                 if (_lidar?.IsLearning == true) _lidar.StopLearning();
@@ -161,35 +143,12 @@ public partial class GameHostWindow : Window
         finally { _refreshingDisplays = false; }
     }
 
-    private void ReadDisplayFields()
-    {
-        if (DisplayCombo.SelectedItem is DisplayProfile d) ReadDisplayFields(d);
-    }
-    private void ReadDisplayFields(DisplayProfile d)
-    {
-        if (!int.TryParse(DisplayX.Text, out var x) || !int.TryParse(DisplayY.Text, out var y)
-            || !int.TryParse(DisplayW.Text, out var w) || !int.TryParse(DisplayH.Text, out var h) || w <= 0 || h <= 0)
-            throw new ArgumentException("Érvénytelen kijelző-koordináták vagy méret.");
-        if (string.IsNullOrWhiteSpace(DisplayName.Text)) throw new ArgumentException("A profil neve nem lehet üres.");
-        d.Name = DisplayName.Text.Trim(); d.X = x; d.Y = y; d.Width = w; d.Height = h;
-    }
     private void RefreshDisplays_Click(object sender, RoutedEventArgs e)
     {
-        // Preserve unsaved edits of the currently selected profile before refreshing.
-        try { ReadDisplayFields(); DisplayProfiles.Save(_displays); _displays = DisplayProfiles.Discover(); RefreshDisplayList(); UpdateFullDisplayProjectionFields(); }
-        catch (Exception ex) { GameStatus.Text = ex.Message; }
+        RefreshDetectedDisplays(force: true);
+        GameStatus.Text = "A Windows kijelzőlistája frissítve.";
     }
-    private void SaveDisplays_Click(object sender, RoutedEventArgs e)
-    {
-        try { ReadDisplayFields(); DisplayProfiles.Save(_displays); RefreshDisplayList(); GameStatus.Text = "Kijelzőprofilok mentve."; }
-        catch (Exception ex) { GameStatus.Text = ex.Message; }
-    }
-    private void DeleteDisplay_Click(object sender, RoutedEventArgs e)
-    {
-        if (DisplayCombo.SelectedItem is not DisplayProfile d) return;
-        _displays.Remove(d); DisplayProfiles.Save(_displays); _displays = DisplayProfiles.Discover(); RefreshDisplayList();
-        GameStatus.Text = d.Online ? "Mentett profil törölve; a csatlakoztatott kijelző újra felismerhető." : "Offline kijelzőprofil törölve.";
-    }
+
     private void ExternalMouseModeChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_ready) return;
