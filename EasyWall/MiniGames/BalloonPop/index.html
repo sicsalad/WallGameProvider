@@ -40,14 +40,14 @@ button{background:#ffd264;color:#172c47;font-weight:800;border:0;cursor:pointer;
 const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),W=1280,H=800;
 const palette=[['Piros','#ff5877'],['Kék','#46b5ff'],['Zöld','#61d8a1'],['Sárga','#ffd05a']];
 const $=id=>document.getElementById(id);
-const art={};const spriteNames=['balloon_red','balloon_blue','balloon_yellow','balloon_green','balloon_purple','animal_cat','animal_dog','animal_bunny','animal_panda','animal_chick','fantasy_unicorn','fantasy_dragon','fantasy_monkey','fantasy_lion','fantasy_penguin','special_bomb','special_star','special_rainbow','special_polka','special_heart'];
+const art={};const spriteNames=['balloon_red','balloon_blue','balloon_yellow','balloon_green','balloon_purple','balloon_pink','balloon_orange','balloon_cyan','animal_cat','animal_dog','animal_bunny','animal_panda','animal_chick','animal_lion','animal_unicorn','special_bomb'];
 function loadArt(name,path){let img=new Image();img.src=path;art[name]=img}
 for(let name of spriteNames)loadArt(name,'Assets/sprites/'+name+'.webp');
 for(let name of ['dragon_red','eagle','bird_blue','bird_green','hotair_balloon','kite','cloud_1','cloud_2','cloud_3','cloud_4'])
  loadArt(name,'../Shared/Assets/sprites/'+name+'.webp');
 const animationArt={};
 for(let name of [...spriteNames,'dragon_red','eagle','bird_blue','bird_green']){
- if(!/^(animal_|fantasy_|dragon_|bird_|eagle$)/.test(name))continue;
+ if(!/^(animal_|balloon_|fantasy_|dragon_|bird_|eagle$)/.test(name))continue;
  let base=['dragon_red','eagle','bird_blue','bird_green'].includes(name)?'../Shared/Assets/animations/':'Assets/animations/';
  animationArt[name]=Array.from({length:8},(_,i)=>{let im=new Image();im.src=base+name+'/'+String(i).padStart(2,'0')+'.webp';return im});
 }
@@ -176,8 +176,8 @@ function endTurn(){
 }
 function drawBalloon(b){
  let c=b.bomb?'#303d56':palette[b.owner][1];
- let normal=['balloon_red','balloon_blue','balloon_green','balloon_yellow'][b.owner];
- let faces=['animal_cat','animal_bunny','animal_dog','animal_panda','fantasy_dragon','fantasy_unicorn','fantasy_lion'];
+ let normal=['balloon_red','balloon_blue','balloon_green','balloon_yellow','balloon_purple','balloon_pink','balloon_orange','balloon_cyan'][b.owner%8];
+ let faces=['animal_cat','animal_bunny','animal_dog','animal_panda','animal_chick','animal_unicorn','animal_lion'];
  let chosen=b.bomb?'special_bomb':b.mascot>=0?faces[(b.mascot+Math.floor(b.rotation*3))%faces.length]:normal;
  let sway=Math.sin(elapsed*b.spin+b.rotation)*.17;
  if(sprite(chosen,b.x+Math.sin(elapsed*1.6+b.wobble)*9,b.y,b.r*2.35,b.r*2.75,sway))return;
