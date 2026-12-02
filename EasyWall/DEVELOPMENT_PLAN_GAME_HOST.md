@@ -1,7 +1,7 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **IMPLEMENTÁCIÓ ELINDÍTVA – részleges, fordítás és hardverteszt még szükséges**  
-> Verzió: 1.2 · 2026-12-02  
+> Verzió: 1.3 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > A felhasználó 2026-12-02-án kifejezetten engedélyezte a megvalósítást. A terv mellett a ténylegesen elkészült és a hiányzó részeket is nyomon követjük.
 
@@ -17,22 +17,31 @@ A **[x]** azt jelenti, hogy a forráskód elkészült és GitHubra került; **ne
 - [x] Aktív kijelzők felismerése, korábban mentett offline profilok listája és JSON mentése.
 - [x] **ÚJ:** felismert fizikai X/Y/felbontás/munkaterület/elsődleges státusz elkülönítése a felhasználó által szerkeszthető X/Y/méret/név mezőktől; a fizikai adatok minden felismeréskor frissülnek, a szerkesztett adatok megmaradnak.
 - [x] **ÚJ:** monitoronkénti effektív DPI lekérdezése (GetDpiForMonitor), Windows-kijelzőforgatás lekérdezése, a fizikai adatok kijelzése a felületen.
-- [ ] Hardverazonosító (EDID), monitorcsere-felismerés és eltérő DPI-awareness módok tényleges Windows-próbája.
+- [x] **ÚJ:** PnP monitorinterfész-azonosító lekérdezése (EnumDisplayDevices) és egyértelmű hardveregyezés esetén mentett profil újrakapcsolása Windows DISPLAY-szám változásakor.
+- [x] **ÚJ:** PerMonitorV2 DPI-awareness manifest; a vetített ablakok fizikai pixelkoordinátás Win32 SetWindowPos pozicionálása, negatív X/Y támogatással.
+- [x] **ÚJ:** kijelzőbeállítás-változás figyelése SystemEvents eseménnyel és 3 másodperces biztonsági felderítéssel; vetítés áthelyezése, levált kijelzőn vetítés leállítása és kalibráció érvénytelenítése.
+- [ ] Nyers EDID-gyártó/modell/sorozatszám kiolvasása és azonos típusú monitorok biztos megkülönböztetése; Windows DPI/monitorcsere hardverteszt.
 - [x] **ÚJ:** webes játék **egyetlen** WebView2 példánya a kiválasztott kijelzőre kerül, a WPF-vezérlőben képernyőkép alapú, kattintható előnézet látható; ugyanannak a játéknak a futó állapota.
-- [ ] Natív EXE és webes játékok egységes, GPU-s, takarásálló, teljes Fit/Fill/Stretch/DPI-pontos vetítési rendszere.
+- [x] **ÚJ:** közös fizikai vetítési téglalap (szélesség/magasság, X/Y eltolás) és kijelzőn belüli geometriai ellenőrzés; futó webes és EXE ablak áthelyezése.
+- [x] **ÚJ:** webes vetítés Fit/Fill/Stretch tartalomelhelyezése; WPF-előnézet Fit/Fill/Stretch képaránya és kattintáskoordinátái; kalibrációs célablak ugyanabban a fizikai téglalapban.
+- [ ] Natív idegen EXE belső tartalmának garantált Fit/Fill/Stretch/crop vezérlése; GPU-s, takarásálló képrögzítés és teljes hardverteszt.
 
 **2026-12-02, kijelzők és ablakok kör:** a két eredetileg hiányzó feladat első használható megvalósítása elkészült: elkülönített, mentett/fizikai kijelzőadatok és monitor-DPI/orientáció; egyetlen futó webes játék a célkijelzőn, a Game Hostban képernyőkép alapú kattintható előnézettel. **Korlátok:** a webes vetítés a következő URL-betöltéssel indul; a vetítés megszüntetésekor a webes játék újratöltendő. A képrögzítés PNG, ~3 kép/mp és nem alacsony késleltetésű GPU-stream. A fizikai ablak téglalapja Win32 pixelkoordinátával állítható, de a teljes DPI-awareness, EDID-azonosítás és Windows/hardveres teszt még hiányzik. A kijelző szerkeszthető X/Y/név/méret profilmezői nem írják át a tényleges Windows monitorgeometriát.
+
+**2026-12-02, ablakok és kijelzők lezárási implementáció (v1.3):** `ProjectionGeometry` kezeli a közös pixel-téglalapot és a Fit/Fill/Stretch leképezést; `app.manifest` PerMonitorV2 DPI-t kér; a webes vetítőablak újrapozicionálható és tartalma méretezhető; a natív EXE a fizikai kijelzőn újrapozicionálható. A kijelzők újrafelderítése monitorcsere esetén a PnP-interfészazonosító alapján próbál profilt visszakeresni, és nem mozgatja fölöslegesen az ablakokat változatlan elrendezésnél. Kijelző leválasztásakor a vetítés leáll, a kalibráció újrakezdendő. Új `EasyWall.GeometryTests` konzolos regressziós ellenőrzések és kézzel indítható Windows GitHub Actions workflow készültek. **A [x] itt csak commitolt kódot jelent; a Windows build, a tényleges DPI-/hotplug-próba és a külső EXE-ek tartalomskálázásának teljes körű megoldása továbbra is nyitott.**
 
 ### Játék és előnézet
 - [x] WebView2 beágyazott URL-megjelenítés, URL-előzmények.
 - [x] Játék-/vetítési méretek és Fit/Fill/Stretch opciók perzisztenciája.
-- [ ] Fit/Fill/Stretch tényleges megjelenítés és helyes előnézeti kattintáskoordináták.
+- [x] **ÚJ:** webes vetítés Fit/Fill/Stretch és webes/natív előnézeti kattintások közös koordináta-transzformációja (tesztelendő).
+- [ ] Tetszőleges idegen EXE tartalmának tényleges Fit/Fill/Stretch kényszerítése, több DPI-s monitorokon pixelpontos végponttól végpontig teszt.
 - [x] **ÚJ:** Unity/Windows EXE kiválasztása és indítása, a főablak célkijelzőre helyezése Win32 SetWindowPos segítségével; Unity-indítási paraméterek opcionálisan.
 - [x] **ÚJ:** Külső játék bezárásának kérése a Game Hostból; a program kilépésekor a külső játékot nem állítjuk le erőszakkal.
 - [x] **ÚJ:** külső EXE **látható kliensfelületének** egyszerű, 5 kép/mp-es képernyőképes (GDI) előnézete a Game Hostba ágyazott WPF panelen.
 - [x] **ÚJ:** előnézeti kattintás továbbítása a futó külső játékhoz, Fit fekete sávok kihagyásával, klienskoordinátákra vetítve; valódi egérkurzort mozgat és előtérbe hozza a játékot.
 - [ ] **Éles használathoz szükséges:** Windows.Graphics.Capture/Direct3D alapú, takarás mellett is működő, gyors előnézet; minimalizált, védett vagy exkluzív teljes képernyős alkalmazások külön kezelése.
-- [ ] Ablak-élettartam és átméretezés teljes kezelése, DPI és többmonitoros pixelkoordináták ellenőrzése.
+- [x] **ÚJ:** natív játék kilépésének figyelése, bezárási kérés utáni folyamatkövetés, élő áthelyezés; webes játék célkijelző-váltás és újraméretezés; hotplug reakció.
+- [ ] Natív alkalmazások egyedi ablakkezelési eltérései, teljes DPI és többmonitoros Windows teszt.
 - [x] **ÚJ:** külső EXE esetén egyetlen natív játékfolyamat látható a célkijelzőn és a WPF panelen (az utóbbi a látható képernyőterület pillanatképe).
 - [x] **ÚJ:** webes játék közös állapotú vetítése egyetlen WebView2 ablakból, CapturePreviewAsync PNG előnézettel és DevTools-alapú egérkattintás-továbbítással.
 - [ ] WebView2 előnézet gyorsítása, videó/animáció késleltetésének csökkentése; natív játékokhoz megbízható Windows.Graphics.Capture tükrözés.
@@ -70,7 +79,8 @@ A **[x]** azt jelenti, hogy a forráskód elkészült és GitHubra került; **ne
 
 ### Minőség
 - [x] A felhasználó által jelzett WPF/WinForms típusütközések és `Math.Hypot` fordítási hibák javítása.
-- [ ] Teljes Windows/.NET 10 build ellenőrzése a legújabb változtatások után.
+- [x] **ÚJ:** Windows .NET 10 build és geometriai ellenőrzések kézzel indítható GitHub Actions workflow-ja, valamint önálló geometriai tesztprojekt (forráskód).
+- [ ] Teljes Windows/.NET 10 build tényleges sikeres futtatása a legújabb változtatások után.
 - [ ] LiDAR A1M8 hardverteszt, kétmonitoros/projektoros próba és automatizált koordinátatesztek.
 
 **2026-12-02, előző kör:** a kalibráció 10 másodperces háttértanulása és az öt célpont a kiválasztott **online** kijelzőn is megjelenik (külön overlay, nem második játékpéldány). Új „Kalibráció betöltése” gomb: sorozatszám és kijelzőazonosító alapján visszatölti és ellenőrzi a mentett ötpontos profilt. **A kalibrációs overlay még nem DPI-pontos és nem kezeli a külön vetítési téglalapot; a valódi játék-kattintástovábbítás, a Unity EXE és a játék kétkijelzős tükrözése továbbra sincs kész.**
