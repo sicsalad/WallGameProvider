@@ -257,6 +257,11 @@ public partial class GameHostWindow : Window
         try { await _webProjection.ClickAsync((p.X - left) / iw, (p.Y - top) / ih); }
         catch (Exception ex) { GameStatus.Text = $"Webes kattintás: {ex.Message}"; }
     }
+    private async Task SendWebTouchAsync(double x, double y)
+    {
+        try { if (_webProjection is not null) await _webProjection.ClickAsync(x, y); }
+        catch (Exception ex) { LidarStatus.Text = $"LiDAR webes kattintás: {ex.Message}"; }
+    }
     private async void CaptureWebPreview()
     {
         if (_webCaptureBusy || _webProjection is null) return;
@@ -396,13 +401,15 @@ public partial class GameHostWindow : Window
             if (touch is { } hit)
             {
                 var mapped = _activeCalibration.Transform(hit.Angle, hit.Distance);
-                if (mapped is { } p && _externalGame.IsRunning)
+                if (mapped is { } p && (_externalGame.IsRunning || _webProjection is not null))
                 {
                     var width = _activeProfile.ProjectionWidth > 0 ? _activeProfile.ProjectionWidth : _settings.ProjectionWidth;
                     var height = _activeProfile.ProjectionHeight > 0 ? _activeProfile.ProjectionHeight : _settings.ProjectionHeight;
                     if (width > 0 && height > 0 && p.X >= 0 && p.X < width && p.Y >= 0 && p.Y < height)
                     {
-                        if (!_externalGame.ClickClient(p.X / width, p.Y / height))
+                        if (_webProjection is not null)
+                            _ = SendWebTouchAsync(p.X / width, p.Y / height);
+                        else if (!_externalGame.ClickClient(p.X / width, p.Y / height))
                             LidarStatus.Text = "A LiDAR-kattintás továbbítása sikertelen.";
                     }
                 }
