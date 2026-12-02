@@ -1,13 +1,16 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **IMPLEMENTÁCIÓ ELINDÍTVA – részleges, fordítás és hardverteszt még szükséges**  
-> Verzió: 2.3 · 2026-12-02  
+> Verzió: 2.4 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > A felhasználó 2026-12-02-án kifejezetten engedélyezte a megvalósítást. A terv mellett a ténylegesen elkészült és a hiányzó részeket is nyomon követjük.
 
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] **ÚJ:** A – Kijelzők egyszerűsítve: kijelzőválasztó, frissítés és automatikusan felismert fizikai adatok; kézi név/X/Y/szélesség/magasság, mentés és törlés eltávolítva a felületről és a hozzájuk tartozó eseménykezelőkből.
+- [x] **ÚJ:** C – Játék és megjelenítés négy vizuálisan elkülönített, számozott funkciócsoportban: webes játék; futó Windows-program és bemenetdiagnosztika; vetítési geometria; képernyőmentés/videó. Vezérlők részletes ToolTip súgóval; a teljes felső vezérlőterület görgethető, az előnézet külön területen marad.
+- [ ] **TESZTELENDŐ:** új XAML elrendezés Windows 11-en, 100–200% DPI mellett, kis ablakméretnél; tényleges fordítás és interaktív teszt.
 - [x] **ÚJ:** az EasyWall közvetlenül a GameHostWindow (Játékmegjelenítő) ablakot indítja, a korábbi LauncherWindow indítóképernyő nélkül.
 - [x] **ÚJ:** B – LiDAR szekcióban „RPLIDAR vezérlő” gomb nyitja a korábbi MainWindow vezérlőablakot; egyszerre egy ilyen ablak nyílik, ismételt kattintáskor fókuszba kerül.
 - [ ] **TESZTELENDŐ:** a két ablak külön LiDAR-kapcsolatot kezel; ugyanazt a COM portot egyszerre nem használhatják. Később közös vezérlőpéldány szükséges a párhuzamos működéshez.
