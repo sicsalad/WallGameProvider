@@ -1,7 +1,7 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **TERVEZET – egyeztetés alatt, implementáció NEM engedélyezett**  
-> Verzió: 0.1 · 2026-12-02  
+> Verzió: 0.2 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > Ezt a dokumentumot minden új követelmény után módosítjuk. Programkódot csak a felhasználó külön, egyértelmű „valósítsd meg” utasítására írunk.
 
@@ -57,6 +57,21 @@ A Windows kiterjesztett asztalát használjuk. A második kijelző lehet közön
 - Külső Unity/EXE: lehetőség szerint ablakos indítás, áthelyezés a célkijelzőre, kliensfelület méretének szabályozása és változásának figyelése; **nem garantálható**, hogy tetszőleges idegen program minden ablakméretet elfogad vagy nem vált teljes képernyőre.
 - Web: elsődleges jelölt a **WebView2**. A két helyen ugyanazt a futó webalkalmazást kell látni; két független WebView2-példány önmagában **nem** biztosít közös állapotot. Az egyetlen példány megjelenítésének/másolásának konkrét technikáját prototípussal kell igazolni.
 
+### 5.1 Játék képmérete, képarány és vetítés – elfogadott követelmény
+
+- **Három különálló méret** kezelése: (1) játék natív/logikai felbontása, pl. 1920×1080; (2) célkijelzőn belüli **vetített játék-téglalap** X/Y pozíciója és szélessége/magassága pixelben; (3) EasyWall paneljében látható **előnézet** szélessége/magassága. Ezek nem azonosak, és egymástól függetlenül módosíthatók.
+- **Szerkeszthető játék-szélesség és -magasság** mezők; **képarány megtartása** kapcsoló. A webes játék saját reszponzív tördelését vagy Unity WebGL canvas-méretezését a böngésző szabályai befolyásolják: a megadott méret a renderelési terület/célméret, nem garantált, hogy az idegen játék saját belső képarányát tiszteletben tartja.
+- **Vetített kép szélessége és magassága** pixelben, opcionálisan X/Y pozíciója a célkijelzőn; ha a képarányzár aktív, az egyik dimenzió változtatásakor a másikat arányosan számítjuk. Alapértelmezett pozíció: középre igazítás.
+- **Előnézet mérete** a WPF-panelen belül állítható (pl. átméretezhető splitter vagy méretmezők), **külön felugró játékablak nélkül**. Az előnézet saját megjelenítési módja a vetítéstől függetlenül állítható.
+- **Három megjelenítési mód, külön-külön választható az előnézetre és a célkijelzőre**:
+  1. **Aránytartó (Fit)** – a teljes játék látszik, torzítás és levágás nélkül; a fennmaradó sávok feketék / konfigurálható háttérszínűek. **Alapértelmezés**.
+  2. **Kitöltés (Fill)** – a játék képaránya megmarad, de a teljes terület kitöltéséhez a túlnyúló képrészeket levágjuk; a levágott részek nem kattinthatók.
+  3. **Nyújtás (Stretch)** – a teljes célterület kitöltése az eredeti képarány megőrzése nélkül; látható torzítás lehetséges, ezt a UI jelezze.
+- **Méretarány százalékos állítása** Fit módban (pl. 40–100%, a teljes elférő játékhoz képest); a játék kisebb, középre igazított téglalapban jelenik meg.
+- **Külön mentendő** a kiválasztott játék/URL, a játékfelbontás, a képarányzár, a vetített téglalap mérete/pozíciója, a vetítési Fit/Fill/Stretch mód, az előnézet mérete és az előnézeti Fit/Fill/Stretch mód. Indításkor visszatöltés; később eldönthető, hogy globális vagy játékonkénti profilok.
+- **Koordináta-kezelés**: a WPF-előnézet és a LiDAR érintése mindig a ténylegesen látható játéktartalomhoz igazodjon. Fit módban a fekete sáv nem aktív; Fill módban a kivágási eltolást, Stretch módban a két tengely eltérő skáláját figyelembe kell venni. A megjelenítési módok és méretek módosításakor a transzformáció automatikusan frissül.
+- **Fizikai méret**: a vetítés cm-ben/m-ben megadott szélessége/magassága opcionális, később eldöntendő kalibrációs mező; nem helyettesíti a projektor optikai méretállítását. A projektor teljes natív felbontása és a benne kirajzolt játék-téglalap külön fogalom.
+
 ## 6. D – Beágyazott játék-előnézet
 
 - Az új ablak fennmaradó, legnagyobb területe; a panellel együtt átméretezhető, **nem külön ablak**.
@@ -109,6 +124,8 @@ Az input az **egyetlen futó játékpéldányhoz** jut: előnézeti egér és Li
 - LiDAR ki/be kapcsolás helyes scan/motor-életciklussal, health információval.
 - A később specifikált kalibráció után a falérintés a megfelelő játékpontra kattint.
 - A meglévő RPLIDAR felület és profilok nem vesznek el.
+- Az előnézet és a vetítés külön Fit/Fill/Stretch módot támogat; Fit módban nem torzul a kép, Fill módban a kivágás, Stretch módban a nem egyforma tengelyskálázás helyes kattintási koordinátákat eredményez.
+- A játékfelbontás, a vetített téglalap és az előnézet mérete egymástól függetlenül állítható, és a beállítások menthetők.
 
 ## 11. Nyitott kérdések / későbbi döntések
 
@@ -117,12 +134,14 @@ Az input az **egyetlen futó játékpéldányhoz** jut: előnézeti egér és Li
 - „Összes mentése” mellett az automatikus mentés pontos pillanata.
 - Webes egyetlen példány megjelenítése előnézetben és célkijelzőn: megvalósíthatósági prototípus szükséges.
 - Külső EXE játék bezárásának, fókuszának, méretének és újraindításának szabályai.
-- Játékablak képaránytartás / skálázás / vágás, célkijelző teljes képernyős mód.
+- A Fit/Fill/Stretch módok elfogadottak; a célkijelző teljes képernyős módja, a fizikai cm-es méretmegadás és a beállítások globális vagy játékonkénti tárolása még pontosítandó.
 - LiDAR bekapcsolásakor sikertelen health esetén indítható-e a motor (alapértelmezés: hiba esetén ne induljon).
 - Több LiDAR egyidejű használata (jelenleg csak eszközválasztás szükséges).
 - Egérhúzás, jobb kattintás, billentyűzet, több egyidejű érintés: későbbi igény.
 - Windows képrögzítési és inputkorlátok Unity/DirectX/exkluzív fullscreen esetén.
 
 ## 12. Változásnapló
+
+- **0.2 – 2026-12-02**: Játék/előnézet/vetítés független méretei, képarányzár, külön Fit/Fill/Stretch módok, méretarány és kattintás-leképezés részletes terve. Kizárólag dokumentáció.
 
 - **0.1 – 2026-12-02**: Első fejlesztési terv a felhasználó szóbeli specifikációjából. Kizárólag Markdown dokumentáció; **programkód nem módosul**.
