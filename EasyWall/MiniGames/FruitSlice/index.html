@@ -6,10 +6,11 @@
 const gameType='fruit',spriteNames=["fruit_watermelon","fruit_strawberry","fruit_pineapple","fruit_orange","fruit_apple","fruit_banana","fruit_kiwi","fruit_grapes","fruit_mango","fruit_coconut"],images={},objects=[],particles=[],trail=[];
 let running=false,score=0,time=60,elapsed=0,last=0,spawnTimer=0,drag=false,prev=null;
 for(let name of spriteNames){let im=new Image();im.src='Assets/sprites/'+name+'.webp';images[name]=im}
+const animationFrames={};for(let name of spriteNames){animationFrames[name]=Array.from({length:8},(_,i)=>{let im=new Image();im.src='Assets/animations/'+name+'/'+String(i).padStart(2,'0')+'.webp';return im})}
 const bg=new Image();bg.src='Assets/background.webp';
 function transform(){let scale=Math.min(canvas.width/W,canvas.height/H),ox=(canvas.width-W*scale)/2,oy=(canvas.height-H*scale)/2;ctx.setTransform(scale,0,0,scale,ox,oy);return{scale,ox,oy}}
 function resize(){let dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(innerWidth*dpr);canvas.height=Math.round(innerHeight*dpr)}addEventListener('resize',resize);resize();
-function drawSprite(name,x,y,w,h,angle=0){let im=images[name];if(!im||!im.complete||!im.naturalWidth)return false;ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.drawImage(im,-w/2,-h/2,w,h);ctx.restore();return true}
+function drawSprite(name,x,y,w,h,angle=0){let frame=animationFrames[name]?.[Math.floor(performance.now()/125)%8];let im=frame?.complete&&frame.naturalWidth?frame:images[name];if(!im||!im.complete||!im.naturalWidth)return false;ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.drawImage(im,-w/2,-h/2,w,h);ctx.restore();return true}
 function spawn(){let name=spriteNames[Math.floor(Math.random()*spriteNames.length)],x=110+Math.random()*1060,y=120+Math.random()*560;
  if(gameType==='fruit'){y=H+60;objects.push({name,x,y,vx:(Math.random()-.5)*140,vy:-490-Math.random()*130,r:48,age:0})}
  else if(gameType==='mole'){let col=Math.floor(Math.random()*4),row=Math.floor(Math.random()*2);x=190+col*295;y=330+row*290;objects.push({name,x,y,r:65,age:0,life:1.9})}
