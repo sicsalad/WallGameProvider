@@ -195,6 +195,17 @@ public partial class GameHostWindow : Window
             if (!int.TryParse(ProjectionOffsetX.Text, out var ox) || !int.TryParse(ProjectionOffsetY.Text, out var oy))
                 throw new ArgumentException("Érvénytelen vetítési X/Y eltolás.");
             _settings.ProjectionOffsetX = ox; _settings.ProjectionOffsetY = oy;
+            if (_activeProfile is { ProjectionWidth: > 0, ProjectionHeight: > 0 } savedProfile
+                && (savedProfile.ProjectionWidth != pw || savedProfile.ProjectionHeight != ph))
+            {
+                _activeCalibration = null;
+                _activeProfile = null;
+                _touchEnabled = false;
+                _touch.Reset();
+                _externalGame.ReleasePointer();
+                LidarGameClicksCheck.IsChecked = false;
+                LidarStatus.Text = "A vetítési méret megváltozott: új LiDAR-kalibráció szükséges.";
+            }
             _settings.PreviewMode = (ImageFitMode)Math.Max(0, PreviewMode.SelectedIndex);
             _settings.ProjectionMode = (ImageFitMode)Math.Max(0, ProjectionMode.SelectedIndex);
             _settings.Url = UrlCombo.Text;
