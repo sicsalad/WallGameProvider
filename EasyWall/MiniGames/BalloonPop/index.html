@@ -45,7 +45,13 @@ function loadArt(name,path){let img=new Image();img.src=path;art[name]=img}
 for(let name of spriteNames)loadArt(name,'Assets/sprites/'+name+'.webp');
 for(let name of ['dragon_red','eagle','bird_blue','bird_green','hotair_balloon','kite','cloud_1','cloud_2','cloud_3','cloud_4'])
  loadArt(name,'../Shared/Assets/sprites/'+name+'.webp');
-function sprite(name,x,y,w,h,angle=0){let im=art[name];if(!im||!im.complete||!im.naturalWidth)return false;
+const animationArt={};
+for(let name of [...spriteNames,'dragon_red','eagle','bird_blue','bird_green']){
+ if(!/^(animal_|fantasy_|dragon_|bird_|eagle$)/.test(name))continue;
+ let base=['dragon_red','eagle','bird_blue','bird_green'].includes(name)?'../Shared/Assets/animations/':'Assets/animations/';
+ animationArt[name]=Array.from({length:8},(_,i)=>{let im=new Image();im.src=base+name+'/'+String(i).padStart(2,'0')+'.webp';return im});
+}
+function sprite(name,x,y,w,h,angle=0){let frame=animationArt[name]?.[Math.floor(elapsed*8)%8];let im=frame?.complete&&frame.naturalWidth?frame:art[name];if(!im||!im.complete||!im.naturalWidth)return false;
  ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.drawImage(im,-w/2,-h/2,w,h);ctx.restore();return true}
 
 let players=[],turn=0,mode="versus",duration=60,remaining=60,started=false,paused=false,finished=false,balloons=[],particles=[],scenery=[],spawnIndex=0,elapsed=0,last=0,seed=1;
