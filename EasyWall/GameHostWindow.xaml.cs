@@ -112,6 +112,14 @@ public partial class GameHostWindow : Window
                 current.X = old.X; current.Y = old.Y;
                 current.Width = old.Width; current.Height = old.Height;
             }
+            if (_projectionCalibration is not null)
+            {
+                if (_lidar?.IsLearning == true) _lidar.StopLearning();
+                _calibration.Cancel();
+                CloseProjectionCalibration();
+                CalibrationOverlay.Visibility = Visibility.Collapsed;
+                LidarStatus.Text = "A kijelző elrendezése megváltozott; indítsd újra a kalibrációt.";
+            }
             _displays = latest;
             _settings.TargetDisplayId = selected;
             RefreshDisplayList();
