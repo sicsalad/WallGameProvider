@@ -279,11 +279,16 @@ public partial class GameHostWindow : Window
         {
             try
             {
-                _projectionCalibration = new CalibrationProjectionWindow(display) { Owner = this };
+                if (!int.TryParse(ProjectionW.Text, out var pw) || !int.TryParse(ProjectionH.Text, out var ph)
+                    || pw <= 0 || ph <= 0) throw new ArgumentException("Érvénytelen vetítési méret.");
+                _settings.ProjectionWidth = pw;
+                _settings.ProjectionHeight = ph;
+                _projectionCalibration = new CalibrationProjectionWindow(display, pw, ph) { Owner = this };
                 _projectionCalibration.Show();
             }
             catch (Exception ex) { LidarStatus.Text = $"Kalibrációs célkijelző: {ex.Message}"; }
         }
+        _touchEnabled = false;
         _lidar.StartLearning();
         _learningUntil = DateTimeOffset.UtcNow.AddSeconds(10);
         CalibrationOverlay.Visibility = Visibility.Visible;
