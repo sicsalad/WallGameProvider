@@ -21,7 +21,7 @@ button{background:#ffd264;color:#172c47;font-weight:800;border:0;cursor:pointer;
 .podium-step.third{height:70px;background:linear-gradient(#f2c99e,#b87948);color:#563519}.podium-step.other{background:linear-gradient(#7a9ac5,#3b557e);color:#fff}.setting{min-width:190px;flex:1}.setting output{font-weight:800;color:#ffdc81}.setting input{width:100%;accent-color:#ffd264}.player button{padding:8px 12px}.ranking{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:7px;margin:14px 0}.ranking div{padding:7px;background:#ffffff16;border-radius:8px}
 .result-details{font-size:14px;line-height:1.6;color:#e3efff}
 #hud{position:absolute;top:10px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
-#hud .chip{background:#09223cbd;border:1px solid #92c3eb80;border-radius:14px;padding:9px 14px;font-weight:800;text-shadow:0 1px #000}
+#score{max-width:85vw;max-height:24vh;overflow:auto;line-height:1.6}#hud .chip{background:#09223cbd;border:1px solid #92c3eb80;border-radius:14px;padding:9px 14px;font-weight:800;text-shadow:0 1px #000}
 #hud button{pointer-events:auto;font-size:15px}
 </style></head>
 <body><canvas id="game"></canvas>
@@ -41,6 +41,7 @@ button{background:#ffd264;color:#172c47;font-weight:800;border:0;cursor:pointer;
 const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),W=1280,H=800;
 const palette=Array.from({length:100},(_,i)=>{let names=['Piros','Kék','Zöld','Sárga','Lila','Narancs','Türkiz','Rózsaszín','Bordó','Világoskék','Lime','Arany'];let hues=[350,203,146,46,275,25,180,323,340,195,95,39];return [i<names.length?names[i]:'Szín '+(i+1),'hsl('+((i<12?hues[i]:(i*137.508)%360))+',82%,60%)']});
 const $=id=>document.getElementById(id);
+const backgroundArt=new Image();backgroundArt.src='Assets/background.webp';
 const art={};const spriteNames=['balloon_red','balloon_blue','balloon_yellow','balloon_green','balloon_purple','balloon_pink','balloon_orange','balloon_cyan','animal_cat','animal_dog','animal_bunny','animal_panda','animal_chick','animal_lion','animal_unicorn','special_bomb'];
 function loadArt(name,path){let img=new Image();img.src=path;art[name]=img}
 for(let name of spriteNames)loadArt(name,'Assets/sprites/'+name+'.webp');
@@ -82,7 +83,7 @@ addEventListener('resize',()=>{canvas.width=Math.round(innerWidth*Math.min(devic
 function startTurn(){seed=0x5EED1234;turn=Math.max(0,turn);remaining=duration;elapsed=0;spawnIndex=0;balloons=[];particles=[];scenery=[];started=true;paused=false;finished=false;$('menu').classList.add('hide');$('between').classList.add('hide');$('hud').classList.remove('hide');$('pause').textContent='Szünet';updateHud()}
 function start(){players=[...$('players').children].map((row,i)=>({name:row.querySelector('input').value.trim()||'Játékos '+(i+1),color:+row.querySelector('select').value,score:0,hits:0,own:0}));let n=players.length;if(new Set(players.map(p=>p.color)).size!==n){alert('Minden játékos különböző lufiszínt válasszon!');return}mode=$('mode').value;duration=+$('duration').value;turn=0;startTurn()}
 $('start').onclick=start;$('next').onclick=()=>{turn++;startTurn()};$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Folytatás':'Szünet'};
-function updateHud(){$('score').textContent=mode==='coop'||players.length===1 ? 'Közös pont: '+players[0].score+' · '+players[0].hits+' lufi' : players.map(p=>p.name+': '+p.score).join(' | ');let s=Math.max(0,Math.ceil(remaining));$('timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function updateHud(){$('score').textContent=mode==='coop'||players.length===1 ? 'Közös pont: '+players[0].score+' · '+players[0].hits+' lufi' : players.map(p=>p.name+': '+p.score).join('  ·  ');let s=Math.max(0,Math.ceil(remaining));$('timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function spawn(){
  let n=players.length,owner=mode==="coop"||n===1?Math.floor(random()*12):players[spawnIndex%n].color;
  let index=spawnIndex++;let bomb=index>6&&random()<.075;
@@ -229,8 +230,9 @@ function render(dt){
  let grad=ctx.createLinearGradient(0,0,0,H);
  grad.addColorStop(0,'#1b457c');grad.addColorStop(.7,'#3b85ba');grad.addColorStop(1,'#83cbd2');
  ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+ if(backgroundArt.complete&&backgroundArt.naturalWidth)ctx.drawImage(backgroundArt,0,0,W,H);
  for(let s of scenery)drawScenery(s);
- ctx.fillStyle='#75ba8c';ctx.beginPath();ctx.ellipse(600,840,850,120,0,0,7);ctx.fill();
+ if(!backgroundArt.complete||!backgroundArt.naturalWidth){ctx.fillStyle='#75ba8c';ctx.beginPath();ctx.ellipse(600,840,850,120,0,0,7);ctx.fill()}
  for(let b of balloons)if(b.alive)drawBalloon(b);
  for(let p of particles){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,5,0,7);ctx.fill()}
  ctx.globalAlpha=1;ctx.restore();
