@@ -12,7 +12,7 @@ public sealed class ExternalGameHost : IDisposable
     public bool IsRunning => _process is { HasExited: false };
     public int? ProcessId => IsRunning ? _process!.Id : null;
 
-    public async Task StartAsync(string executable, DisplayProfile display, int width, int height,
+    public async Task StartAsync(string executable, DisplayProfile display, int width, int height, bool unityMode,
         CancellationToken cancellationToken = default)
     {
         if (!File.Exists(executable) || !string.Equals(Path.GetExtension(executable), ".exe", StringComparison.OrdinalIgnoreCase))
@@ -21,7 +21,7 @@ public sealed class ExternalGameHost : IDisposable
         if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width));
         if (IsRunning) throw new InvalidOperationException("Már fut egy külső játék.");
 
-        var args = $"-screen-fullscreen 0 -screen-width {width} -screen-height {height}";
+        var args = unityMode ? $"-screen-fullscreen 0 -screen-width {width} -screen-height {height}" : "";
         var process = Process.Start(new ProcessStartInfo(executable)
         {
             WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(executable))!,
