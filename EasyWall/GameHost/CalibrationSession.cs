@@ -7,7 +7,7 @@ namespace EasyWall.GameHost;
 public sealed record CalibrationTarget(int Number, string Label, double X, double Y, bool Done);
 public sealed record CalibrationSnapshot(bool Completed, string Description, IReadOnlyList<CalibrationTarget> Points, double? CenterErrorPixels = null);
 public sealed record CalibrationMeasurement(int Number, double ScreenX, double ScreenY, float Angle, float Distance, int Samples);
-public sealed record CalibrationProfile(string LidarSerial, string DisplayId, DateTimeOffset SavedAt, CalibrationMeasurement[] Points);
+public sealed record CalibrationProfile(string LidarSerial, string DisplayId, DateTimeOffset SavedAt, CalibrationMeasurement[] Points, float?[]? LearnedDistances = null, int ProjectionWidth = 0, int ProjectionHeight = 0);
 
 /// <summary>Collects learned-background deviations for as long as a finger remains in the scan plane.
 /// The controller supplies only real foreground deviations; the session owns release debouncing.</summary>
@@ -34,6 +34,17 @@ public sealed class CalibrationSession
         {
             _width = width; _height = height; _completed.Clear(); _samples.Clear();
             _collecting = false; _active = true;
+        }
+    }
+    public bool RetryLastPoint()
+    {
+        lock (_gate)
+        {
+            if (!_active) return false;
+            if (_completed.Count > 0) _completed.RemoveAt(_completed.Count - 1);
+            _collecting = false;
+            _samples.Clear();
+            return true;
         }
     }
     public void Cancel() { lock (_gate) { _active = false; _collecting = false; _samples.Clear(); } }
@@ -140,7 +151,7 @@ public sealed class CalibrationSession
             + Math.Pow(mapped.Value.Y - center.ScreenY, 2)) > 50) return null;
         return profile;
     }
-    public void Save(string serial, string displayId)
+    public void Save(string serial, string displayId, float?[]? learnedDistances = null)
     {
         CalibrationMeasurement[] points;
         lock (_gate)
@@ -155,12 +166,16 @@ public sealed class CalibrationSession
         var estimated = model.Transform(center.Angle, center.Distance);
         if (estimated is null || !double.IsFinite(estimated.Value.X) || !double.IsFinite(estimated.Value.Y))
             throw new InvalidOperationException("Érvénytelen kalibráció.");
+        var error = Math.Sqrt(Math.Pow(estimated.Value.X - center.ScreenX, 2) + Math.Pow(estimated.Value.Y - center.ScreenY, 2));
+        if (error > 50) throw new InvalidOperationException($"A középponti hiba túl nagy: {error:0.0} px.");
+        if (learnedDistances is not null && learnedDistances.Length != 360)
+            throw new ArgumentException("A tanult távolságoknak 360 eleműnek kell lenniük.", nameof(learnedDistances));
         var safe = string.Concat(serial.Where(char.IsLetterOrDigit));
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EasyWall", "GameHost", "Calibrations");
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, safe + ".json");
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(new CalibrationProfile(serial, displayId, DateTimeOffset.UtcNow, points),
+        File.WriteAllText(tmp, JsonSerializer.Serialize(new CalibrationProfile(serial, displayId, DateTimeOffset.UtcNow, points, learnedDistances, _width, _height),
             new JsonSerializerOptions { WriteIndented = true }));
         File.Move(tmp, path, true);
     }
