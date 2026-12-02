@@ -542,6 +542,7 @@ public partial class GameHostWindow : Window
         catch (Exception ex) { LidarStatus.Text = ex.Message; }
     }
     private ProjectionCalibration? _activeCalibration;
+    private double _lastLidarWebX = .5, _lastLidarWebY = .5;
     private readonly ExternalGameHost _externalGame = new();
     private void LoadCalibration_Click(object sender, RoutedEventArgs e)
     {
@@ -557,7 +558,7 @@ public partial class GameHostWindow : Window
             if (profile.LearnedDistances is { Length: 360 })
                 _lidar.LoadLearnedDistances(profile.LearnedDistances);
             _touch.Reset();
-            LidarStatus.Text = $"Kalibráció betöltve: {_activeCalibration.Mode}, tükrözés: {(_activeCalibration.Mirrored ? "igen" : "nem")}. Játék-kattintás továbbítása még fejlesztés alatt.";
+            LidarStatus.Text = $"Kalibráció betöltve: {_activeCalibration.Mode}, tükrözés: {(_activeCalibration.Mirrored ? "igen" : "nem")}. A LiDAR játék-kattintást külön kapcsold be.";
         }
         catch (Exception ex) { LidarStatus.Text = ex.Message; }
     }
@@ -612,7 +613,7 @@ public partial class GameHostWindow : Window
         }
         catch (Exception ex)
         {
-            if (_lidar.IsLearning) _lidar.StopLearning();
+            try { if (_lidar.IsLearning) _lidar.StopLearning(); } catch { }
             CloseProjectionCalibration();
             _calibration.Cancel();
             CalibrationOverlay.Visibility = Visibility.Collapsed;
@@ -640,6 +641,7 @@ public partial class GameHostWindow : Window
             CaptureWebPreview();
         }
         var enabledNow = _activeCalibration is not null && !_calibration.Active
+            && CalibrationOverlay.Visibility != Visibility.Visible
             && LidarGameClicksCheck.IsChecked == true && _lidar?.State == RplidarConnectionState.Scanning;
         if (_touchEnabled && !enabledNow)
         {
@@ -655,6 +657,12 @@ public partial class GameHostWindow : Window
             var touch = _touch.PollPointer();
             if (touch is { } hit)
             {
+                if (hit.Action == "up")
+                {
+                    _externalGame.ReleasePointer();
+                    if (_webProjection is not null) _ = SendWebPointerAsync(_lastLidarWebX, _lastLidarWebY, "up");
+                    return;
+                }
                 var mapped = _activeCalibration.Transform(hit.Angle, hit.Distance);
                 if (mapped is { } p && (_externalGame.IsRunning || _webProjection is not null))
                 {
@@ -667,7 +675,10 @@ public partial class GameHostWindow : Window
                             if (ProjectionGeometry.TryTargetToSource(p.X / width, p.Y / height,
                                 _settings.GameWidth, _settings.GameHeight, width, height,
                                 _settings.ProjectionMode, out var sx, out var sy))
+                            {
+                                _lastLidarWebX = sx; _lastLidarWebY = sy;
                                 _ = SendWebPointerAsync(sx, sy, hit.Action);
+                            }
                             else if (hit.Action == "up")
                                 _ = SendWebPointerAsync(.5, .5, "up");
                         }
@@ -702,9 +713,21 @@ public partial class GameHostWindow : Window
             }
             else
             {
-                _lidar.StopLearning();
-                _calibration.Begin(_settings.ProjectionWidth, _settings.ProjectionHeight);
-                CalibrationStatus.Text = "Érintsd meg a piros pontot, tartsd ott az ujjad, majd vedd el.";
+                try
+                {
+                    _lidar.StopLearning();
+                    if (_lidar.LearnedAngleCount < 30)
+                        throw new InvalidOperationException($"Kevés háttérminta ({_lidar.LearnedAngleCount}/360 szög). Ellenőrizd a LiDAR-t és indítsd újra.");
+                    _calibration.Begin(_settings.ProjectionWidth, _settings.ProjectionHeight);
+                    CalibrationStatus.Text = "Érintsd meg a piros pontot, tartsd ott az ujjad, majd vedd el.";
+                }
+                catch (Exception ex)
+                {
+                    _calibration.Cancel();
+                    CloseProjectionCalibration();
+                    CalibrationOverlay.Visibility = Visibility.Collapsed;
+                    LidarStatus.Text = "Háttértanulás sikertelen: " + ex.Message;
+                }
             }
         }
         else if (_calibration.Active)
