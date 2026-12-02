@@ -93,7 +93,13 @@ public partial class WebProjectionWindow : Window
     }
 
     // Coordinates here are normalized to the *actual browser content*, not the outer window.
+    private bool _pointerDown;
     public async Task ClickAsync(double x, double y)
+    {
+        await PointerAsync(x, y, "down");
+        await PointerAsync(x, y, "up");
+    }
+    public async Task PointerAsync(double x, double y, string action)
     {
         if (ProjectionBrowser.CoreWebView2 is null) return;
         var width = ProjectionBrowser.ActualWidth;
@@ -101,11 +107,18 @@ public partial class WebProjectionWindow : Window
         if (width <= 0 || height <= 0 || x < 0 || x > 1 || y < 0 || y > 1) return;
         var px = x * width;
         var py = y * height;
+        if (action is not ("down" or "move" or "up")) return;
         var core = ProjectionBrowser.CoreWebView2;
+        if (action == "down") _pointerDown = true;
+        if (action == "up") _pointerDown = false;
+        var eventType = action switch { "down" => "mousePressed", "up" => "mouseReleased", _ => "mouseMoved" };
         await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
-            JsonSerializer.Serialize(new { type = "mousePressed", x = px, y = py, button = "left", clickCount = 1 }));
-        await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
-            JsonSerializer.Serialize(new { type = "mouseReleased", x = px, y = py, button = "left", clickCount = 1 }));
+            JsonSerializer.Serialize(new
+            {
+                type = eventType, x = px, y = py,
+                button = action == "move" ? (_pointerDown ? "left" : "none") : "left",
+                buttons = _pointerDown ? 1 : 0, clickCount = action == "move" ? 0 : 1
+            }));
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
