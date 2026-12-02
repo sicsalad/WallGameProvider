@@ -10,6 +10,8 @@ namespace EasyWall.GameHost;
 /// <summary>Exactly one browser game runs on the target display; the controller receives its preview.</summary>
 public partial class WebProjectionWindow : Window
 {
+    public event Action<string>? MiniGameResultReceived;
+    private bool _messageHooked;
     private bool _capturing;
     private DisplayProfile _display;
     private PixelRect _placement;
@@ -69,6 +71,14 @@ public partial class WebProjectionWindow : Window
     {
         await ProjectionBrowser.EnsureCoreWebView2Async();
         ApplyLayout();
+        if (!_messageHooked)
+        {
+            ProjectionBrowser.CoreWebView2.WebMessageReceived += (_, e) =>
+            {
+                try { MiniGameResultReceived?.Invoke(e.WebMessageAsJson); } catch { }
+            };
+            _messageHooked = true;
+        }
         ProjectionBrowser.CoreWebView2.Navigate(url);
     }
 
