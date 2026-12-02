@@ -1,13 +1,14 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **IMPLEMENTÁCIÓ ELINDÍTVA – részleges, fordítás és hardverteszt még szükséges**  
-> Verzió: 1.7 · 2026-12-02  
+> Verzió: 1.8 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > A felhasználó 2026-12-02-án kifejezetten engedélyezte a megvalósítást. A terv mellett a ténylegesen elkészült és a hiányzó részeket is nyomon követjük.
 
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] **ÚJ:** „Teljes kijelzőméret” jelölőnégyzet a vetítési szélesség/magasság mellett; a kiválasztott kijelző fizikai felbontásának kijelzése, automatikus méretkövetés és X/Y eltolás nullázása, beállítás megőrzése.
 
 A **[x]** azt jelenti, hogy a forráskód elkészült és GitHubra került; **nem** jelenti azt, hogy a Windows build, hardveres működés vagy teljes végponttól végpontig teszt sikerült. A **[ ]** még nincs kész.
 
