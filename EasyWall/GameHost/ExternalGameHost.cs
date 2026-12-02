@@ -105,6 +105,17 @@ public sealed class ExternalGameHost : IDisposable
         }
     }
 
+    public string TestClick(double normalizedX, double normalizedY)
+    {
+        var hwnd = WindowHandle;
+        if (hwnd == IntPtr.Zero) return "Teszt: nincs aktív célablak.";
+        var mode = MouseMode;
+        ReleasePointer();
+        bool down = PointerClient(normalizedX, normalizedY, "down");
+        bool up = down && PointerClient(normalizedX, normalizedY, "up");
+        return $"Tesztkattintás középen | PID {ProcessId} | HWND 0x{hwnd.ToInt64():X} | mód: {mode} | lenyomás: {(down ? "elküldve" : "hiba")} | felengedés: {(up ? "elküldve" : "hiba")}. A fogadó program reakcióját külön ellenőrizd.";
+    }
+
     public bool ClickClient(double normalizedX, double normalizedY)
     {
         if (!PointerClient(normalizedX, normalizedY, "down")) return false;
@@ -125,7 +136,14 @@ public sealed class ExternalGameHost : IDisposable
         {
             // WM_MOUSE* messages use CLIENT coordinates and never move the real system pointer.
             // Raw Input / DirectInput games may ignore these posted messages.
-            var lParam = (IntPtr)((y & 0xFFFF) << 16 | (x & 0xFFFF));
+            // Route to the child control under the pointer when the application uses child HWNDs.
+            // ChildWindowFromPointEx coordinates are relative to the parent CLIENT area.
+            var target = _mouseDown && _pressedWindow != IntPtr.Zero ? _pressedWindow
+                : ChildWindowFromPointEx(hwnd, new NativePoint { X = x, Y = y }, 0x0001 | 0x0002);
+            if (target == IntPtr.Zero) target = hwnd;
+            var targetPoint = new NativePoint { X = x, Y = y };
+            if (target != hwnd) MapWindowPoints(hwnd, target, ref targetPoint, 1);
+            var lParam = (IntPtr)(((targetPoint.Y & 0xFFFF) << 16) | (targetPoint.X & 0xFFFF));
             uint message = action switch
             {
                 "down" => 0x0201, // WM_LBUTTONDOWN
@@ -135,8 +153,8 @@ public sealed class ExternalGameHost : IDisposable
             if (action == "up" && !_mouseDown) return true;
             if (action == "down" && _mouseDown) return true;
             var wParam = (IntPtr)(action == "up" ? 0 : (_mouseDown || action == "down" ? 0x0001 : 0));
-            if (!PostMessage(hwnd, message, wParam, lParam)) return false;
-            if (action == "down") { _mouseDown = true; _pressedWindow = hwnd; }
+            if (!PostMessage(target, message, wParam, lParam)) return false;
+            if (action == "down") { _mouseDown = true; _pressedWindow = target; }
             if (action == "up") { _mouseDown = false; _pressedWindow = IntPtr.Zero; }
             return true;
         }
@@ -251,6 +269,10 @@ public sealed class ExternalGameHost : IDisposable
     private static extern bool IsWindow(IntPtr hwnd);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")]
+    private static extern IntPtr ChildWindowFromPointEx(IntPtr hwndParent, NativePoint point, uint flags);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern int MapWindowPoints(IntPtr from, IntPtr to, ref NativePoint point, uint count);
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
