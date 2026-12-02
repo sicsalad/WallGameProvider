@@ -12,6 +12,7 @@ public sealed class GameHostSettings
     public int GameHeight { get; set; } = 800;
     public int ProjectionWidth { get; set; } = 1280;
     public int ProjectionHeight { get; set; } = 800;
+    public bool ProjectionUseFullDisplay { get; set; }
     public int ProjectionOffsetX { get; set; }
     public int ProjectionOffsetY { get; set; }
     public ImageFitMode PreviewMode { get; set; } = ImageFitMode.Fit;
