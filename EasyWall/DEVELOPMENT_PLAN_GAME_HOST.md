@@ -1,13 +1,17 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **IMPLEMENTÁCIÓ ELINDÍTVA – részleges, fordítás és hardverteszt még szükséges**  
-> Verzió: 1.9 · 2026-12-02  
+> Verzió: 2.0 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > A felhasználó 2026-12-02-án kifejezetten engedélyezte a megvalósítást. A terv mellett a ténylegesen elkészült és a hiányzó részeket is nyomon követjük.
 
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] **ÚJ:** kézi PNG képernyőmentés a kiválasztott kijelző vetítési téglalapjáról; mentés az alkalmazás `Captures` almappájába, mappa megnyitása.
+- [x] **ÚJ:** videó indítása/leállítása ugyanerről a kijelzőterületről, MP4 (FFmpeg `gdigrab`, `libx264`, 20 FPS); `ffmpeg.exe` PATH-ban szükséges; hangrögzítés nincs.
+- [ ] **FOLYAMATBAN:** csatlakoztatott külső játék GPU-alapú Windows Graphics Capture képkockáinak átvétele és külön kivetítése; jelenleg `PrintWindow`/GDI előnézet, nincs garantált GPU-képrögzítés.
+- [ ] **TESZTELENDŐ:** PNG és MP4 Windows 11-en, többmonitoros és negatív képernyő-koordináták, FFmpeg elérhetőség, videó helyes lezárása.
 - [x] **ÚJ:** futó, látható Windows alkalmazásablakok listázása (folyamatnév, PID, ablakcím), kézi kiválasztás és csatlakozás meglévő HWND-hez; leválasztás a külső folyamat bezárása nélkül.
 - [x] **ÚJ:** csatlakoztatott külső játék ablakának helyét és méretét az EasyWall nem változtatja meg automatikusan; ugyanaz a kattintás/előnézet útvonal használható.
 - [ ] **TESZTELENDŐ:** csatlakozás Windows 11-en ablakos és borderless játékhoz, DPI és fókuszviselkedés, GPU képrögzítés; exkluzív fullscreen és emelt jogosultságú folyamatok nem garantáltak.
