@@ -4,6 +4,10 @@
 > Forrás: `EasyWall/MiniGames/`; beépített HTML5/Canvas/WebView2; Windows 11 / .NET 10 WPF
 
 ## Implementáció állapota – ellenőrzőlista
+- [x] Csapatonként külön eseménynapló és média almappák: `%LOCALAPPDATA%\\EasyWall\\MiniGames\\Teams\\<csapat>\\Results.md`, `Screenshots/`, `Videos/`.
+- [x] Aktív csapat létrehozása/kiválasztása a játékkezelőből, beállítás megőrzése újraindításkor.
+- [x] Képernyőkép és videó csapatmappába mentése; időponttal és játékcímkével automatikusan naplózott relatív Markdown kép-/videólinkek; PDF-export előkészített, de nem implementált.
+- [ ] Windows build, csapatváltás, ffmpeg felvétel, Markdown hivatkozások, naplószerkesztő párhuzamos használatának tesztje; a korábbi globális Results.md automatikus migrálása nincs implementálva.
 - [x] Minijátékok választása egyetlen legördülő listából, mellette Indítás / Leállítás; a játékok a `MiniGames/*/index.html` könyvtárakból automatikusan felfedezhetők.
 - [x] Eredménynapló Markdown fájlba: dátum/idő, játék, csapat, játékosok, pontok és helyezések; WebView2-ből automatikus eredményküldés a Lufipukkasztó végén.
 - [x] Eredménynapló szerkeszthető WPF ablaka mentéssel és újratöltéssel; fájl: `%LOCALAPPDATA%\\EasyWall\\MiniGames\\Results.md`.
