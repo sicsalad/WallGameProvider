@@ -19,6 +19,7 @@ public partial class GameHostWindow : Window
     private readonly CalibrationSession _calibration = new();
     private readonly LidarTouchDetector _touch = new();
     private CalibrationProfile? _activeProfile;
+    private volatile bool _touchEnabled;
     private DateTimeOffset _learningUntil;
     private CalibrationProjectionWindow? _projectionCalibration;
     private bool _ready;
@@ -254,10 +255,9 @@ public partial class GameHostWindow : Window
     }
     private void OnDeviation(object? sender, RplidarDeviationEventArgs e)
     {
-        if (_calibration.Active && CalibrationOverlay.Visibility == Visibility.Visible)
-            _calibration.Observe(e);
-        else if (_activeCalibration is not null && LidarGameClicksCheck.IsChecked == true)
-            _touch.Observe(e);
+        // Scan callbacks run on a worker thread: never read WPF controls here.
+        if (_calibration.Active) _calibration.Observe(e);
+        else if (_touchEnabled) _touch.Observe(e);
     }
     private void RetryCalibrationPoint_Click(object sender, RoutedEventArgs e)
     {
@@ -293,6 +293,7 @@ public partial class GameHostWindow : Window
     }
     private void Tick()
     {
+        _touchEnabled = _activeCalibration is not null && !_calibration.Active && LidarGameClicksCheck.IsChecked == true && _lidar?.State == RplidarConnectionState.Scanning;
         if (_lidar?.State == RplidarConnectionState.Scanning && LidarGameClicksCheck.IsChecked == true
             && CalibrationOverlay.Visibility != Visibility.Visible && _activeCalibration is not null
             && _activeProfile is not null)
@@ -397,6 +398,7 @@ public partial class GameHostWindow : Window
             var profile = CalibrationSession.Load(_lidar.SerialNumber, _settings.TargetDisplayId);
             _activeCalibration = profile is null ? null : ProjectionCalibration.TryCreate(profile.Points);
             _activeProfile = profile;
+            _calibration.Cancel();
             _touch.Reset();
             CalibrationOverlay.Visibility = Visibility.Collapsed;
             CloseProjectionCalibration();
