@@ -60,6 +60,12 @@ public partial class GameHostWindow : Window
     }
     private void DisplayCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (e.RemovedItems.Count > 0 && e.RemovedItems[0] is DisplayProfile previous
+            && !ReferenceEquals(previous, DisplayCombo.SelectedItem) && _ready && !_refreshingDisplays)
+        {
+            try { ReadDisplayFields(previous); }
+            catch (Exception ex) { GameStatus.Text = ex.Message; }
+        }
         if (DisplayCombo.SelectedItem is not DisplayProfile d) return;
         DisplayName.Text = d.Name; DisplayX.Text = d.X.ToString(); DisplayY.Text = d.Y.ToString();
         DisplayW.Text = d.Width.ToString(); DisplayH.Text = d.Height.ToString();
@@ -78,8 +84,14 @@ public partial class GameHostWindow : Window
         _refreshingDisplays = true;
         try
         {
-            var selected = (DisplayCombo.SelectedItem as DisplayProfile)?.Id ?? _settings.TargetDisplayId;
+            var selectedProfile = DisplayCombo.SelectedItem as DisplayProfile;
+            var selected = selectedProfile?.Id ?? _settings.TargetDisplayId;
             var latest = DisplayProfiles.Discover();
+            if (!latest.Any(d => d.Id == selected) && !string.IsNullOrEmpty(selectedProfile?.HardwareId))
+            {
+                var match = latest.Where(d => d.HardwareId == selectedProfile.HardwareId).ToArray();
+                if (match.Length == 1) selected = match[0].Id;
+            }
             bool changed = latest.Count != _displays.Count ||
                 latest.Any(n => !_displays.Any(o => o.Id == n.Id && o.HardwareId == n.HardwareId
                     && o.Online == n.Online && o.PhysicalX == n.PhysicalX && o.PhysicalY == n.PhysicalY
@@ -123,7 +135,10 @@ public partial class GameHostWindow : Window
 
     private void ReadDisplayFields()
     {
-        if (DisplayCombo.SelectedItem is not DisplayProfile d) return;
+        if (DisplayCombo.SelectedItem is DisplayProfile d) ReadDisplayFields(d);
+    }
+    private void ReadDisplayFields(DisplayProfile d)
+    {
         if (!int.TryParse(DisplayX.Text, out var x) || !int.TryParse(DisplayY.Text, out var y)
             || !int.TryParse(DisplayW.Text, out var w) || !int.TryParse(DisplayH.Text, out var h) || w <= 0 || h <= 0)
             throw new ArgumentException("Érvénytelen kijelző-koordináták vagy méret.");
@@ -162,6 +177,9 @@ public partial class GameHostWindow : Window
             _settings.PreviewMode = (ImageFitMode)Math.Max(0, PreviewMode.SelectedIndex);
             _settings.ProjectionMode = (ImageFitMode)Math.Max(0, ProjectionMode.SelectedIndex);
             _settings.Url = UrlCombo.Text;
+            if ((_webProjection is not null || _externalGame.IsRunning)
+                && DisplayCombo.SelectedItem is DisplayProfile activeDisplay)
+                ProjectionGeometry.Placement(activeDisplay, pw, ph, ox, oy);
             _settings.Save();
             ApplyPreviewStretch();
             ApplyProjectionToRunningGame();
@@ -274,6 +292,7 @@ public partial class GameHostWindow : Window
                 if (!int.TryParse(ProjectionW.Text, out var pw) || !int.TryParse(ProjectionH.Text, out var ph)
                     || pw <= 0 || ph <= 0) throw new ArgumentException("Érvénytelen vetítési méret.");
                 CloseWebProjection();
+                MirrorCheck.IsChecked = true; // Reload keeps the user's projection request.
                 // Stop any previously embedded web game: only the projected instance runs.
                 if (Browser.CoreWebView2 is not null) Browser.CoreWebView2.Navigate("about:blank");
                 if (!int.TryParse(ProjectionOffsetX.Text, out var ox) || !int.TryParse(ProjectionOffsetY.Text, out var oy)
