@@ -230,6 +230,11 @@ public partial class GameHostWindow : Window
             GameStatus.Text = "Külső játék indítása...";
             await _externalGame.StartAsync(picker.FileName, display, width, height, UnityExeCheck.IsChecked == true);
             // Projection rectangle is independent of the game's requested startup size.
+            if (!int.TryParse(ProjectionW.Text, out var pw) || !int.TryParse(ProjectionH.Text, out var ph)
+                || !int.TryParse(ProjectionOffsetX.Text, out var ox) || !int.TryParse(ProjectionOffsetY.Text, out var oy)
+                || pw <= 0 || ph <= 0) throw new ArgumentException("Érvénytelen vetítési téglalap.");
+            _settings.ProjectionWidth = pw; _settings.ProjectionHeight = ph;
+            _settings.ProjectionOffsetX = ox; _settings.ProjectionOffsetY = oy;
             ApplyProjectionToRunningGame();
             CloseWebProjection();
             MirrorCheck.IsChecked = false;
@@ -246,10 +251,9 @@ public partial class GameHostWindow : Window
         try
         {
             _externalGame.Stop();
-            ExternalPreviewImage.Source = null;
-            ExternalPreviewPanel.Visibility = Visibility.Collapsed;
-            Browser.Visibility = Visibility.Visible;
-            GameStatus.Text = "A külső játék bezárását kértük.";
+            GameStatus.Text = _externalGame.IsRunning
+                ? "A játék bezárását kértük; várakozás a folyamat kilépésére."
+                : "A külső játék bezárult.";
         }
         catch (Exception ex) { GameStatus.Text = ex.Message; }
     }
@@ -490,6 +494,14 @@ public partial class GameHostWindow : Window
     }
     private void Tick()
     {
+        if (_externalGame.HasExited)
+        {
+            _externalGame.ReleaseExitedProcess();
+            ExternalPreviewImage.Source = null;
+            ExternalPreviewPanel.Visibility = Visibility.Collapsed;
+            if (_webProjection is null) Browser.Visibility = Visibility.Visible;
+            GameStatus.Text = "A külső játék befejeződött.";
+        }
         if (DateTimeOffset.UtcNow - _lastDisplayRefresh >= TimeSpan.FromSeconds(3))
         {
             _lastDisplayRefresh = DateTimeOffset.UtcNow;
