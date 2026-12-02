@@ -10,6 +10,7 @@
   <ItemGroup>
     <Compile Include="../EasyWall/GameHost/ProjectionGeometry.cs" Link="ProjectionGeometry.cs"/>
     <Compile Include="../EasyWall/GameHost/DisplayProfiles.cs" Link="DisplayProfiles.cs"/>
+    <Compile Include="../EasyWall/GameHost/MonitorEdid.cs" Link="MonitorEdid.cs"/>
     <Compile Include="../EasyWall/GameHost/GameHostSettings.cs" Link="GameHostSettings.cs"/>
   </ItemGroup>
 </Project>
