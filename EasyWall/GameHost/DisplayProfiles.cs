@@ -10,6 +10,7 @@ public sealed class DisplayProfile
 {
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
+    public string HardwareId { get; set; } = "";
     // User-editable placement preferences (not physical screen coordinates).
     public int X { get; set; }
     public int Y { get; set; }
@@ -45,7 +46,14 @@ public static class DisplayProfiles
         foreach (var p in saved) p.Online = false;
         foreach (var screen in Screen.AllScreens)
         {
+            var hardwareId = GetHardwareId(screen.DeviceName);
             var p = saved.FirstOrDefault(x => x.Id == screen.DeviceName);
+            // Recover a saved profile when Windows reassigns DISPLAY1/DISPLAY2.
+            if (p is null && !string.IsNullOrEmpty(hardwareId))
+            {
+                var matches = saved.Where(x => x.HardwareId == hardwareId && !x.Online).ToArray();
+                if (matches.Length == 1) { p = matches[0]; p.Id = screen.DeviceName; }
+            }
             if (p is null)
             {
                 p = new DisplayProfile { Id = screen.DeviceName, Name = screen.DeviceName };
@@ -57,6 +65,7 @@ public static class DisplayProfiles
                 p.X = screen.Bounds.X; p.Y = screen.Bounds.Y;
                 p.Width = screen.Bounds.Width; p.Height = screen.Bounds.Height;
             }
+            p.HardwareId = hardwareId;
             p.PhysicalX = screen.Bounds.X; p.PhysicalY = screen.Bounds.Y;
             p.PhysicalWidth = screen.Bounds.Width; p.PhysicalHeight = screen.Bounds.Height;
             p.WorkX = screen.WorkingArea.X; p.WorkY = screen.WorkingArea.Y;
@@ -79,6 +88,27 @@ public static class DisplayProfiles
         File.WriteAllText(tmp, JsonSerializer.Serialize(array, new JsonSerializerOptions { WriteIndented = true }));
         File.Move(tmp, FilePath, true);
     }
+    private static string GetHardwareId(string displayName)
+    {
+        var adapter = new DisplayDevice { cb = Marshal.SizeOf<DisplayDevice>() };
+        if (!EnumDisplayDevices(displayName, 0, ref adapter, 0)) return "";
+        // DeviceID contains the monitor's PnP instance path (EDID-derived vendor/model and instance).
+        // Duplicate monitors may expose indistinguishable IDs; we do not merge ambiguous matches.
+        return adapter.DeviceID ?? "";
+    }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DisplayDevice
+    {
+        public int cb;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceString;
+        public uint StateFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceID;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceKey;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumDisplayDevices(string? device, uint deviceNum, ref DisplayDevice displayDevice, uint flags);
     private static bool TryGetDpi(Screen screen, out int x, out int y)
     {
         x = y = 96;
