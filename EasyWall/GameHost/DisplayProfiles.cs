@@ -62,7 +62,7 @@ public static class DisplayProfiles
             p.WorkX = screen.WorkingArea.X; p.WorkY = screen.WorkingArea.Y;
             p.WorkWidth = screen.WorkingArea.Width; p.WorkHeight = screen.WorkingArea.Height;
             p.Primary = screen.Primary; p.Online = true;
-            if (TryGetDpi(screen.DeviceName, out var dx, out var dy)) { p.DpiX = dx; p.DpiY = dy; }
+            if (TryGetDpi(screen, out var dx, out var dy)) { p.DpiX = dx; p.DpiY = dy; }
             p.OrientationDegrees = GetOrientation(screen.DeviceName);
         }
         return saved;
@@ -79,18 +79,27 @@ public static class DisplayProfiles
         File.WriteAllText(tmp, JsonSerializer.Serialize(array, new JsonSerializerOptions { WriteIndented = true }));
         File.Move(tmp, FilePath, true);
     }
-    private static bool TryGetDpi(string deviceName, out int x, out int y)
+    private static bool TryGetDpi(Screen screen, out int x, out int y)
     {
         x = y = 96;
-        var dc = CreateDC("DISPLAY", deviceName, null, IntPtr.Zero);
-        if (dc == IntPtr.Zero) return false;
         try
         {
-            x = GetDeviceCaps(dc, 88);
-            y = GetDeviceCaps(dc, 90);
-            return x > 0 && y > 0;
+            var point = new NativePoint
+            {
+                X = screen.Bounds.X + screen.Bounds.Width / 2,
+                Y = screen.Bounds.Y + screen.Bounds.Height / 2
+            };
+            var monitor = MonitorFromPoint(point, 2);
+            if (monitor != IntPtr.Zero && GetDpiForMonitor(monitor, 0, out var dx, out var dy) == 0)
+            {
+                x = (int)dx;
+                y = (int)dy;
+                return true;
+            }
         }
-        finally { DeleteDC(dc); }
+        catch (DllNotFoundException) { }
+        catch (EntryPointNotFoundException) { }
+        return false;
     }
     private static int GetOrientation(string deviceName)
     {
@@ -99,6 +108,9 @@ public static class DisplayProfiles
         if (!EnumDisplaySettings(deviceName, -1, ref mode)) return 0;
         return (int)mode.dmDisplayOrientation * 90;
     }
+    [StructLayout(LayoutKind.Sequential)] private struct NativePoint { public int X, Y; }
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(NativePoint point, uint flags);
+    [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr monitor, int dpiType, out uint dpiX, out uint dpiY);
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct DevMode
     {
@@ -112,8 +124,5 @@ public static class DisplayProfiles
         public ushort dmLogPixels;
         public uint dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency, dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
     }
-    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr CreateDC(string driver, string device, string? output, IntPtr initData);
-    [DllImport("gdi32.dll")] private static extern int GetDeviceCaps(IntPtr dc, int index);
-    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool EnumDisplaySettings(string device, int mode, ref DevMode devMode);
 }
