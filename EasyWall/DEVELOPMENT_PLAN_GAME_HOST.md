@@ -1,7 +1,7 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **IMPLEMENTÁCIÓ ELINDÍTVA – részleges, fordítás és hardverteszt még szükséges**  
-> Verzió: 1.0 · 2026-12-02  
+> Verzió: 1.1 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > A felhasználó 2026-12-02-án kifejezetten engedélyezte a megvalósítást. A terv mellett a ténylegesen elkészült és a hiányzó részeket is nyomon követjük.
 
@@ -30,7 +30,8 @@ A **[x]** azt jelenti, hogy a forráskód elkészült és GitHubra került; **ne
 - [ ] Ablak-élettartam és átméretezés teljes kezelése, DPI és többmonitoros pixelkoordináták ellenőrzése.
 - [x] **ÚJ:** külső EXE esetén egyetlen natív játékfolyamat látható a célkijelzőn és a WPF panelen (az utóbbi a látható képernyőterület pillanatképe).
 - [ ] WebView2 játékok közös állapotú célkijelzős megjelenítése; natív játékokhoz megbízható Windows.Graphics.Capture tükrözés.
-- [ ] Teljes egér- és LiDAR-bemenet továbbítása a játékba (az **egyszeri bal egérkattintás** WPF-előnézetből már működésre kész, de még teszteletlen).
+- [x] **ÚJ:** külső EXE-hez a WPF-előnézet bal kattintása és a LiDAR-kalibrációból származó egyszeri bal kattintás továbbításának első, teszteletlen változata.
+- [ ] Teljes egér- és LiDAR-bemenet, lenyomás/elengedés/drag, webes játékvezérlés, megfelelő Fit/Fill/Stretch koordinátakezelés.
 
 **2026-12-02, előző fejlesztési kör:** a Game Host képes Windows EXE-t fájlválasztóból indítani és a kiválasztott online kijelzőre helyezni. A „Unity” jelölővel a Unity-specifikus ablakos indítási argumentumok külön kapcsolhatók. Ez **még nem** azonos a WPF-be ágyazott élő előnézettel vagy a kétkijelzős tükrözéssel. A külső program saját ablakkezelése felülírhatja a kért méretet vagy pozíciót. A kódot még nem teszteltük Windows builddel.
 
@@ -46,12 +47,19 @@ A **[x]** azt jelenti, hogy a forráskód elkészült és GitHubra került; **ne
 - [x] **ÚJ:** ötödik, középső pont független ellenőrzése pixelhibával; 50 px feletti hiba esetén az elfogadás tiltása (ideiglenes küszöb, hardverteszttel finomítandó).
 - [x] Ötpontos mérési adatok JSON mentése.
 - [ ] Az új kalibrációs pontgyűjtés beemelése a `IRplidarController` dedikált progress/completed eseményeibe (jelenleg a GameHost `CalibrationSession` figyeli a meglévő eltéréses eseményt).
-- [ ] Pontonkénti hibakezelés, újramérés, többszereplős érintések és release-debounce hardveres finomhangolása.
+- [x] **ÚJ:** előző kalibrációs pont törlése és újramérése külön gombbal; a korábbi elfogadott profil megmarad új kalibráció megszakításakor.
+- [x] **ÚJ:** külön, egyérintéses LiDAR-játékesemény gyűjtő: 90 mm-es térbeli szűrés, 450 ms-es elengedésérzékelés, legalább három minta és medián.
+- [ ] Többszereplős érintések, pontonkénti hibaüzenetek és release-debounce hardveres finomhangolása.
 - [x] **ÚJ:** kalibrációs célpontok megjelenítése a kiválasztott online célkijelzőn külön, keret nélküli kalibrációs overlay-ben; a vezérlőablakkal azonos öt pont és 10 mp-es visszaszámlálás.
-- [ ] A célkijelzős kalibrációs overlay pontos DPI-/pixelgeometriája és játék-vetítési téglalaphoz igazítása (jelenleg a teljes kiválasztott kijelzőt fedi).
+- [x] **ÚJ:** kalibrációs célpontok középre helyezése a beállított vetítési szélesség/magasság téglalapjában (a kijelzőn belül).
+- [ ] A célkijelzős kalibráció DPI-független fizikai pixelgeometriája, a vetítési Fit/Fill/Stretch, a nem középre helyezett téglalap és a kijelzőméretnél nagyobb vetítési téglalap kezelése.
 - [x] **ÚJ:** kalibrációs profil visszatöltése LiDAR sorozatszám + célkijelző alapján, ötpontos geometriai és középponti hibával történő validálással; az aktív leképezés betöltése a Game Hostba.
-- [ ] A betöltött kalibráció tényleges LiDAR-kattintásokhoz használata, kattintás továbbítása a játékba.
+- [x] **ÚJ:** a betöltött/elfogadott kalibráció alapján LiDAR-érintés → homográfiás képernyőkoordináta → normált klienskoordináta → külső EXE bal kattintás (külön, alapból kikapcsolt jelölővel).
+- [x] **ÚJ:** kalibráció mentésekor a 360 szögű tanult háttértávolságok és a vetítési méretek tárolása; profil betöltésekor a tanult háttér visszaállítása.
+- [ ] LiDAR-kattintás webes játékba; Fit/Fill/Stretch, crop/letterbox és projektor teljes pixeltranszformációjának kezelése; megbízható többujjas érintés.
 - [ ] Radar nagyítás/kicsinyítés és a tanult görbe teljes megjelenítése.
+
+**2026-12-02, LiDAR-kalibrációs kör:** elkészült az előző pont újramérése, a 360 elemű tanult háttér és a vetítési méret mentése/visszatöltése, az egyérintéses 450 ms-os elengedésdetektor, valamint az **alapból kikapcsolt** LiDAR → külső EXE bal kattintás. A célpontok a kijelző közepére igazított vetítési téglalapban jelennek meg. A szkennelő háttérszál nem olvas WPF vezérlőket. **A dedikált IRplidarController kalibrációs API, DPI-precizitás, Fit/Fill/Stretch és többujjas vezérlés még nincs kész.** A fordítás és hardverteszt szükséges.
 
 ### Minőség
 - [x] A felhasználó által jelzett WPF/WinForms típusütközések és `Math.Hypot` fordítási hibák javítása.
