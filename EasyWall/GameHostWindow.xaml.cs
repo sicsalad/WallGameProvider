@@ -382,7 +382,7 @@ public partial class GameHostWindow : Window
     private void AttachRunningGame_Click(object sender, RoutedEventArgs e)
     {
         if (RunningGamesCombo.SelectedItem is not RunningGameWindow target)
-        { GameStatus.Text = "Előbb nyomd meg a Futó ablakok keresése gombot, majd válassz egy programot."; return; }
+        { GameStatus.Text = "Előbb nyomd meg a Futó programok keresése gombot, majd válassz egy programot."; return; }
         try
         {
             if (_externalGame.IsRunning)
@@ -409,61 +409,22 @@ public partial class GameHostWindow : Window
         GameStatus.Text = "Leválasztva. A külső játék tovább fut, változatlan helyen.";
     }
 
-    private async void StartExe_Click(object sender, RoutedEventArgs e)
+    private void TestExternalClick_Click(object sender, RoutedEventArgs e)
     {
-        if (_externalGame.IsRunning)
+        if (!_externalGame.IsRunning)
         {
-            GameStatus.Text = "Előbb zárd be a már futó külső játékot.";
+            InputTestStatus.Text = "Előbb csatlakozz egy futó programhoz.";
             return;
         }
-        if (DisplayCombo.SelectedItem is not DisplayProfile display || !display.Online)
-        {
-            GameStatus.Text = "Válassz csatlakoztatott célkijelzőt.";
-            return;
-        }
-        var picker = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = "Unity vagy Windows játék kiválasztása",
-            Filter = "Windows alkalmazások (*.exe)|*.exe",
-            CheckFileExists = true
-        };
-        if (picker.ShowDialog(this) != true) return;
         try
         {
-            if (!int.TryParse(GameW.Text, out var width) || !int.TryParse(GameH.Text, out var height)
-                || width <= 0 || height <= 0)
-                throw new ArgumentException("Adj meg érvényes játékablak-méretet.");
-            if (!int.TryParse(ProjectionW.Text, out var pw) || !int.TryParse(ProjectionH.Text, out var ph)
-                || !int.TryParse(ProjectionOffsetX.Text, out var ox) || !int.TryParse(ProjectionOffsetY.Text, out var oy)
-                || pw <= 0 || ph <= 0) throw new ArgumentException("Érvénytelen vetítési téglalap.");
-            ProjectionGeometry.Placement(display, pw, ph, ox, oy);
-            _settings.ProjectionWidth = pw; _settings.ProjectionHeight = ph;
-            _settings.ProjectionOffsetX = ox; _settings.ProjectionOffsetY = oy;
-            GameStatus.Text = "Külső játék indítása...";
-            await _externalGame.StartAsync(picker.FileName, display, width, height, UnityExeCheck.IsChecked == true,
-                projectionWidth: pw, projectionHeight: ph, offsetX: ox, offsetY: oy);
-            ApplyProjectionToRunningGame();
-            CloseWebProjection();
-            MirrorCheck.IsChecked = false;
-            Browser.Visibility = Visibility.Collapsed;
-            WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
-            ExternalPreviewPanel.Visibility = Visibility.Visible;
-            _previewErrorReported = false;
-            GameStatus.Text = $"Külső játék fut (PID {_externalGame.ProcessId}). Előnézet: látható ablak képernyőről, 5 kép/mp.";
+            var result = _externalGame.TestClick(.5, .5);
+            InputTestStatus.Text = result;
+            GameStatus.Text = result;
         }
-        catch (Exception ex) { GameStatus.Text = ex.Message; }
+        catch (Exception ex) { InputTestStatus.Text = "Teszt hiba: " + ex.Message; }
     }
-    private void StopExe_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            _externalGame.Stop();
-            GameStatus.Text = _externalGame.IsRunning
-                ? "A játék bezárását kértük; várakozás a folyamat kilépésére."
-                : "A külső játék bezárult.";
-        }
-        catch (Exception ex) { GameStatus.Text = ex.Message; }
-    }
+
     private async void LoadUrl_Click(object sender, RoutedEventArgs e)
     {
         var url = UrlCombo.Text.Trim();
