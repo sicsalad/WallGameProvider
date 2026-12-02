@@ -4,7 +4,7 @@ using System.Windows.Controls;
 namespace EasyWall.GameHost;
 public sealed class MiniGameLogWindow : Window
 {
-    private readonly TextBox _editor=new(){AcceptsReturn=true,AcceptsTab=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+    private readonly System.Windows.Controls.TextBox _editor=new(){AcceptsReturn=true,AcceptsTab=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
         HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,TextWrapping=TextWrapping.NoWrap,
         FontFamily=new System.Windows.Media.FontFamily("Consolas"),FontSize=14};
     public MiniGameLogWindow()
