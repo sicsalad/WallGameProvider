@@ -1,13 +1,15 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **IMPLEMENTÁCIÓ ELINDÍTVA – részleges, fordítás és hardverteszt még szükséges**  
-> Verzió: 2.0 · 2026-12-02  
+> Verzió: 2.1 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > A felhasználó 2026-12-02-án kifejezetten engedélyezte a megvalósítást. A terv mellett a ténylegesen elkészült és a hiányzó részeket is nyomon követjük.
 
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] **ÚJ:** két választható külső játék-egérmód: háttérkattintás (alapértelmezett, `PostMessage`/`WM_MOUSE*`, rendszerkurzor-mozgatás nélkül) és Windows-egér (fókusz + valódi rendszerkurzor); azonnali váltás, mentés, down/move/up és biztonságos felengedés.
+- [ ] **TESZTELENDŐ:** háttérkattintás Windows 11 WPF/WinForms/Unity játékokkal; Raw Input/DirectInput, emelt jogosultság és exkluzív teljes képernyő nem garantált.
 - [x] **ÚJ:** kézi PNG képernyőmentés a kiválasztott kijelző vetítési téglalapjáról; mentés az alkalmazás `Captures` almappájába, mappa megnyitása.
 - [x] **ÚJ:** videó indítása/leállítása ugyanerről a kijelzőterületről, MP4 (FFmpeg `gdigrab`, `libx264`, 20 FPS); `ffmpeg.exe` PATH-ban szükséges; hangrögzítés nincs.
 - [ ] **FOLYAMATBAN:** csatlakoztatott külső játék GPU-alapú Windows Graphics Capture képkockáinak átvétele és külön kivetítése; jelenleg `PrintWindow`/GDI előnézet, nincs garantált GPU-képrögzítés.
