@@ -11,6 +11,10 @@ public sealed class DisplayProfile
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string HardwareId { get; set; } = "";
+    public string EdidIdentity { get; set; } = "";
+    public string EdidManufacturer { get; set; } = "";
+    public string EdidModel { get; set; } = "";
+    public string EdidSerial { get; set; } = "";
     // User-editable placement preferences (not physical screen coordinates).
     public int X { get; set; }
     public int Y { get; set; }
@@ -47,7 +51,17 @@ public static class DisplayProfiles
         foreach (var screen in Screen.AllScreens)
         {
             var hardwareId = GetHardwareId(screen.DeviceName);
-            var p = saved.FirstOrDefault(x => x.Id == screen.DeviceName);
+            var edid = MonitorEdidReader.TryRead(hardwareId);
+            var identity = edid?.Identity ?? "";
+            // First try stable EDID identity, but never silently match ambiguous twins.
+            var identityMatches = !string.IsNullOrEmpty(identity)
+                ? saved.Where(x => x.EdidIdentity == identity && !x.Online).ToArray()
+                : [];
+            var p = identityMatches.Length == 1 ? identityMatches[0] :
+                saved.FirstOrDefault(x => x.Id == screen.DeviceName
+                    && (string.IsNullOrEmpty(identity) || string.IsNullOrEmpty(x.EdidIdentity)
+                        || x.EdidIdentity == identity));
+            if (p is not null) p.Id = screen.DeviceName;
             // Recover a saved profile when Windows reassigns DISPLAY1/DISPLAY2.
             if (p is null && !string.IsNullOrEmpty(hardwareId))
             {
@@ -66,6 +80,10 @@ public static class DisplayProfiles
                 p.Width = screen.Bounds.Width; p.Height = screen.Bounds.Height;
             }
             p.HardwareId = hardwareId;
+            p.EdidIdentity = identity;
+            p.EdidManufacturer = edid?.Manufacturer ?? "";
+            p.EdidModel = edid?.Model ?? "";
+            p.EdidSerial = edid?.Serial ?? "";
             p.PhysicalX = screen.Bounds.X; p.PhysicalY = screen.Bounds.Y;
             p.PhysicalWidth = screen.Bounds.Width; p.PhysicalHeight = screen.Bounds.Height;
             p.WorkX = screen.WorkingArea.X; p.WorkY = screen.WorkingArea.Y;
