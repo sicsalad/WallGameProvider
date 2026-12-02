@@ -20,6 +20,8 @@ public partial class GameHostWindow : Window
     private DateTimeOffset _learningUntil;
     private CalibrationProjectionWindow? _projectionCalibration;
     private bool _ready;
+    private DateTimeOffset _lastPreviewCapture;
+    private bool _previewErrorReported;
     public GameHostWindow()
     {
         InitializeComponent();
@@ -113,7 +115,10 @@ public partial class GameHostWindow : Window
                 throw new ArgumentException("Adj meg érvényes játékablak-méretet.");
             GameStatus.Text = "Külső játék indítása...";
             await _externalGame.StartAsync(picker.FileName, display, width, height, UnityExeCheck.IsChecked == true);
-            GameStatus.Text = $"Külső játék fut (PID {_externalGame.ProcessId}). A WPF élő előnézet még nem készült el.";
+            Browser.Visibility = Visibility.Collapsed;
+            ExternalPreviewPanel.Visibility = Visibility.Visible;
+            _previewErrorReported = false;
+            GameStatus.Text = $"Külső játék fut (PID {_externalGame.ProcessId}). Előnézet: látható ablak képernyőről, 5 kép/mp.";
         }
         catch (Exception ex) { GameStatus.Text = ex.Message; }
     }
@@ -122,6 +127,9 @@ public partial class GameHostWindow : Window
         try
         {
             _externalGame.Stop();
+            ExternalPreviewImage.Source = null;
+            ExternalPreviewPanel.Visibility = Visibility.Collapsed;
+            Browser.Visibility = Visibility.Visible;
             GameStatus.Text = "A külső játék bezárását kértük.";
         }
         catch (Exception ex) { GameStatus.Text = ex.Message; }
@@ -133,6 +141,10 @@ public partial class GameHostWindow : Window
         { GameStatus.Text = "HTTP vagy HTTPS URL szükséges."; return; }
         try
         {
+            if (_externalGame.IsRunning)
+                throw new InvalidOperationException("Előbb zárd be a külső játékot.");
+            ExternalPreviewPanel.Visibility = Visibility.Collapsed;
+            Browser.Visibility = Visibility.Visible;
             await Browser.EnsureCoreWebView2Async();
             Browser.CoreWebView2.Navigate(uri.AbsoluteUri);
             _settings.Url = url;
@@ -143,6 +155,26 @@ public partial class GameHostWindow : Window
             GameStatus.Text = "Webes játék betöltése...";
         }
         catch (Exception ex) { GameStatus.Text = ex.Message; }
+    }
+    private void ExternalPreview_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (!_externalGame.IsRunning || ExternalPreviewImage.Source is not System.Windows.Media.Imaging.BitmapSource bitmap)
+            return;
+        var width = ExternalPreviewPanel.ActualWidth;
+        var height = ExternalPreviewPanel.ActualHeight;
+        if (width <= 0 || height <= 0) return;
+        var scale = Math.Min(width / bitmap.PixelWidth, height / bitmap.PixelHeight);
+        var visibleWidth = bitmap.PixelWidth * scale;
+        var visibleHeight = bitmap.PixelHeight * scale;
+        var left = (width - visibleWidth) / 2;
+        var top = (height - visibleHeight) / 2;
+        var p = e.GetPosition(ExternalPreviewPanel);
+        if (p.X < left || p.Y < top || p.X >= left + visibleWidth || p.Y >= top + visibleHeight)
+            return;
+        var nx = (p.X - left) / visibleWidth;
+        var ny = (p.Y - top) / visibleHeight;
+        if (!_externalGame.ClickClient(nx, ny))
+            GameStatus.Text = "Nem sikerült a külső játékba kattintani.";
     }
     private void MirrorChanged(object sender, RoutedEventArgs e)
     {
@@ -236,6 +268,20 @@ public partial class GameHostWindow : Window
     }
     private void Tick()
     {
+        if (_externalGame.IsRunning && DateTimeOffset.UtcNow - _lastPreviewCapture >= TimeSpan.FromMilliseconds(200))
+        {
+            _lastPreviewCapture = DateTimeOffset.UtcNow;
+            try
+            {
+                var frame = _externalGame.CaptureVisibleClient();
+                if (frame is not null) ExternalPreviewImage.Source = frame;
+            }
+            catch (Exception ex)
+            {
+                if (!_previewErrorReported) GameStatus.Text = $"Előnézeti képrögzítés: {ex.Message}";
+                _previewErrorReported = true;
+            }
+        }
         if (CalibrationOverlay.Visibility != Visibility.Visible) return;
         if (_lidar?.IsLearning == true)
         {
