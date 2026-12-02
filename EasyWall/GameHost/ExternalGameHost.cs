@@ -13,16 +13,49 @@ namespace EasyWall.GameHost;
 public sealed class ExternalGameHost : IDisposable
 {
     private Process? _process;
-    public bool IsRunning => _process is { HasExited: false };
-    public bool HasExited => _process is { HasExited: true };
+    private IntPtr _attachedWindow;
+    private bool _ownsProcess;
+    public bool IsRunning => _process is { HasExited: false } && (_ownsProcess || (_attachedWindow != IntPtr.Zero && IsWindow(_attachedWindow)));
+    public bool HasExited => _process is not null && (_process.HasExited || (!_ownsProcess && !IsWindow(_attachedWindow)));
     public void ReleaseExitedProcess()
     {
-        if (_process is not { HasExited: true }) return;
-        _process.Dispose();
+        if (!HasExited) return;
+        ReleasePointer();
+        _process?.Dispose();
         _process = null;
+        _attachedWindow = IntPtr.Zero;
+        _ownsProcess = false;
     }
     public int? ProcessId => IsRunning ? _process!.Id : null;
-    public IntPtr WindowHandle => IsRunning ? _process!.MainWindowHandle : IntPtr.Zero;
+    public IntPtr WindowHandle => IsRunning ? (_ownsProcess ? _process!.MainWindowHandle : _attachedWindow) : IntPtr.Zero;
+    public bool IsAttached => IsRunning && !_ownsProcess;
+
+    public void Attach(RunningGameWindow window)
+    {
+        if (IsRunning) throw new InvalidOperationException("Előbb válaszd le vagy zárd be a jelenlegi játékot.");
+        ReleaseExitedProcess();
+        if (!IsWindow(window.Handle) || !IsWindowVisible(window.Handle))
+            throw new InvalidOperationException("A kiválasztott játékablak már nem érhető el.");
+        GetWindowThreadProcessId(window.Handle, out var currentPid);
+        if (currentPid != (uint)window.ProcessId || currentPid == (uint)Environment.ProcessId)
+            throw new InvalidOperationException("A játékablak azonosítója megváltozott. Frissítsd a listát.");
+        var process = Process.GetProcessById(window.ProcessId);
+        if (process.HasExited) { process.Dispose(); throw new InvalidOperationException("A folyamat időközben leállt."); }
+        _process = process;
+        _attachedWindow = window.Handle;
+        _ownsProcess = false;
+    }
+
+    public void Detach()
+    {
+        ReleasePointer();
+        if (!_ownsProcess)
+        {
+            _process?.Dispose();
+            _process = null;
+            _attachedWindow = IntPtr.Zero;
+        }
+    }
 
     // Screen capture requires the source window to remain visible and unobstructed.
     public BitmapSource? CaptureVisibleClient()
@@ -113,6 +146,8 @@ public sealed class ExternalGameHost : IDisposable
             UseShellExecute = false
         }) ?? throw new InvalidOperationException("Nem sikerült elindítani a programot.");
         _process = process;
+        _ownsProcess = true;
+        _attachedWindow = IntPtr.Zero;
         try
         {
             var until = DateTime.UtcNow.AddSeconds(15);
@@ -154,6 +189,7 @@ public sealed class ExternalGameHost : IDisposable
     {
         ReleasePointer();
         if (_process is null) return;
+        if (!_ownsProcess) { Detach(); return; }
         if (!_process.HasExited && !_process.CloseMainWindow())
             throw new InvalidOperationException("A játék nem fogadta a bezárási kérést. Zárd be a saját ablakában.");
         ReleaseExitedProcess();
@@ -170,7 +206,15 @@ public sealed class ExternalGameHost : IDisposable
         ReleasePointer();
         _process?.Dispose();
         _process = null;
+        _attachedWindow = IntPtr.Zero;
+        _ownsProcess = false;
     }
+
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeRect { public int Left, Top, Right, Bottom; }
