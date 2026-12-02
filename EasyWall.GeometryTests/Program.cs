@@ -34,3 +34,12 @@ Assert(ProjectionGeometry.TryTargetToSource(0, .5, 1920, 1080, 1000, 1000,
 Assert(ProjectionGeometry.TryTargetToSource(.2, .8, 1920, 1080, 1000, 1000,
     ImageFitMode.Stretch, out var sx, out var sy) && Near(sx, .2) && Near(sy, .8), "Stretch mapping");
 Console.WriteLine("All projection geometry tests passed.");
+var edid = new byte[128];
+new byte[] { 0, 255, 255, 255, 255, 255, 255, 0 }.CopyTo(edid, 0);
+edid[8] = 0x10; edid[9] = 0xAC; // DEL
+edid[10] = 0x34; edid[11] = 0x12;
+edid[12] = 0x78; edid[13] = 0x56; edid[14] = 0x34; edid[15] = 0x12;
+var monitor = MonitorEdidReader.Parse(edid, @"DISPLAY\DEL1234\INSTANCE");
+Assert(monitor is not null && monitor.Manufacturer == "DEL" && monitor.ProductCode == 0x1234
+    && monitor.Serial == "12345678", "EDID manufacturer, product and serial");
+Assert(MonitorEdidReader.Parse(new byte[128], "invalid") is null, "reject malformed EDID");
