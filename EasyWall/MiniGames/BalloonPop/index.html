@@ -28,6 +28,7 @@ button{background:#ffd264;color:#172c47;font-weight:800;border:0;cursor:pointer;
 <div id="hud" class="hide"><div id="score" class="chip"></div><div id="timer" class="chip"></div><button id="pause">Szünet</button></div>
 <div id="menu" class="overlay"><div class="panel">
 <h1>🎈 Lufipukkasztó</h1><p>Pukkaszd ki a színes lufikat! A ✹ bombalufi a közeli lufikat is kipukkasztja. Több játékosnál az eltalált lufi tulajdonosának nő a pontszáma; a legkevesebb pont nyer.</p>
+<div class="row"><label>Csapat neve (opcionális)<input id="team" maxlength="60" placeholder="Pl. Kék csapat"></label></div>
 <div class="row"><label>Játékosok száma<select id="count"><option value="1">1 játékos</option><option value="2">2 játékos</option><option value="3">3 játékos</option><option value="4">4 játékos</option></select></label>
 <label>Időtartam<select id="duration"><option value="60">1 perc</option><option value="120">2 perc</option><option value="300">5 perc</option><option value="600">10 perc</option></select></label></div>
 <div id="players"></div><p class="small">Többjátékos módban egymás után következnek a játékosok. Mindenki ugyanazt a lufisorozatot kapja. Az eltalált lufi tulajdonosának pontszáma nő, és a legkevesebb pontot szerző játékos nyer.</p>
@@ -126,6 +127,12 @@ function drawMascot(kind,r){
 }
 function hit(ev){if(!started||paused||finished)return;let rect=canvas.getBoundingClientRect(),px=(ev.clientX-rect.left)*canvas.width/rect.width,py=(ev.clientY-rect.top)*canvas.height/rect.height,t=transform(),x=(px-t.ox)/t.scale,y=(py-t.oy)/t.scale;for(let i=balloons.length-1;i>=0;i--){let b=balloons[i];if(b.alive&&Math.hypot(x-b.x,y-b.y)<b.r*1.08){pop(b);break}}}
 canvas.addEventListener('pointerdown',hit);
+function saveGameResult(){
+ let ranked=[...players].sort((a,b)=>players.length===1?b.score-a.score:a.score-b.score);
+ let result={type:'game-result',game:'Lufipukkasztó',team:$('team').value.trim(),
+ players:ranked.map((p,i)=>({name:p.name,score:p.score,place:i+1}))};
+ if(window.chrome&&window.chrome.webview)window.chrome.webview.postMessage(result);
+}
 function endTurn(){
  started=false;finished=true;$('hud').classList.add('hide');$('between').classList.remove('hide');
  $('podium').classList.add('hide');$('podium').replaceChildren();$('resultDetails').textContent='';
@@ -135,7 +142,8 @@ function endTurn(){
   $('next').textContent='Következő játékos';
   $('next').onclick=()=>{turn++;startTurn()};
  }else{
-  let ranked=[...players].sort((a,b)=>a.score-b.score||a.name.localeCompare(b.name,'hu'));
+  saveGameResult();
+  let ranked=[...players].sort((a,b)=>players.length===1?b.score-a.score:a.score-b.score);
   $('betweenTitle').textContent='🏆 Végeredmény – a legkevesebb pont nyer!';
   $('betweenText').textContent=ranked.length>1&&ranked[0].score===ranked[1].score?'Az első helyen pontegyenlőség alakult ki.':'';
   let podium=$('podium');podium.classList.remove('hide');
