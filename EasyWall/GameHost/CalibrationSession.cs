@@ -121,6 +121,25 @@ public sealed class CalibrationSession
         var mid = sorted.Length / 2;
         return sorted.Length % 2 == 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
     }
+    public static CalibrationProfile? Load(string serial, string displayId)
+    {
+        if (string.IsNullOrWhiteSpace(serial)) return null;
+        var safe = string.Concat(serial.Where(char.IsLetterOrDigit));
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "EasyWall", "GameHost", "Calibrations");
+        var path = Path.Combine(folder, safe + ".json");
+        if (!File.Exists(path)) return null;
+        var profile = JsonSerializer.Deserialize<CalibrationProfile>(File.ReadAllText(path));
+        if (profile is null || profile.LidarSerial != serial || profile.DisplayId != displayId
+            || profile.Points is not { Length: 5 }) return null;
+        var model = ProjectionCalibration.TryCreate(profile.Points);
+        if (model is null) return null;
+        var center = profile.Points[4];
+        var mapped = model.Transform(center.Angle, center.Distance);
+        if (mapped is null || Math.Sqrt(Math.Pow(mapped.Value.X - center.ScreenX, 2)
+            + Math.Pow(mapped.Value.Y - center.ScreenY, 2)) > 50) return null;
+        return profile;
+    }
     public void Save(string serial, string displayId)
     {
         CalibrationMeasurement[] points;
