@@ -1,13 +1,16 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **IMPLEMENTÁCIÓ ELINDÍTVA – részleges, fordítás és hardverteszt még szükséges**  
-> Verzió: 2.2 · 2026-12-02  
+> Verzió: 2.3 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > A felhasználó 2026-12-02-án kifejezetten engedélyezte a megvalósítást. A terv mellett a ténylegesen elkészült és a hiányzó részeket is nyomon követjük.
 
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] **ÚJ:** az EasyWall közvetlenül a GameHostWindow (Játékmegjelenítő) ablakot indítja, a korábbi LauncherWindow indítóképernyő nélkül.
+- [x] **ÚJ:** B – LiDAR szekcióban „RPLIDAR vezérlő” gomb nyitja a korábbi MainWindow vezérlőablakot; egyszerre egy ilyen ablak nyílik, ismételt kattintáskor fókuszba kerül.
+- [ ] **TESZTELENDŐ:** a két ablak külön LiDAR-kapcsolatot kezel; ugyanazt a COM portot egyszerre nem használhatják. Később közös vezérlőpéldány szükséges a párhuzamos működéshez.
 - [x] **ÚJ:** az EXE kiválasztása/indítása, Unity jelölő és EXE bezárása eltávolítva a Game Host felületéről; külső program csak futó ablakhoz csatlakozással, webjáték URL-betöltéssel indul; az EXE indítási API is eltávolítva.
 - [x] **ÚJ:** tesztkattintás a csatlakoztatott ablak közepére, külön státuszban HWND/PID/egérmód/lenyomás-felengedés elküldésének visszajelzése; háttérkattintásnál child HWND célzás támogatása.
 - [ ] **TESZTELENDŐ:** a célalkalmazás ténylegesen reagál-e a tesztkattintásra; a Windows-egér módban elmozduló kurzor önmagában nem igazolja a kattintás fogadását; Unity/Raw Input esetén külön inputintegráció kellhet.
