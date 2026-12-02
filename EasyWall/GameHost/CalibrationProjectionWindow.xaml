@@ -1,0 +1,13 @@
+<Window x:Class="EasyWall.GameHost.CalibrationProjectionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="EasyWall – kalibráció a célkijelzőn"
+        WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
+        Background="#101923" Topmost="True">
+    <Grid>
+        <Canvas x:Name="TargetsCanvas" Background="#101923" SizeChanged="TargetsCanvas_SizeChanged"/>
+        <TextBlock x:Name="ProgressText" Text="Kalibráció" Foreground="White"
+                   FontSize="26" FontWeight="SemiBold" HorizontalAlignment="Center"
+                   VerticalAlignment="Top" Margin="15" IsHitTestVisible="False"/>
+    </Grid>
+</Window>
