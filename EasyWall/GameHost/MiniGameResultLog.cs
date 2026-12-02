@@ -36,7 +36,7 @@ public static class MiniGameResultLog
         if(relative.StartsWith("../",StringComparison.Ordinal)||Path.IsPathRooted(relative))
             throw new InvalidDataException("A médiafájl nem a csapatmappában van.");
         var label=isVideo?"Videófelvétel":"Képernyőkép";
-        var link=Uri.EscapeUriString(relative).Replace("(","%28").Replace(")","%29");
+        var link=string.Join("/", relative.Split('/').Select(Uri.EscapeDataString));
         var entry=$"\n### {DateTime.Now:yyyy-MM-dd HH:mm:ss} · {Escape(game)} · {label}\n"+
             (isVideo?$"[▶ Videó megnyitása]({link})\n":$"![Képernyőkép]({link})\n")+
             $"Fájl: `{relative}`\n";
