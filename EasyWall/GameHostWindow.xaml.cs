@@ -18,6 +18,7 @@ public partial class GameHostWindow : Window
     private IRplidarController? _lidar;
     private readonly CalibrationSession _calibration = new();
     private DateTimeOffset _learningUntil;
+    private CalibrationProjectionWindow? _projectionCalibration;
     private bool _ready;
     public GameHostWindow()
     {
@@ -148,6 +149,8 @@ public partial class GameHostWindow : Window
             if (_lidar is null) return;
             if (_lidar.IsLearning) _lidar.StopLearning();
             _calibration.Cancel();
+            CloseProjectionCalibration();
+            CalibrationOverlay.Visibility = Visibility.Collapsed;
             if (_lidar.State == RplidarConnectionState.Scanning) await _lidar.StopScanAsync();
             if (_lidar.IsMotorRunning) await _lidar.StopMotorAsync();
             LidarStatus.Text = "LiDAR leállítva.";
@@ -159,6 +162,16 @@ public partial class GameHostWindow : Window
     {
         if (_lidar?.State != RplidarConnectionState.Scanning) { LidarStatus.Text = "Előbb indítsd a LiDAR szkennelést."; return; }
         _calibration.Cancel();
+        CloseProjectionCalibration();
+        if (DisplayCombo.SelectedItem is DisplayProfile display && display.Online)
+        {
+            try
+            {
+                _projectionCalibration = new CalibrationProjectionWindow(display) { Owner = this };
+                _projectionCalibration.Show();
+            }
+            catch (Exception ex) { LidarStatus.Text = $"Kalibrációs célkijelző: {ex.Message}"; }
+        }
         _lidar.StartLearning();
         _learningUntil = DateTimeOffset.UtcNow.AddSeconds(10);
         CalibrationOverlay.Visibility = Visibility.Visible;
@@ -172,7 +185,11 @@ public partial class GameHostWindow : Window
         if (_lidar?.IsLearning == true)
         {
             var left = (_learningUntil - DateTimeOffset.UtcNow).TotalSeconds;
-            if (left > 0) CalibrationStatus.Text = $"Háttértanulás – {Math.Ceiling(left):0}";
+            if (left > 0)
+            {
+                CalibrationStatus.Text = $"Háttértanulás – {Math.Ceiling(left):0}";
+                _projectionCalibration?.Update(null, true, (int)Math.Ceiling(left));
+            }
             else
             {
                 _lidar.StopLearning();
@@ -184,6 +201,7 @@ public partial class GameHostWindow : Window
         {
             var snap = _calibration.Snapshot();
             CalibrationValues.Text = snap.Description;
+            _projectionCalibration?.Update(snap, false);
             if (snap.Completed)
             {
                 AcceptCalibrationButton.IsEnabled = snap.CenterErrorPixels is { } error && error <= 50;
@@ -231,6 +249,7 @@ public partial class GameHostWindow : Window
         {
             _calibration.Save(_lidar.SerialNumber, _settings.TargetDisplayId);
             CalibrationOverlay.Visibility = Visibility.Collapsed;
+            CloseProjectionCalibration();
             LidarStatus.Text = "Ötpontos kalibráció mentve.";
         }
         catch (Exception ex) { LidarStatus.Text = ex.Message; }
@@ -240,11 +259,19 @@ public partial class GameHostWindow : Window
     {
         if (_lidar?.IsLearning == true) _lidar.StopLearning();
         _calibration.Cancel();
+        CloseProjectionCalibration();
         CalibrationOverlay.Visibility = Visibility.Collapsed;
+    }
+    private void CloseProjectionCalibration()
+    {
+        if (_projectionCalibration is null) return;
+        _projectionCalibration.Close();
+        _projectionCalibration = null;
     }
     private async void Window_Closing(object? sender, CancelEventArgs e)
     {
         _timer.Stop();
+        CloseProjectionCalibration();
         if (_lidar is not null)
         {
             _lidar.DeviationDetected -= OnDeviation;
