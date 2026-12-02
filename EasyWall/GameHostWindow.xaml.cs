@@ -45,6 +45,8 @@ public partial class GameHostWindow : Window
         ProjectionOffsetY.Text = _settings.ProjectionOffsetY.ToString();
         FullDisplayProjectionCheck.IsChecked = _settings.ProjectionUseFullDisplay;
         UpdateFullDisplayProjectionFields();
+        _externalGame.MouseMode = _settings.MouseMode;
+        ExternalMouseModeCombo.SelectedIndex = (int)_settings.MouseMode;
         ApplyPreviewStretch();
         PreviewMode.SelectedIndex = (int)_settings.PreviewMode;
         ProjectionMode.SelectedIndex = (int)_settings.ProjectionMode;
@@ -187,6 +189,22 @@ public partial class GameHostWindow : Window
         _displays.Remove(d); DisplayProfiles.Save(_displays); _displays = DisplayProfiles.Discover(); RefreshDisplayList();
         GameStatus.Text = d.Online ? "Mentett profil törölve; a csatlakoztatott kijelző újra felismerhető." : "Offline kijelzőprofil törölve.";
     }
+    private void ExternalMouseModeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready) return;
+        var mode = (ExternalMouseMode)Math.Clamp(ExternalMouseModeCombo.SelectedIndex, 0, 1);
+        _externalGame.MouseMode = mode;
+        _settings.MouseMode = mode;
+        try
+        {
+            _settings.Save();
+            GameStatus.Text = mode == ExternalMouseMode.Background
+                ? "Háttérkattintás bekapcsolva: a rendszerkurzor nem mozog. Egyes játékok nem fogadják a WM_MOUSE üzeneteket."
+                : "Windows-egér bekapcsolva: a rendszerkurzor a játékhoz mozoghat.";
+        }
+        catch (Exception ex) { GameStatus.Text = "Egérmód mentése: " + ex.Message; }
+    }
+
     private void SaveSettings_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -211,6 +229,8 @@ public partial class GameHostWindow : Window
                 LidarGameClicksCheck.IsChecked = false;
                 LidarStatus.Text = "A vetítési méret megváltozott: új LiDAR-kalibráció szükséges.";
             }
+            _settings.MouseMode = (ExternalMouseMode)Math.Clamp(ExternalMouseModeCombo.SelectedIndex, 0, 1);
+            _externalGame.MouseMode = _settings.MouseMode;
             _settings.PreviewMode = (ImageFitMode)Math.Max(0, PreviewMode.SelectedIndex);
             _settings.ProjectionMode = (ImageFitMode)Math.Max(0, ProjectionMode.SelectedIndex);
             _settings.Url = UrlCombo.Text;
