@@ -4,6 +4,11 @@
 > Forrás: `EasyWall/MiniGames/`; beépített HTML5/Canvas/WebView2; Windows 11 / .NET 10 WPF
 
 ## Implementáció állapota – ellenőrzőlista
+- [x] Lufipukkasztó beállítások: lufiméret (75–170%), magassági arány (65–115%), robbanási részecskék mérete/intenzitása (25–140%); alapértékek: 120%, 90%, 65%.
+- [x] Játékosok dinamikus hozzáadása és törlése (legfeljebb 100), 100 színválasztási lehetőség, görgethető teljes dobogó és részletes 1–N helyezés; egy közös többjátékos kör, színenként azonos számú tervezett lufi.
+- [x] Szebb, külön átlátszó SVG-felhő, madár, sas és sárkány; mozgásuk lebegéssel/szárnycsapás-jellegű torzítással animált. Új, 2560×1600 pixeles háttér-WebP betöltése, tartalék színátmenettel.
+- [ ] Az új `EasyWall_Balloon_Background_v1.zip` háttérkép telepítése a repóba; bináris kép még nincs GitHubon. SVG karakterek részletes képkockánkénti szárnymozgása későbbi finomítás.
+- [ ] 20 játékos, színek, pontozás, többféle kijelző és beállítások WebView2/Windows tesztje; a tervezett egyenlő számú lufi nem garantál azonos ténylegesen elérhető mennyiséget a kör végén.
 - [x] Sprite Pack v2 elkészítve a négy játékhoz: 91 egyedi RGBA PNG/WebP sprite, 41 darab nyolcképkockás WebP animációs sorozat, négy háttérkép, JSON manifest. A bináris állományok külön telepítő ZIP-ben érhetők el, GitHubra még nem kerültek fel.
 - [x] BalloonPop: rajzolt Canvas lufik, állatarcok és repülő karakterek WebP sprite-okkal helyettesíthetők; nyolcképkockás animáció, fallback a régi Canvas rajzolásra.
 - [x] FruitSlice, WhackAMole és BubblePop: működő első HTML5 Canvas prototípus, sprite-betöltés és nyolcképkockás animáció, időzítő, kattintás/gesztus, pontszám és WebView2 eredményküldés.
