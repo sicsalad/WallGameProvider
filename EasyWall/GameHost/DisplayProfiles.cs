@@ -91,7 +91,7 @@ public static class DisplayProfiles
     private static string GetHardwareId(string displayName)
     {
         var adapter = new DisplayDevice { cb = Marshal.SizeOf<DisplayDevice>() };
-        if (!EnumDisplayDevices(displayName, 0, ref adapter, 0)) return "";
+        if (!EnumDisplayDevices(displayName, 0, ref adapter, 1)) return "";
         // DeviceID contains the monitor's PnP instance path (EDID-derived vendor/model and instance).
         // Duplicate monitors may expose indistinguishable IDs; we do not merge ambiguous matches.
         return adapter.DeviceID ?? "";
