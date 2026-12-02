@@ -289,6 +289,64 @@ public partial class GameHostWindow : Window
         SaveSettings_Click(sender, e);
     }
 
+    private PixelRect CurrentProjectionRectangle()
+    {
+        if (DisplayCombo.SelectedItem is not DisplayProfile display || !display.Online)
+            throw new InvalidOperationException("Válassz aktív célkijelzőt.");
+        if (!int.TryParse(ProjectionW.Text, out var width) || !int.TryParse(ProjectionH.Text, out var height)
+            || !int.TryParse(ProjectionOffsetX.Text, out var ox) || !int.TryParse(ProjectionOffsetY.Text, out var oy))
+            throw new InvalidOperationException("Érvénytelen vetítési méretek vagy eltolás.");
+        return ProjectionGeometry.Placement(display, width, height, ox, oy);
+    }
+
+    private void SaveProjectionScreenshot_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var file = ProjectionRecorder.SaveScreenshot(CurrentProjectionRectangle());
+            GameStatus.Text = "PNG mentve: " + file;
+        }
+        catch (Exception ex) { GameStatus.Text = "Képernyőmentés: " + ex.Message; }
+    }
+
+    private void StartProjectionVideo_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _recordedVideoPath = _projectionRecorder.Start(CurrentProjectionRectangle());
+            StartVideoButton.IsEnabled = false;
+            StopVideoButton.IsEnabled = true;
+            GameStatus.Text = "Videófelvétel folyamatban: " + _recordedVideoPath;
+        }
+        catch (Exception ex) { GameStatus.Text = "Videó indítása: " + ex.Message; }
+    }
+
+    private async void StopProjectionVideo_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await _projectionRecorder.StopAsync();
+            GameStatus.Text = "Videó mentve: " + _recordedVideoPath;
+        }
+        catch (Exception ex) { GameStatus.Text = "Videó leállítása: " + ex.Message; }
+        finally
+        {
+            StartVideoButton.IsEnabled = true;
+            StopVideoButton.IsEnabled = false;
+        }
+    }
+
+    private void OpenCaptureFolder_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(ProjectionRecorder.OutputDirectory);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                "explorer.exe", $"\"{ProjectionRecorder.OutputDirectory}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex) { GameStatus.Text = "Mentések mappája: " + ex.Message; }
+    }
+
     private void FindRunningGames_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -633,6 +691,8 @@ public partial class GameHostWindow : Window
     private ProjectionCalibration? _activeCalibration;
     private double _lastLidarWebX = .5, _lastLidarWebY = .5;
     private readonly ExternalGameHost _externalGame = new();
+    private readonly ProjectionRecorder _projectionRecorder = new();
+    private string? _recordedVideoPath;
     private void LoadCalibration_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -904,6 +964,7 @@ public partial class GameHostWindow : Window
     {
         _timer.Stop();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplaySettingsChanged;
+        _projectionRecorder.Dispose();
         _externalGame.Dispose();
         CloseWebProjection();
         CloseProjectionCalibration();
