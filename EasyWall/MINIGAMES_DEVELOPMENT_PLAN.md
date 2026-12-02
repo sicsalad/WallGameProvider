@@ -1,9 +1,11 @@
 # EasyWall – négy minijáték fejlesztési terve
 
-> 2026-12-02 · 1.0 · célfelbontás 1280×800 (16:10), tényleges Windows-kijelzőmérethez igazítva
+> 2026-12-03 · 1.1 · célfelbontás 1280×800 (16:10), tényleges Windows-kijelzőmérethez igazítva
 > Forrás: `EasyWall/MiniGames/`; beépített HTML5/Canvas/WebView2; Windows 11 / .NET 10 WPF
 
 ## Implementáció állapota – ellenőrzőlista
+- [x] Lufipukkasztó látványfrissítés: egyszemélyes módban vegyes színek; rövidebb, kevésbé feltűnő lufizsinórok; finoman forgó lufik, mosolygó/kacsintó állatfigurák; mozgó felhők, madarak, sas és sárkány; ritka bombalufik 240 px sugarú láncreakcióval és a kipukkasztott normál lufik pontozásával.
+- [ ] A bombalufi és animált dekorációk tényleges WebView2/Windows renderelésének ellenőrzése, játékegyensúly tesztje; a grafika jelenleg programozott Canvas, nem végleges AI-sprite.
 - [x] Négy játék funkcionális specifikációja, közös technikai és grafikai terv.
 - [x] Lufipukkasztó első játszható HTML5/Canvas prototípusa: 1–4 játékos, név/szín, 1/2/5/10 perc, eltérő méret/sebesség/pontérték, pontlevonás saját színre, felváltott körök, összesített eredmény.
 - [x] Lufipukkasztó indítógomb az EasyWall webes játék szekciójában; HTML másolása build-kimenetbe, WebView2 és meglévő vetítési/előnézeti útvonal használata.
