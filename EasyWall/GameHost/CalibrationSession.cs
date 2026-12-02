@@ -53,6 +53,8 @@ public sealed class CalibrationSession
         lock (_gate)
         {
             if (!_active || _completed.Count >= Targets.Length) return;
+            if (!float.IsFinite(e.AngleDegrees) || !float.IsFinite(e.DistanceMillimeters)
+                || e.DistanceMillimeters <= 0) return;
             var angle = e.AngleDegrees * Math.PI / 180d;
             var x = e.DistanceMillimeters * Math.Cos(angle);
             var y = e.DistanceMillimeters * Math.Sin(angle);
@@ -132,14 +134,24 @@ public sealed class CalibrationSession
         var mid = sorted.Length / 2;
         return sorted.Length % 2 == 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
     }
+    private static string DisplayKey(string displayId)
+    {
+        var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(displayId));
+        return Convert.ToHexString(bytes.AsSpan(0, 12));
+    }
     public static CalibrationProfile? Load(string serial, string displayId)
     {
-        if (string.IsNullOrWhiteSpace(serial)) return null;
+        if (string.IsNullOrWhiteSpace(serial) || string.IsNullOrWhiteSpace(displayId)) return null;
         var safe = string.Concat(serial.Where(char.IsLetterOrDigit));
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "EasyWall", "GameHost", "Calibrations");
-        var path = Path.Combine(folder, safe + ".json");
-        if (!File.Exists(path)) return null;
+        var path = Path.Combine(folder, safe + "_" + DisplayKey(displayId) + ".json");
+        if (!File.Exists(path))
+        {
+            // Backward compatibility: legacy calibration was saved once per LiDAR.
+            path = Path.Combine(folder, safe + ".json");
+            if (!File.Exists(path)) return null;
+        }
         var profile = JsonSerializer.Deserialize<CalibrationProfile>(File.ReadAllText(path));
         if (profile is null || profile.LidarSerial != serial || profile.DisplayId != displayId
             || profile.Points is not { Length: 5 }) return null;
@@ -170,10 +182,12 @@ public sealed class CalibrationSession
         if (error > 50) throw new InvalidOperationException($"A középponti hiba túl nagy: {error:0.0} px.");
         if (learnedDistances is not null && learnedDistances.Length != 360)
             throw new ArgumentException("A tanult távolságoknak 360 eleműnek kell lenniük.", nameof(learnedDistances));
+        if (string.IsNullOrWhiteSpace(serial) || string.IsNullOrWhiteSpace(displayId))
+            throw new ArgumentException("LiDAR sorozatszám és kijelzőazonosító szükséges.");
         var safe = string.Concat(serial.Where(char.IsLetterOrDigit));
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EasyWall", "GameHost", "Calibrations");
         Directory.CreateDirectory(folder);
-        var path = Path.Combine(folder, safe + ".json");
+        var path = Path.Combine(folder, safe + "_" + DisplayKey(displayId) + ".json");
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(new CalibrationProfile(serial, displayId, DateTimeOffset.UtcNow, points, learnedDistances, _width, _height),
             new JsonSerializerOptions { WriteIndented = true }));
