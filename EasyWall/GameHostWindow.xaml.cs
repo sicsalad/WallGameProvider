@@ -87,6 +87,45 @@ public partial class GameHostWindow : Window
         }
         catch (Exception ex) { GameStatus.Text = ex.Message; }
     }
+    private async void StartExe_Click(object sender, RoutedEventArgs e)
+    {
+        if (_externalGame.IsRunning)
+        {
+            GameStatus.Text = "Előbb zárd be a már futó külső játékot.";
+            return;
+        }
+        if (DisplayCombo.SelectedItem is not DisplayProfile display || !display.Online)
+        {
+            GameStatus.Text = "Válassz csatlakoztatott célkijelzőt.";
+            return;
+        }
+        var picker = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Unity vagy Windows játék kiválasztása",
+            Filter = "Windows alkalmazások (*.exe)|*.exe",
+            CheckFileExists = true
+        };
+        if (picker.ShowDialog(this) != true) return;
+        try
+        {
+            if (!int.TryParse(GameW.Text, out var width) || !int.TryParse(GameH.Text, out var height)
+                || width <= 0 || height <= 0)
+                throw new ArgumentException("Adj meg érvényes játékablak-méretet.");
+            GameStatus.Text = "Külső játék indítása...";
+            await _externalGame.StartAsync(picker.FileName, display, width, height, UnityExeCheck.IsChecked == true);
+            GameStatus.Text = $"Külső játék fut (PID {_externalGame.ProcessId}). A WPF élő előnézet még nem készült el.";
+        }
+        catch (Exception ex) { GameStatus.Text = ex.Message; }
+    }
+    private void StopExe_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _externalGame.Stop();
+            GameStatus.Text = "A külső játék bezárását kértük.";
+        }
+        catch (Exception ex) { GameStatus.Text = ex.Message; }
+    }
     private async void LoadUrl_Click(object sender, RoutedEventArgs e)
     {
         var url = UrlCombo.Text.Trim();
@@ -158,6 +197,7 @@ public partial class GameHostWindow : Window
         catch (Exception ex) { LidarStatus.Text = ex.Message; }
     }
     private ProjectionCalibration? _activeCalibration;
+    private readonly ExternalGameHost _externalGame = new();
     private void LoadCalibration_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -288,6 +328,7 @@ public partial class GameHostWindow : Window
     private async void Window_Closing(object? sender, CancelEventArgs e)
     {
         _timer.Stop();
+        _externalGame.Dispose();
         CloseProjectionCalibration();
         if (_lidar is not null)
         {
