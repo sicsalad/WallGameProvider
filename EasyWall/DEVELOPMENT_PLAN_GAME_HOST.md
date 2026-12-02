@@ -1,7 +1,7 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **IMPLEMENTÁCIÓ ELINDÍTVA – részleges, fordítás és hardverteszt még szükséges**  
-> Verzió: 1.1 · 2026-12-02  
+> Verzió: 1.2 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > A felhasználó 2026-12-02-án kifejezetten engedélyezte a megvalósítást. A terv mellett a ténylegesen elkészült és a hiányzó részeket is nyomon követjük.
 
@@ -15,8 +15,13 @@ A **[x]** azt jelenti, hogy a forráskód elkészült és GitHubra került; **ne
 - [x] Új indítóablak, régi LiDAR-ablak és új Game Host megnyitása.
 - [x] A Game Host négy szekciójának alap WPF felülete.
 - [x] Aktív kijelzők felismerése, korábban mentett offline profilok listája és JSON mentése.
-- [ ] Valódi kijelző-metaadatok és szerkesztett profilmezők teljes szétválasztása, DPI/orientáció kezelése.
-- [ ] Kijelzőre vetített, közös állapotú játékablak.
+- [x] **ÚJ:** felismert fizikai X/Y/felbontás/munkaterület/elsődleges státusz elkülönítése a felhasználó által szerkeszthető X/Y/méret/név mezőktől; a fizikai adatok minden felismeréskor frissülnek, a szerkesztett adatok megmaradnak.
+- [x] **ÚJ:** monitoronkénti effektív DPI lekérdezése (GetDpiForMonitor), Windows-kijelzőforgatás lekérdezése, a fizikai adatok kijelzése a felületen.
+- [ ] Hardverazonosító (EDID), monitorcsere-felismerés és eltérő DPI-awareness módok tényleges Windows-próbája.
+- [x] **ÚJ:** webes játék **egyetlen** WebView2 példánya a kiválasztott kijelzőre kerül, a WPF-vezérlőben képernyőkép alapú, kattintható előnézet látható; ugyanannak a játéknak a futó állapota.
+- [ ] Natív EXE és webes játékok egységes, GPU-s, takarásálló, teljes Fit/Fill/Stretch/DPI-pontos vetítési rendszere.
+
+**2026-12-02, kijelzők és ablakok kör:** a két eredetileg hiányzó feladat első használható megvalósítása elkészült: elkülönített, mentett/fizikai kijelzőadatok és monitor-DPI/orientáció; egyetlen futó webes játék a célkijelzőn, a Game Hostban képernyőkép alapú kattintható előnézettel. **Korlátok:** a webes vetítés a következő URL-betöltéssel indul; a vetítés megszüntetésekor a webes játék újratöltendő. A képrögzítés PNG, ~3 kép/mp és nem alacsony késleltetésű GPU-stream. A fizikai ablak téglalapja Win32 pixelkoordinátával állítható, de a teljes DPI-awareness, EDID-azonosítás és Windows/hardveres teszt még hiányzik. A kijelző szerkeszthető X/Y/név/méret profilmezői nem írják át a tényleges Windows monitorgeometriát.
 
 ### Játék és előnézet
 - [x] WebView2 beágyazott URL-megjelenítés, URL-előzmények.
@@ -29,7 +34,8 @@ A **[x]** azt jelenti, hogy a forráskód elkészült és GitHubra került; **ne
 - [ ] **Éles használathoz szükséges:** Windows.Graphics.Capture/Direct3D alapú, takarás mellett is működő, gyors előnézet; minimalizált, védett vagy exkluzív teljes képernyős alkalmazások külön kezelése.
 - [ ] Ablak-élettartam és átméretezés teljes kezelése, DPI és többmonitoros pixelkoordináták ellenőrzése.
 - [x] **ÚJ:** külső EXE esetén egyetlen natív játékfolyamat látható a célkijelzőn és a WPF panelen (az utóbbi a látható képernyőterület pillanatképe).
-- [ ] WebView2 játékok közös állapotú célkijelzős megjelenítése; natív játékokhoz megbízható Windows.Graphics.Capture tükrözés.
+- [x] **ÚJ:** webes játék közös állapotú vetítése egyetlen WebView2 ablakból, CapturePreviewAsync PNG előnézettel és DevTools-alapú egérkattintás-továbbítással.
+- [ ] WebView2 előnézet gyorsítása, videó/animáció késleltetésének csökkentése; natív játékokhoz megbízható Windows.Graphics.Capture tükrözés.
 - [x] **ÚJ:** külső EXE-hez a WPF-előnézet bal kattintása és a LiDAR-kalibrációból származó egyszeri bal kattintás továbbításának első, teszteletlen változata.
 - [ ] Teljes egér- és LiDAR-bemenet, lenyomás/elengedés/drag, webes játékvezérlés, megfelelő Fit/Fill/Stretch koordinátakezelés.
 
@@ -56,7 +62,8 @@ A **[x]** azt jelenti, hogy a forráskód elkészült és GitHubra került; **ne
 - [x] **ÚJ:** kalibrációs profil visszatöltése LiDAR sorozatszám + célkijelző alapján, ötpontos geometriai és középponti hibával történő validálással; az aktív leképezés betöltése a Game Hostba.
 - [x] **ÚJ:** a betöltött/elfogadott kalibráció alapján LiDAR-érintés → homográfiás képernyőkoordináta → normált klienskoordináta → külső EXE bal kattintás (külön, alapból kikapcsolt jelölővel).
 - [x] **ÚJ:** kalibráció mentésekor a 360 szögű tanult háttértávolságok és a vetítési méretek tárolása; profil betöltésekor a tanult háttér visszaállítása.
-- [ ] LiDAR-kattintás webes játékba; Fit/Fill/Stretch, crop/letterbox és projektor teljes pixeltranszformációjának kezelése; megbízható többujjas érintés.
+- [x] **ÚJ:** kalibrált LiDAR egyszeri bal kattintás továbbítása a célkijelzőn futó WebView2 példányba is (DevTools protokoll).
+- [ ] Fit/Fill/Stretch, crop/letterbox és projektor teljes pixeltranszformációjának kezelése; megbízható többujjas érintés.
 - [ ] Radar nagyítás/kicsinyítés és a tanult görbe teljes megjelenítése.
 
 **2026-12-02, LiDAR-kalibrációs kör:** elkészült az előző pont újramérése, a 360 elemű tanult háttér és a vetítési méret mentése/visszatöltése, az egyérintéses 450 ms-os elengedésdetektor, valamint az **alapból kikapcsolt** LiDAR → külső EXE bal kattintás. A célpontok a kijelző közepére igazított vetítési téglalapban jelennek meg. A szkennelő háttérszál nem olvas WPF vezérlőket. **A dedikált IRplidarController kalibrációs API, DPI-precizitás, Fit/Fill/Stretch és többujjas vezérlés még nincs kész.** A fordítás és hardverteszt szükséges.
