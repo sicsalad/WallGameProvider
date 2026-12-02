@@ -422,14 +422,17 @@ public partial class GameHostWindow : Window
         _webProjection = null;
         window.Close();
     }
+    private readonly System.Threading.SemaphoreSlim _webInputGate = new(1, 1);
     private bool _webPreviewDragging;
     private double _lastWebX, _lastWebY;
     private async Task SendWebPointerAsync(double x, double y, string action)
     {
         var window = _webProjection;
         if (window is null) return;
-        try { await window.PointerAsync(x, y, action); }
+        await _webInputGate.WaitAsync();
+        try { if (_webProjection == window) await window.PointerAsync(x, y, action); }
         catch (Exception ex) { GameStatus.Text = "Webes egér: " + ex.Message; }
+        finally { _webInputGate.Release(); }
     }
     private async void WebProjectionPreview_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
@@ -622,7 +625,15 @@ public partial class GameHostWindow : Window
             _lastWebCapture = DateTimeOffset.UtcNow;
             CaptureWebPreview();
         }
-        _touchEnabled = _activeCalibration is not null && !_calibration.Active && LidarGameClicksCheck.IsChecked == true && _lidar?.State == RplidarConnectionState.Scanning;
+        var enabledNow = _activeCalibration is not null && !_calibration.Active
+            && LidarGameClicksCheck.IsChecked == true && _lidar?.State == RplidarConnectionState.Scanning;
+        if (_touchEnabled && !enabledNow)
+        {
+            _touch.Reset();
+            _externalGame.ReleasePointer();
+            if (_webProjection is not null) _ = SendWebPointerAsync(.5, .5, "up");
+        }
+        _touchEnabled = enabledNow;
         if (_lidar?.State == RplidarConnectionState.Scanning && LidarGameClicksCheck.IsChecked == true
             && CalibrationOverlay.Visibility != Visibility.Visible && _activeCalibration is not null
             && _activeProfile is not null)
