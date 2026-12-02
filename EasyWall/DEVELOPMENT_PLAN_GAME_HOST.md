@@ -1,7 +1,7 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **IMPLEMENTÁCIÓ ELINDÍTVA – részleges, fordítás és hardverteszt még szükséges**  
-> Verzió: 0.8 · 2026-12-02  
+> Verzió: 0.9 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > A felhasználó 2026-12-02-án kifejezetten engedélyezte a megvalósítást. A terv mellett a ténylegesen elkészült és a hiányzó részeket is nyomon követjük.
 
@@ -22,9 +22,13 @@ A **[x]** azt jelenti, hogy a forráskód elkészült és GitHubra került; **ne
 - [x] WebView2 beágyazott URL-megjelenítés, URL-előzmények.
 - [x] Játék-/vetítési méretek és Fit/Fill/Stretch opciók perzisztenciája.
 - [ ] Fit/Fill/Stretch tényleges megjelenítés és helyes előnézeti kattintáskoordináták.
-- [ ] Unity/Windows EXE indítás, áthelyezés, élő képrögzítés a WPF előnézetbe.
+- [x] **ÚJ:** Unity/Windows EXE kiválasztása és indítása, a főablak célkijelzőre helyezése Win32 SetWindowPos segítségével; Unity-indítási paraméterek opcionálisan.
+- [x] **ÚJ:** Külső játék bezárásának kérése a Game Hostból; a program kilépésekor a külső játékot nem állítjuk le erőszakkal.
+- [ ] Külső EXE ablakának élő képrögzítése a WPF előnézetbe, ablak-élettartam és átméretezés teljes kezelése.
 - [ ] Egyetlen futó játék állapotazonos megjelenítése a WPF előnézetben és a célkijelzőn.
 - [ ] Egér- és LiDAR-bemenet továbbítása a játékba.
+
+**2026-12-02, új fejlesztési kör:** a Game Host képes Windows EXE-t fájlválasztóból indítani és a kiválasztott online kijelzőre helyezni. A „Unity” jelölővel a Unity-specifikus ablakos indítási argumentumok külön kapcsolhatók. Ez **még nem** azonos a WPF-be ágyazott élő előnézettel vagy a kétkijelzős tükrözéssel. A külső program saját ablakkezelése felülírhatja a kért méretet vagy pozíciót. A kódot még nem teszteltük Windows builddel.
 
 ### LiDAR és kalibráció
 - [x] Meglévő LiDAR-felderítés, health, motor és Normal/Force scan vezérlés felhasználása.
@@ -48,7 +52,7 @@ A **[x]** azt jelenti, hogy a forráskód elkészült és GitHubra került; **ne
 - [ ] Teljes Windows/.NET 10 build ellenőrzése a legújabb változtatások után.
 - [ ] LiDAR A1M8 hardverteszt, kétmonitoros/projektoros próba és automatizált koordinátatesztek.
 
-**2026-12-02, aktuális kör:** a kalibráció 10 másodperces háttértanulása és az öt célpont a kiválasztott **online** kijelzőn is megjelenik (külön overlay, nem második játékpéldány). Új „Kalibráció betöltése” gomb: sorozatszám és kijelzőazonosító alapján visszatölti és ellenőrzi a mentett ötpontos profilt. **A kalibrációs overlay még nem DPI-pontos és nem kezeli a külön vetítési téglalapot; a valódi játék-kattintástovábbítás, a Unity EXE és a játék kétkijelzős tükrözése továbbra sincs kész.**
+**2026-12-02, előző kör:** a kalibráció 10 másodperces háttértanulása és az öt célpont a kiválasztott **online** kijelzőn is megjelenik (külön overlay, nem második játékpéldány). Új „Kalibráció betöltése” gomb: sorozatszám és kijelzőazonosító alapján visszatölti és ellenőrzi a mentett ötpontos profilt. **A kalibrációs overlay még nem DPI-pontos és nem kezeli a külön vetítési téglalapot; a valódi játék-kattintástovábbítás, a Unity EXE és a játék kétkijelzős tükrözése továbbra sincs kész.**
 
 ---
 
