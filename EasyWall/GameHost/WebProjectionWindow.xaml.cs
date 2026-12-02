@@ -2,36 +2,76 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Media.Imaging;
+using System.Windows.Interop;
 using Microsoft.Web.WebView2.Core;
 
 namespace EasyWall.GameHost;
 
-/// <summary>One live WebView2 game on the target display; the controller sees its screenshots.</summary>
+/// <summary>Exactly one browser game runs on the target display; the controller receives its preview.</summary>
 public partial class WebProjectionWindow : Window
 {
     private bool _capturing;
-    public WebProjectionWindow(DisplayProfile display, int width, int height)
+    private DisplayProfile _display;
+    private PixelRect _placement;
+    private int _gameWidth, _gameHeight;
+    private ImageFitMode _mode;
+
+    public WebProjectionWindow(DisplayProfile display, int width, int height,
+        int offsetX = 0, int offsetY = 0, int gameWidth = 1280, int gameHeight = 800,
+        ImageFitMode mode = ImageFitMode.Fit)
     {
-        if (!display.Online) throw new InvalidOperationException("A kijelző nincs csatlakoztatva.");
-        if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width));
+        _display = display;
+        _gameWidth = gameWidth;
+        _gameHeight = gameHeight;
+        _mode = mode;
+        _placement = ProjectionGeometry.Placement(display, width, height, offsetX, offsetY);
         InitializeComponent();
         WindowStartupLocation = WindowStartupLocation.Manual;
-        // WPF window coordinates are DIPs; screen geometry is in physical pixels.
-        // Set the actual native window rectangle after the HWND is created.
-        SourceInitialized += (_, _) =>
-        {
-            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-            var x = display.PhysicalX + (display.PhysicalWidth - width) / 2;
-            var y = display.PhysicalY + (display.PhysicalHeight - height) / 2;
-            if (!SetWindowPos(hwnd, IntPtr.Zero, x, y, width, height, 0x0004 | 0x0040))
-                throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error());
-        };
+        SourceInitialized += (_, _) => PlaceNativeWindow();
     }
+
+    private void PlaceNativeWindow()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        var r = _placement;
+        if (!SetWindowPos(hwnd, IntPtr.Zero, r.X, r.Y, r.Width, r.Height, 0x0004 | 0x0040))
+            throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+    }
+
+    public void Reconfigure(DisplayProfile display, int width, int height, int offsetX, int offsetY,
+        int gameWidth, int gameHeight, ImageFitMode mode)
+    {
+        _placement = ProjectionGeometry.Placement(display, width, height, offsetX, offsetY);
+        _display = display;
+        _gameWidth = gameWidth;
+        _gameHeight = gameHeight;
+        _mode = mode;
+        if (new WindowInteropHelper(this).Handle != IntPtr.Zero) PlaceNativeWindow();
+        ApplyLayout();
+    }
+
+    private void ProjectionSurface_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyLayout();
+
+    private void ApplyLayout()
+    {
+        if (ProjectionBrowser is null || ProjectionSurface is null) return;
+        var w = ProjectionSurface.ActualWidth;
+        var h = ProjectionSurface.ActualHeight;
+        if (w <= 0 || h <= 0) return;
+        var r = ProjectionGeometry.Content(_gameWidth, _gameHeight,
+            Math.Max(1, (int)Math.Round(w * 100)), Math.Max(1, (int)Math.Round(h * 100)), _mode);
+        ProjectionBrowser.Width = r.Width / 100;
+        ProjectionBrowser.Height = r.Height / 100;
+        ProjectionBrowser.Margin = new Thickness(r.X / 100, r.Y / 100, 0, 0);
+    }
+
     public async Task NavigateAsync(string url)
     {
         await ProjectionBrowser.EnsureCoreWebView2Async();
+        ApplyLayout();
         ProjectionBrowser.CoreWebView2.Navigate(url);
     }
+
     public async Task<BitmapSource?> CaptureAsync()
     {
         if (_capturing || ProjectionBrowser.CoreWebView2 is null) return null;
@@ -51,6 +91,8 @@ public partial class WebProjectionWindow : Window
         }
         finally { _capturing = false; }
     }
+
+    // Coordinates here are normalized to the *actual browser content*, not the outer window.
     public async Task ClickAsync(double x, double y)
     {
         if (ProjectionBrowser.CoreWebView2 is null) return;
@@ -65,6 +107,7 @@ public partial class WebProjectionWindow : Window
         await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
             JsonSerializer.Serialize(new { type = "mouseReleased", x = px, y = py, button = "left", clickCount = 1 }));
     }
+
     [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
     private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
