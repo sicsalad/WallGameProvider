@@ -1,7 +1,7 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
 > Állapot: **TERVEZET – egyeztetés alatt, implementáció NEM engedélyezett**  
-> Verzió: 0.2 · 2026-12-02  
+> Verzió: 0.3 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
 > Ezt a dokumentumot minden új követelmény után módosítjuk. Programkódot csak a felhasználó külön, egyértelmű „valósítsd meg” utasítására írunk.
 
@@ -44,8 +44,8 @@ A Windows kiterjesztett asztalát használjuk. A második kijelző lehet közön
 - **LiDAR kikapcsolás:** szkennelés leállítása, motor leállítása. A soros kapcsolat bontása külön döntés; a felhasználói leírás szerint nem feltétlenül szükséges minden kikapcsoláskor.
 - Szkennelési mód kiválasztása: **Normal / Force**; nem támogatott mód (pl. Express, ha az A1M8 nem támogatja) ne legyen választható.
 - **Health ikon / tooltip:** legutóbbi health állapot és lekérdezési idő, valamint élő státusz: kapcsolat / motor / szkennelés / hiba. A health lekérdezés nem azonos a folyamatos működési státusszal.
-- **„Kalibrálás” mód gomb:** belépés/kilépés; **a kalibrálás pontos lépéseit később adja meg a felhasználó**. Kalibrálás után normál érintésérzékelés és kattintástovábbítás.
-- A régi felület tanult távolságprofiljai és referencia-pontjai megőrzendők; új kalibrációs eljárás később pontosítandó.
+- **„Kalibrálás” mód gomb:** belépés/kilépés; **a részletes, ötpontos kalibrációs folyamatot a 7.1 fejezet írja le**. Kalibrálás után normál érintésérzékelés és kattintástovábbítás.
+- A régi felület tanult távolságprofiljai és referencia-pontjai megőrzendők; az új eljárás a 7.1 fejezetben specifikált, néhány mérési részlet még pontosítandó.
 
 ## 5. C – Játékforrás és megjelenítés vezérlősávja
 
@@ -91,6 +91,47 @@ Közös normalizált koordináták: `u,v ∈ [0,1]`; játékpont: `x=u*clientWid
 
 Az input az **egyetlen futó játékpéldányhoz** jut: előnézeti egér és LiDAR ugyanazon InputManageren keresztül. Külső EXE-nél a `SendInput` fókuszváltást okozhat, és nem minden alkalmazás fogad szimulált bemenetet; a háttérben, fókuszváltás nélkül történő kattintás **nem általánosan garantálható**. WebView2 esetén saját inputút vizsgálandó.
 
+### 7.1 Interaktív LiDAR-kalibráció – jóváhagyott felhasználói folyamat
+
+A kalibráció a **Játékmegjelenítő új ablakának nagy előnézeti paneljében** jelenjen meg, és a kiválasztott aktív célkijelzőre/projektorra is kirajzolható legyen. A kalibráció idejére a játék helyett a kalibrációs felület látható; ugyanazok a pontok és állapotok jelenjenek meg a helyi előnézeten és a vetített képen, az adott kijelző saját skálázásával.
+
+**1. Radar és környezettanulás**
+- A korábbi LiDAR főablakban meglévő, radarszerű nézet újrafelhasználása: körben láthatók az aktuális mért távolságok, a tanult háttér/környezeti határ és az esetleges eltérések.
+- A radar **nagyítható és kicsinyíthető** (Zoom +/−; opcionálisan egérgörgő), a mért adatok és a kalibrációs koordináták ettől nem változnak.
+- **10 másodperces, képernyőn látható visszaszámlálás** 1–10 másodperces időjelzéssel. A radar ezalatt folyamatosan mutatja a beérkező méréseket és a tanulás előrehaladását.
+- A tanulás a meglévő `RplidarLearning` módszerével rögzíti az irányonkénti **legtávolabbi stabil háttér-/falhatárt** (a korábbi tanuló algoritmus minimumtávolságos reprezentációjával való összeegyeztetést megvalósítás előtt ellenőrizni kell). A megjelenített tanult görbe a visszaszámlálás végén **rögzül**; az élő mérés a későbbi érintésdetektáláshoz tovább működik.
+- Tanulás közben a vetített terület előtt ne legyen kéz vagy mozgó akadály. Ha nincs elég érvényes mérés, hiba/újratanulás szükséges.
+
+**2. Öt érintési referencia-pont, szigorú sorrendben**
+1. **Bal felső** (a tényleges vetített játékfelületen belül, kis margóval).
+2. **Jobb felső**.
+3. **Jobb alsó**.
+4. **Bal alsó**.
+5. **Középső** ellenőrzőpont.
+
+- Egyszerre **egy aktív piros célpont** jelenik meg, ismert vetítési/játékpixel-koordinátán. A program szöveggel kéri a célpont kézzel történő megérintését.
+- A rendszer **időkorlát nélkül vár** az adott célpont LiDAR-találatára; a következő pontra csak sikeres, elfogadott mérés után lép.
+- A mérés során ne az első zajos mintát fogadjuk el: több egymást követő szkennelésből **stabil, újonnan megjelenő előtér-találatot** keressünk. A minimális stabilitási idő, zajküszöb, több találat kezelése és kéz elengedésének szükségessége megvalósítás előtt finomítandó.
+- Siker esetén a célpont **pirosról zöldre vált**, és alatta/ mellette megjelenik az **észlelt LiDAR-mérés koordinátája** (pl. szög, távolság mm; kalibrált fal XY, ha már számolható), valamint az **ismert célpixel-koordináta**. A felhasználó által említett **„mettől meddig” koordinátatartomány** kijelzése a találati minták minimum–maximum szög/távolság/XY intervallumával valósítható meg; a végső pontos formátum később eldöntendő.
+- A korábban bemért pontok zöldek maradnak; az új aktív pont piros. A program csak új, különálló érintést fogadjon el a következő ponthoz (ne vigye tovább az előző kézérintést).
+- Ha egy pont hibásan lett bemérve, legyen **„Pont újramérése”** lehetőség (javaslat), és ne mentődjön automatikusan hibás adat.
+
+**3. Transzformáció és ellenőrzés**
+- A négy sarok **ismert játék-/vetítési célkoordinátája** és a LiDAR által észlelt **négy különböző falpontja** alapján számoljuk a síkbeli projektív leképezést (**homográfia**), amennyiben a mérési geometria megfelelő. Ez eltér a korábbi hárompontos affin kalibrációtól; a meglévő LiDAR→fal XY transzformációval való kapcsolatot a megvalósításkor tisztázni kell.
+- Az ötödik, középső ponttal **független ellenőrzést** végzünk: a mért LiDAR-pontból számolt játékpontot összevetjük az ismert középponttal, és **eltérést pixelben, opcionálisan százalékban** jelenítünk meg.
+- Fontos korlát: az öt pont **csak a ténylegesen megérintett falpontok és a kijelzett célpontok párosítását** bizonyítja; nem garantálja a pontos kalibrációt, ha a LiDAR nem látja megbízhatóan a kéz érintését vagy a fal geometriája nem síkbeli.
+- A Fit/Fill/Stretch módok, a vetített téglalap X/Y-ja és a játék mérete figyelembe veendő; a referencia-pontok a **ténylegesen látható aktív játékterületen** belül legyenek, nem a fekete sávon. Ha a vetítési geometria később módosul, a kalibráció érvényességét ellenőrizni kell.
+
+**4. Jóváhagyás, újrakezdés, mentés**
+- Az öt sikeres mérés után **összegző képernyő**: mind az öt zöld pont, ismert célkoordináták, mért LiDAR-koordináták, középponti eltérés és az esetleges figyelmeztetések.
+- Két egyértelmű gomb: **„Kalibráció elfogadása és mentése”** / **„Kalibráció újrakezdése”**.
+- Elfogadáskor a tanult háttér, az öt referenciapont, a számolt transzformáció, a kapcsolódó LiDAR sorozatszáma, a kijelző-/vetítési geometria és a releváns beállítások **tartósan mentődnek** (a meglévő RPLIDAR profilrendszerrel összehangolva).
+- Újrakezdéskor a még nem jóváhagyott adatok elvetődnek, és a **radaros tanulás + visszaszámlálás** kezdetétől indul újra.
+- Elfogadás után a kalibrációs felület helyére visszatér a játék, és a LiDAR-érintések az új transzformáció alapján a megfelelő játékpontokra kattintanak.
+- A kalibrációt a felhasználó megszakíthatja; a korábban elfogadott kalibráció addig maradjon meg, amíg új jóváhagyott nem váltja fel.
+
+**Később finomítandó technikai részletek:** a háttértanulás pontos távolságstatisztikája (min/max/robosztus), érintés megerősítésének küszöbei, a találati koordinátatartomány szövegezése, középponti eltérés elfogadható határa, illetve hogy a célpontokra vonatkozó kézi érintés a projektoron és a csak monitoros tesztüzemben hogyan történjen.
+
 ## 8. Tervezett komponensek (nem végleges)
 
 - `LauncherWindow`: kezdőképernyő, régi/új ablak megnyitása.
@@ -102,6 +143,7 @@ Az input az **egyetlen futó játékpéldányhoz** jut: előnézeti egér és Li
 - `GameCaptureService`, `GamePreviewControl`: élőkép és előnézet.
 - `GameInputManager`, `CoordinateMapper`: egér/LiDAR események egységesítése.
 - `ProjectionCalibration`: LiDAR-fal és vetített játékfelület közötti transzformáció.
+- `CalibrationWizard` / `CalibrationOverlay`: radar, 10 mp-es tanulás, öt egymást követő célpont, visszajelzés és jóváhagyás.
 
 ## 9. Javasolt megvalósítási sorrend – csak későbbi jóváhagyás után
 
@@ -111,7 +153,7 @@ Az input az **egyetlen futó játékpéldányhoz** jut: előnézeti egér és Li
 4. Előnézeti egérkoordináták és játékinput továbbítása; fókusz- és DPI-tesztek.
 5. Külső Unity/EXE ablakos indítás, kijelzőre helyezés, élő képrögzítés, méretkezelés.
 6. LiDAR-sáv: discovery, health, motor, Normal/Force, állapotok.
-7. LiDAR kalibráció (későbbi részletes specifikáció alapján), falérintés → játékinput.
+7. LiDAR kalibráció a **7.1-ben rögzített ötpontos folyamat** alapján, falérintés → játékinput.
 8. Mentés/visszatöltés, hibakezelés, többmonitoros és projektoros integrációs tesztek.
 
 ## 10. Elfogadási feltételek (tervezet)
@@ -122,14 +164,14 @@ Az input az **egyetlen futó játékpéldányhoz** jut: előnézeti egér és Li
 - A kiválasztott webes játék látható az EasyWall paneljében; tükrözés bekapcsolásakor ugyanaz a játék a célkijelzőn is.
 - Az előnézet különböző mérete mellett azonos játékon belüli pontra kattintunk.
 - LiDAR ki/be kapcsolás helyes scan/motor-életciklussal, health információval.
-- A később specifikált kalibráció után a falérintés a megfelelő játékpontra kattint.
+- A 7.1 szerinti kalibráció után a falérintés a megfelelő játékpontra kattint: zoomolható radar, 10 mp-es tanulás, négy sarok + középpont, piros/zöld pontok, mért koordináták, pontosságellenőrzés, elfogadás vagy teljes újrakezdés.
 - A meglévő RPLIDAR felület és profilok nem vesznek el.
 - Az előnézet és a vetítés külön Fit/Fill/Stretch módot támogat; Fit módban nem torzul a kép, Fill módban a kivágás, Stretch módban a nem egyforma tengelyskálázás helyes kattintási koordinátákat eredményez.
 - A játékfelbontás, a vetített téglalap és az előnézet mérete egymástól függetlenül állítható, és a beállítások menthetők.
 
 ## 11. Nyitott kérdések / későbbi döntések
 
-- **Kalibráció menete**: a felhasználó később részletezi.
+- **Kalibráció menete**: a 7.1 fejezetben rögzített; a zajszűrési küszöbök, koordinátatartományok megjelenítése és elfogadási pontosság még pontosítandó.
 - Mentett kijelzőprofilok és automatikusan felismert monitorok egyeztetési/azonosítási szabálya.
 - „Összes mentése” mellett az automatikus mentés pontos pillanata.
 - Webes egyetlen példány megjelenítése előnézetben és célkijelzőn: megvalósíthatósági prototípus szükséges.
@@ -141,6 +183,8 @@ Az input az **egyetlen futó játékpéldányhoz** jut: előnézeti egér és Li
 - Windows képrögzítési és inputkorlátok Unity/DirectX/exkluzív fullscreen esetén.
 
 ## 12. Változásnapló
+
+- **0.3 – 2026-12-02**: Interaktív LiDAR-kalibráció: zoomolható radar, 10 másodperces háttértanulás, öt célpont, piros/zöld visszajelzés, mért koordináták, középponti ellenőrzés, jóváhagyás/újrakezdés és mentés. Csak dokumentáció.
 
 - **0.2 – 2026-12-02**: Játék/előnézet/vetítés független méretei, képarányzár, külön Fit/Fill/Stretch módok, méretarány és kattintás-leképezés részletes terve. Kizárólag dokumentáció.
 
