@@ -264,14 +264,14 @@ public partial class GameHostWindow : Window
             if (!int.TryParse(GameW.Text, out var width) || !int.TryParse(GameH.Text, out var height)
                 || width <= 0 || height <= 0)
                 throw new ArgumentException("Adj meg érvényes játékablak-méretet.");
-            GameStatus.Text = "Külső játék indítása...";
-            await _externalGame.StartAsync(picker.FileName, display, width, height, UnityExeCheck.IsChecked == true);
-            // Projection rectangle is independent of the game's requested startup size.
             if (!int.TryParse(ProjectionW.Text, out var pw) || !int.TryParse(ProjectionH.Text, out var ph)
                 || !int.TryParse(ProjectionOffsetX.Text, out var ox) || !int.TryParse(ProjectionOffsetY.Text, out var oy)
                 || pw <= 0 || ph <= 0) throw new ArgumentException("Érvénytelen vetítési téglalap.");
+            ProjectionGeometry.Placement(display, pw, ph, ox, oy);
             _settings.ProjectionWidth = pw; _settings.ProjectionHeight = ph;
             _settings.ProjectionOffsetX = ox; _settings.ProjectionOffsetY = oy;
+            GameStatus.Text = "Külső játék indítása...";
+            await _externalGame.StartAsync(picker.FileName, display, width, height, UnityExeCheck.IsChecked == true);
             ApplyProjectionToRunningGame();
             CloseWebProjection();
             MirrorCheck.IsChecked = false;
