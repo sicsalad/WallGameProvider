@@ -19,6 +19,9 @@ public partial class GameHostWindow : Window
     private readonly CalibrationSession _calibration = new();
     private readonly LidarTouchDetector _touch = new();
     private CalibrationProfile? _activeProfile;
+    private WebProjectionWindow? _webProjection;
+    private bool _webCaptureBusy;
+    private DateTimeOffset _lastWebCapture;
     private volatile bool _touchEnabled;
     private DateTimeOffset _learningUntil;
     private CalibrationProjectionWindow? _projectionCalibration;
@@ -54,6 +57,9 @@ public partial class GameHostWindow : Window
         if (DisplayCombo.SelectedItem is not DisplayProfile d) return;
         DisplayName.Text = d.Name; DisplayX.Text = d.X.ToString(); DisplayY.Text = d.Y.ToString();
         DisplayW.Text = d.Width.ToString(); DisplayH.Text = d.Height.ToString();
+        DisplayDetectedInfo.Text = d.Online
+            ? $"Tényleges: {d.PhysicalX},{d.PhysicalY} · {d.PhysicalWidth}×{d.PhysicalHeight} px · DPI {d.DpiX}/{d.DpiY} · forgatás {d.OrientationDegrees}° · {(d.Primary ? "elsődleges" : "másodlagos")}"
+            : "Offline profil – nincs ellenőrizhető fizikai kijelző.";
         _settings.TargetDisplayId = d.Id;
     }
     private void ReadDisplayFields()
@@ -62,9 +68,15 @@ public partial class GameHostWindow : Window
         if (!int.TryParse(DisplayX.Text, out var x) || !int.TryParse(DisplayY.Text, out var y)
             || !int.TryParse(DisplayW.Text, out var w) || !int.TryParse(DisplayH.Text, out var h) || w <= 0 || h <= 0)
             throw new ArgumentException("Érvénytelen kijelző-koordináták vagy méret.");
-        d.Name = DisplayName.Text; d.X = x; d.Y = y; d.Width = w; d.Height = h;
+        if (string.IsNullOrWhiteSpace(DisplayName.Text)) throw new ArgumentException("A profil neve nem lehet üres.");
+        d.Name = DisplayName.Text.Trim(); d.X = x; d.Y = y; d.Width = w; d.Height = h;
     }
-    private void RefreshDisplays_Click(object sender, RoutedEventArgs e) { _displays = DisplayProfiles.Discover(); RefreshDisplayList(); }
+    private void RefreshDisplays_Click(object sender, RoutedEventArgs e)
+    {
+        // Preserve unsaved edits of the currently selected profile before refreshing.
+        try { ReadDisplayFields(); DisplayProfiles.Save(_displays); _displays = DisplayProfiles.Discover(); RefreshDisplayList(); }
+        catch (Exception ex) { GameStatus.Text = ex.Message; }
+    }
     private void SaveDisplays_Click(object sender, RoutedEventArgs e)
     {
         try { ReadDisplayFields(); DisplayProfiles.Save(_displays); RefreshDisplayList(); GameStatus.Text = "Kijelzőprofilok mentve."; }
@@ -74,6 +86,7 @@ public partial class GameHostWindow : Window
     {
         if (DisplayCombo.SelectedItem is not DisplayProfile d) return;
         _displays.Remove(d); DisplayProfiles.Save(_displays); _displays = DisplayProfiles.Discover(); RefreshDisplayList();
+        GameStatus.Text = d.Online ? "Mentett profil törölve; a csatlakoztatott kijelző újra felismerhető." : "Offline kijelzőprofil törölve.";
     }
     private void SaveSettings_Click(object sender, RoutedEventArgs e)
     {
@@ -118,7 +131,10 @@ public partial class GameHostWindow : Window
                 throw new ArgumentException("Adj meg érvényes játékablak-méretet.");
             GameStatus.Text = "Külső játék indítása...";
             await _externalGame.StartAsync(picker.FileName, display, width, height, UnityExeCheck.IsChecked == true);
+            CloseWebProjection();
+            MirrorCheck.IsChecked = false;
             Browser.Visibility = Visibility.Collapsed;
+            WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
             ExternalPreviewPanel.Visibility = Visibility.Visible;
             _previewErrorReported = false;
             GameStatus.Text = $"Külső játék fut (PID {_externalGame.ProcessId}). Előnézet: látható ablak képernyőről, 5 kép/mp.";
@@ -147,9 +163,35 @@ public partial class GameHostWindow : Window
             if (_externalGame.IsRunning)
                 throw new InvalidOperationException("Előbb zárd be a külső játékot.");
             ExternalPreviewPanel.Visibility = Visibility.Collapsed;
-            Browser.Visibility = Visibility.Visible;
-            await Browser.EnsureCoreWebView2Async();
-            Browser.CoreWebView2.Navigate(uri.AbsoluteUri);
+            if (MirrorCheck.IsChecked == true)
+            {
+                if (DisplayCombo.SelectedItem is not DisplayProfile display || !display.Online)
+                    throw new InvalidOperationException("Válassz csatlakoztatott célkijelzőt.");
+                if (!int.TryParse(ProjectionW.Text, out var pw) || !int.TryParse(ProjectionH.Text, out var ph)
+                    || pw <= 0 || ph <= 0) throw new ArgumentException("Érvénytelen vetítési méret.");
+                CloseWebProjection();
+                _webProjection = new WebProjectionWindow(display, pw, ph);
+                _webProjection.Closed += (_, _) =>
+                {
+                    _webProjection = null;
+                    WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
+                    WebProjectionPreviewImage.Source = null;
+                    Browser.Visibility = Visibility.Visible;
+                    MirrorCheck.IsChecked = false;
+                };
+                _webProjection.Show();
+                await _webProjection.NavigateAsync(uri.AbsoluteUri);
+                Browser.Visibility = Visibility.Collapsed;
+                WebProjectionPreviewPanel.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                CloseWebProjection();
+                WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
+                Browser.Visibility = Visibility.Visible;
+                await Browser.EnsureCoreWebView2Async();
+                Browser.CoreWebView2.Navigate(uri.AbsoluteUri);
+            }
             _settings.Url = url;
             _settings.UrlHistory.RemoveAll(x => x == url);
             _settings.UrlHistory.Insert(0, url);
@@ -181,9 +223,51 @@ public partial class GameHostWindow : Window
     }
     private void MirrorChanged(object sender, RoutedEventArgs e)
     {
-        if (!_ready || MirrorCheck.IsChecked != true) return;
-        MirrorCheck.IsChecked = false;
-        GameStatus.Text = "A két kijelző közös játékállapotú tükrözése még nincs megvalósítva; két külön WebView2 példányt nem indítunk.";
+        if (!_ready) return;
+        if (MirrorCheck.IsChecked == false && _webProjection is not null)
+        {
+            CloseWebProjection();
+            Browser.Visibility = Visibility.Visible;
+            WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
+            GameStatus.Text = "Vetített webes játék bezárva. A játék újratölthető az előnézetben.";
+        }
+        else if (MirrorCheck.IsChecked == true)
+            GameStatus.Text = "A következő Web URL betöltésekor egyetlen játék indul a célkijelzőn, az előnézetben annak képe látszik.";
+    }
+    private void CloseWebProjection()
+    {
+        if (_webProjection is null) return;
+        var window = _webProjection;
+        _webProjection = null;
+        window.Close();
+    }
+    private async void WebProjectionPreview_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_webProjection is null || WebProjectionPreviewImage.Source is not System.Windows.Media.Imaging.BitmapSource bitmap) return;
+        var w = WebProjectionPreviewPanel.ActualWidth;
+        var h = WebProjectionPreviewPanel.ActualHeight;
+        if (w <= 0 || h <= 0) return;
+        var scale = Math.Min(w / bitmap.PixelWidth, h / bitmap.PixelHeight);
+        var iw = bitmap.PixelWidth * scale;
+        var ih = bitmap.PixelHeight * scale;
+        var left = (w - iw) / 2;
+        var top = (h - ih) / 2;
+        var p = e.GetPosition(WebProjectionPreviewPanel);
+        if (p.X < left || p.Y < top || p.X >= left + iw || p.Y >= top + ih) return;
+        try { await _webProjection.ClickAsync((p.X - left) / iw, (p.Y - top) / ih); }
+        catch (Exception ex) { GameStatus.Text = $"Webes kattintás: {ex.Message}"; }
+    }
+    private async void CaptureWebPreview()
+    {
+        if (_webCaptureBusy || _webProjection is null) return;
+        _webCaptureBusy = true;
+        try
+        {
+            var frame = await _webProjection.CaptureAsync();
+            if (frame is not null) WebProjectionPreviewImage.Source = frame;
+        }
+        catch (Exception ex) { GameStatus.Text = $"Webes előnézet: {ex.Message}"; }
+        finally { _webCaptureBusy = false; }
     }
     private async void FindLidar_Click(object sender, RoutedEventArgs e)
     {
@@ -298,6 +382,11 @@ public partial class GameHostWindow : Window
     }
     private void Tick()
     {
+        if (_webProjection is not null && DateTimeOffset.UtcNow - _lastWebCapture > TimeSpan.FromMilliseconds(350))
+        {
+            _lastWebCapture = DateTimeOffset.UtcNow;
+            CaptureWebPreview();
+        }
         _touchEnabled = _activeCalibration is not null && !_calibration.Active && LidarGameClicksCheck.IsChecked == true && _lidar?.State == RplidarConnectionState.Scanning;
         if (_lidar?.State == RplidarConnectionState.Scanning && LidarGameClicksCheck.IsChecked == true
             && CalibrationOverlay.Visibility != Visibility.Visible && _activeCalibration is not null
@@ -430,6 +519,7 @@ public partial class GameHostWindow : Window
     {
         _timer.Stop();
         _externalGame.Dispose();
+        CloseWebProjection();
         CloseProjectionCalibration();
         if (_lidar is not null)
         {
