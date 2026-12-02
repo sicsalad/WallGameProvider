@@ -12,12 +12,12 @@ public sealed class MiniGameLogWindow : Window
         Title="EasyWall – Eredménynapló (szerkeszthető)";Width=900;Height=680;MinWidth=500;MinHeight=350;
         var grid=new Grid();grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         grid.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
-        var toolbar=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(8)};
-        var save=new Button{Content="Mentés",Padding=new Thickness(16,6,16,6),Margin=new Thickness(0,0,8,0)};
+        var toolbar=new StackPanel{Orientation=System.Windows.Controls.Orientation.Horizontal,Margin=new Thickness(8)};
+        var save=new System.Windows.Controls.Button{Content="Mentés",Padding=new Thickness(16,6,16,6),Margin=new Thickness(0,0,8,0)};
         save.Click+=(_,_)=>{try{Directory.CreateDirectory(Path.GetDirectoryName(MiniGameResultLog.FilePath)!);
             File.WriteAllText(MiniGameResultLog.FilePath,_editor.Text);MessageBox.Show(this,"Napló mentve.","EasyWall");}
             catch(Exception ex){MessageBox.Show(this,ex.Message,"Mentési hiba");}};
-        var reload=new Button{Content="Újratöltés",Padding=new Thickness(16,6,16,6)};
+        var reload=new System.Windows.Controls.Button{Content="Újratöltés",Padding=new Thickness(16,6,16,6)};
         reload.Click+=(_,_)=>LoadLog();
         toolbar.Children.Add(save);toolbar.Children.Add(reload);
         var path=new TextBlock{Text=MiniGameResultLog.FilePath,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(12,0,0,0)};
