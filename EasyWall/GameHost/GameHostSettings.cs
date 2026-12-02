@@ -3,6 +3,7 @@ using System.Text.Json;
 
 namespace EasyWall.GameHost;
 public enum ImageFitMode { Fit, Fill, Stretch }
+public enum ExternalMouseMode { Background = 0, WindowsMouse = 1 }
 public sealed class GameHostSettings
 {
     public string Url { get; set; } = "https://example.com";
@@ -15,6 +16,7 @@ public sealed class GameHostSettings
     public bool ProjectionUseFullDisplay { get; set; }
     public int ProjectionOffsetX { get; set; }
     public int ProjectionOffsetY { get; set; }
+    public ExternalMouseMode MouseMode { get; set; } = ExternalMouseMode.Background;
     public ImageFitMode PreviewMode { get; set; } = ImageFitMode.Fit;
     public ImageFitMode ProjectionMode { get; set; } = ImageFitMode.Fit;
     private static readonly string PathName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EasyWall", "game-host.json");
