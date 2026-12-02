@@ -244,10 +244,14 @@ public partial class GameHostWindow : Window
         ProjectionH.IsReadOnly = full;
         ProjectionW.IsEnabled = !full;
         ProjectionH.IsEnabled = !full;
+        ProjectionOffsetX.IsEnabled = !full;
+        ProjectionOffsetY.IsEnabled = !full;
         if (full && d is { Online: true })
         {
             ProjectionW.Text = d.PhysicalWidth.ToString();
             ProjectionH.Text = d.PhysicalHeight.ToString();
+            ProjectionOffsetX.Text = "0";
+            ProjectionOffsetY.Text = "0";
         }
     }
 
