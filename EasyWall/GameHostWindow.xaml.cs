@@ -80,6 +80,12 @@ public partial class GameHostWindow : Window
         {
             var selected = (DisplayCombo.SelectedItem as DisplayProfile)?.Id ?? _settings.TargetDisplayId;
             var latest = DisplayProfiles.Discover();
+            bool changed = latest.Count != _displays.Count ||
+                latest.Any(n => !_displays.Any(o => o.Id == n.Id && o.HardwareId == n.HardwareId
+                    && o.Online == n.Online && o.PhysicalX == n.PhysicalX && o.PhysicalY == n.PhysicalY
+                    && o.PhysicalWidth == n.PhysicalWidth && o.PhysicalHeight == n.PhysicalHeight
+                    && o.DpiX == n.DpiX && o.DpiY == n.DpiY && o.OrientationDegrees == n.OrientationDegrees));
+            if (!changed) return;
             // Retain in-memory edits without overwriting the physical detection.
             foreach (var old in _displays)
             {
@@ -93,7 +99,7 @@ public partial class GameHostWindow : Window
             _settings.TargetDisplayId = selected;
             RefreshDisplayList();
             var target = _displays.FirstOrDefault(d => d.Id == selected);
-            if (target is null || !target.Online)
+            if ((target is null || !target.Online) && (_webProjection is not null || _externalGame.IsRunning))
             {
                 if (_webProjection is not null) CloseWebProjection();
                 if (_externalGame.IsRunning)
@@ -180,6 +186,7 @@ public partial class GameHostWindow : Window
 
     private void ApplyProjectionToRunningGame()
     {
+        if (_webProjection is null && !_externalGame.IsRunning) return;
         if (DisplayCombo.SelectedItem is not DisplayProfile display || !display.Online)
             throw new InvalidOperationException("Válassz aktív kijelzőt.");
         if (_webProjection is not null)
@@ -465,7 +472,10 @@ public partial class GameHostWindow : Window
                     || pw <= 0 || ph <= 0) throw new ArgumentException("Érvénytelen vetítési méret.");
                 _settings.ProjectionWidth = pw;
                 _settings.ProjectionHeight = ph;
-                _projectionCalibration = new CalibrationProjectionWindow(display, pw, ph) { Owner = this };
+                if (!int.TryParse(ProjectionOffsetX.Text, out var ox) || !int.TryParse(ProjectionOffsetY.Text, out var oy))
+                    throw new ArgumentException("Érvénytelen vetítési eltolás.");
+                _settings.ProjectionOffsetX = ox; _settings.ProjectionOffsetY = oy;
+                _projectionCalibration = new CalibrationProjectionWindow(display, pw, ph, ox, oy) { Owner = this };
                 _projectionCalibration.Show();
             }
             catch (Exception ex) { LidarStatus.Text = $"Kalibrációs célkijelző: {ex.Message}"; }
