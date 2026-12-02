@@ -1,9 +1,9 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
 
-> Állapot: **TERVEZET – egyeztetés alatt, implementáció NEM engedélyezett**  
+> Állapot: **IMPLEMENTÁCIÓ ELINDÍTVA – részleges, fordítás és hardverteszt még szükséges**  
 > Verzió: 0.5 · 2026-12-02  
 > Repository: `sicsalad/WallGameProvider` · branch: `main`  
-> Ezt a dokumentumot minden új követelmény után módosítjuk. Programkódot csak a felhasználó külön, egyértelmű „valósítsd meg” utasítására írunk.
+> A felhasználó 2026-12-02-án kifejezetten engedélyezte a megvalósítást. A terv mellett a ténylegesen elkészült és a hiányzó részeket is nyomon követjük.
 
 ## 1. Cél és alapelvek
 
@@ -215,3 +215,24 @@ A kalibráció a **Játékmegjelenítő új ablakának nagy előnézeti paneljé
 - **0.2 – 2026-12-02**: Játék/előnézet/vetítés független méretei, képarányzár, külön Fit/Fill/Stretch módok, méretarány és kattintás-leképezés részletes terve. Kizárólag dokumentáció.
 
 - **0.1 – 2026-12-02**: Első fejlesztési terv a felhasználó szóbeli specifikációjából. Kizárólag Markdown dokumentáció; **programkód nem módosul**.
+
+## 13. Implementáció állapota – 2026-12-02
+
+**Első fejlesztési kör a `main` branchen (még nem ellenőrzött build):**
+- Új `LauncherWindow`, az alkalmazás kezdőablaka; régi LiDAR-vezérlő és új `GameHostWindow` megnyitása.
+- Új Game Host WPF XAML: kijelző-, LiDAR-, játékforrás- és előnézeti szekció.
+- Kijelzők automatikus felismerése, offline mentett profilok, név és méretek szerkesztése, JSON mentés/törlés.
+- WebView2 URL betöltés és URL-előzmények; játék-/vetítési méret és Fit/Fill/Stretch módok beállításainak JSON tárolása.
+- LiDAR keresés, health-ellenőrzés, motor és Normal/Force scan indítása/leállítása.
+- Kalibrációs felület: 10 másodperces háttértanulás, öt egymást követő célpont, eltéréses találatok gyűjtése ujj elvételéig, medián-koordináták, helyi JSON mentés.
+
+**Hiányzik / még nem kész:**
+- A kalibrációs felület célkijelzőre vetítése és az előnézettel szinkronizálása; a jelenlegi kalibráció csak a Game Host ablakában rajzol.
+- Webes egyetlen példány tényleges, valós idejű kétkijelzős tükrözése; a kapcsoló jelenleg figyelmeztetéssel visszaáll.
+- Unity/Windows EXE indítása, áthelyezése, élőképének beágyazott előnézete és egérbemenet-továbbítása.
+- A Fit/Fill/Stretch módok tényleges megjelenítési geometriájának alkalmazása (jelenleg a beállítások tárolhatók).
+- LiDAR kalibrált játék-kattintások továbbítása, valódi homográfia, automatikus tükrözés, fokozatos becslés, középponti hibakijelzés, a korábbi kalibráció aktív visszatöltése.
+- Kalibrációs radar zoom, teljes élő koordinátakijelzés és kalibrációs vezérlő-esemény API.
+- WPF/.NET 10 build, WebView2 futtatási teszt, többmonitoros és A1M8 hardverteszt.
+
+**Fontos:** az ötpontos gyűjtés jelenleg a meglévő `DeviationDetected` eseményre épül, nem a teljes tervezett új `IRplidarController` esemény API-ra. A mentett kalibráció jelenleg csak adatként tárolódik; még nem használható kész vetítési bemenetként.
