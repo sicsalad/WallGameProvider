@@ -22,7 +22,6 @@ public sealed class CalibrationSession
     private readonly List<CalibrationMeasurement> _completed = [];
     private readonly List<(double X, double Y)> _samples = [];
     private DateTimeOffset _lastHit;
-    private DateTimeOffset _started;
     private bool _collecting;
     private int _width, _height;
     private bool _active;
@@ -61,7 +60,7 @@ public sealed class CalibrationSession
             var now = DateTimeOffset.UtcNow;
             if (!_collecting)
             {
-                _collecting = true; _started = now; _samples.Clear();
+                _collecting = true; _samples.Clear();
             }
             // Avoid accumulating unrelated foreground objects far from the active cluster.
             if (_samples.Count > 0)
@@ -79,7 +78,7 @@ public sealed class CalibrationSession
     {
         lock (_gate)
         {
-            if (_active && _collecting && DateTimeOffset.UtcNow - _lastHit > TimeSpan.FromMilliseconds(450))
+            if (_active && _collecting && DateTimeOffset.UtcNow - _lastHit > TimeSpan.FromMilliseconds(350))
             {
                 if (_samples.Count >= 3)
                 {
@@ -108,7 +107,7 @@ public sealed class CalibrationSession
                 var estimate = mapped is { } pos ? $"({pos.X:0}, {pos.Y:0}) px [{model!.Mode}]" : "még nem számítható";
                 message = $"Pont {_completed.Count + 1}: cél ({Targets[_completed.Count].X * _width:0}, {Targets[_completed.Count].Y * _height:0}) px | LiDAR ({x:0}, {y:0}) mm, {angle:0.0}°, {distance:0} mm | becsült képernyő: {estimate} | minták: {_samples.Count}";
             }
-            else message = $"Pont {_completed.Count + 1}/5: érintsd meg a piros pontot, majd engedd el.";
+            else message = completed ? "Mind az öt pont rögzítve." : $"Pont {_completed.Count + 1}/5: érintsd meg a piros pontot, majd engedd el.";
             double? centerError = null;
             if (model is not null)
             {
@@ -152,14 +151,18 @@ public sealed class CalibrationSession
             path = Path.Combine(folder, safe + ".json");
             if (!File.Exists(path)) return null;
         }
-        var profile = JsonSerializer.Deserialize<CalibrationProfile>(File.ReadAllText(path));
+        CalibrationProfile? profile;
+        try { profile = JsonSerializer.Deserialize<CalibrationProfile>(File.ReadAllText(path)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        { return null; }
         if (profile is null || profile.LidarSerial != serial || profile.DisplayId != displayId
             || profile.Points is not { Length: 5 }) return null;
         var model = ProjectionCalibration.TryCreate(profile.Points);
         if (model is null) return null;
         var center = profile.Points[4];
         var mapped = model.Transform(center.Angle, center.Distance);
-        if (mapped is null || Math.Sqrt(Math.Pow(mapped.Value.X - center.ScreenX, 2)
+        if (mapped is null || !double.IsFinite(mapped.Value.X) || !double.IsFinite(mapped.Value.Y)
+            || Math.Sqrt(Math.Pow(mapped.Value.X - center.ScreenX, 2)
             + Math.Pow(mapped.Value.Y - center.ScreenY, 2)) > 50) return null;
         return profile;
     }
