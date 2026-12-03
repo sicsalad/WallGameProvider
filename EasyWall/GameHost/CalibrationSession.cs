@@ -7,7 +7,9 @@ namespace EasyWall.GameHost;
 public sealed record CalibrationTarget(int Number, string Label, double X, double Y, bool Done);
 public sealed record CalibrationSnapshot(bool Completed, string Description, IReadOnlyList<CalibrationTarget> Points, double? CenterErrorPixels = null, bool Touching = false, bool Ready = false, int SampleCount = 0, float? LiveAngle = null, float? LiveDistance = null, double? EstimatedX = null, double? EstimatedY = null, IReadOnlyList<CalibrationMeasurement>? Recorded = null);
 public sealed record CalibrationMeasurement(int Number, double ScreenX, double ScreenY, float Angle, float Distance, int Samples);
-public sealed record CalibrationProfile(string LidarSerial, string DisplayId, DateTimeOffset SavedAt, CalibrationMeasurement[] Points, float?[]? LearnedDistances = null, int ProjectionWidth = 0, int ProjectionHeight = 0);
+public sealed record CalibrationProfile(string LidarSerial, string DisplayId, DateTimeOffset SavedAt, CalibrationMeasurement[] Points, float?[]? LearnedDistances = null, int ProjectionWidth = 0, int ProjectionHeight = 0,
+    float LeftLimit = -6000, float RightLimit = 6000, float TopLimit = 6000, float BottomLimit = -6000,
+    bool UseDisplayScaling = true);
 
 /// <summary>Collects learned-background deviations for as long as a finger remains in the scan plane.
 /// The controller supplies only real foreground deviations; the session owns release debouncing.</summary>
@@ -279,7 +281,9 @@ public sealed class CalibrationSession
         }
         return results.OrderByDescending(p => p.Profile.SavedAt).ToArray();
     }
-    public void Save(string serial, string displayId, float?[]? learnedDistances = null)
+    public void Save(string serial, string displayId, float?[]? learnedDistances = null,
+        float leftLimit = -6000, float rightLimit = 6000, float topLimit = 6000, float bottomLimit = -6000,
+        bool useDisplayScaling = true)
     {
         CalibrationMeasurement[] points;
         lock (_gate)
@@ -298,7 +302,8 @@ public sealed class CalibrationSession
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, safe + "_" + DisplayKey(displayId) + "_" + DateTimeOffset.UtcNow.ToString("yyyyMMdd_HHmmss_fff") + ".json");
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(new CalibrationProfile(serial, displayId, DateTimeOffset.UtcNow, points, learnedDistances, _width, _height),
+        File.WriteAllText(tmp, JsonSerializer.Serialize(new CalibrationProfile(serial, displayId, DateTimeOffset.UtcNow, points, learnedDistances, _width, _height,
+            leftLimit, rightLimit, topLimit, bottomLimit, useDisplayScaling),
             new JsonSerializerOptions { WriteIndented = true }));
         File.Move(tmp, path, true);
     }
