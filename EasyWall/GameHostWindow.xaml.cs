@@ -1112,53 +1112,6 @@ public partial class GameHostWindow : Window
             if (_webProjection is not null) _ = SendWebPointerAsync(.5, .5, "up");
         }
         _touchEnabled = enabledNow;
-        if (false) // Ball-impact mode dispatches clicks immediately from OnDeviation.
-        {
-            var touch = _touch.PollPointer();
-            if (touch is { } hit)
-            {
-                if (hit.Action == "up")
-                {
-                    _externalGame.ReleasePointer();
-                    if (_webProjection is not null) _ = SendWebPointerAsync(_lastLidarWebX, _lastLidarWebY, "up");
-                    return;
-                }
-                var mapped = _activeCalibration.Transform(hit.Angle, hit.Distance);
-                if (mapped is null && hit.Action == "down")
-                    LidarStatus.Text = "LiDAR érintés észlelve, de a kalibráció nem adott érvényes X/Y koordinátát.";
-                if (mapped is { } p && (_externalGame.IsRunning || _webProjection is not null))
-                {
-                    var width = _settings.ProjectionWidth;
-                    var height = _settings.ProjectionHeight;
-                    if (width > 0 && height > 0 && p.X >= 0 && p.X < width && p.Y >= 0 && p.Y < height)
-                    {
-                        if (_webProjection is not null)
-                        {
-                            if (ProjectionGeometry.TryTargetToSource(p.X / width, p.Y / height,
-                                _settings.GameWidth, _settings.GameHeight, width, height,
-                                _settings.ProjectionMode, out var sx, out var sy))
-                            {
-                                _lastLidarWebX = sx; _lastLidarWebY = sy;
-                                if (hit.Action == "down") LidarStatus.Text = $"LiDAR → webes játék: X={p.X:0}, Y={p.Y:0} px, normálva {sx:0.000}/{sy:0.000}";
-                                _ = SendWebPointerAsync(sx, sy, hit.Action);
-                            }
-                            else if (hit.Action == "down")
-                                LidarStatus.Text = $"LiDAR pont a játék képtartalmán kívül (Fit mód): X={p.X:0}, Y={p.Y:0}.";
-                            else if (hit.Action == "up")
-                                _ = SendWebPointerAsync(.5, .5, "up");
-                        }
-                        else if (!_externalGame.PointerClient(p.X / width, p.Y / height, hit.Action))
-                            LidarStatus.Text = "A LiDAR-egéresemény továbbítása sikertelen.";
-                        else if (hit.Action == "down") LidarStatus.Text = $"LiDAR → Windows-játék: X={p.X:0}, Y={p.Y:0} px";
-                    }
-                    else if (hit.Action == "down")
-                        LidarStatus.Text = $"LiDAR találat a vetítési területen kívül: X={p.X:0}, Y={p.Y:0}; terület {width}×{height}.";
-                }
-                else if (mapped is not null && hit.Action == "down")
-                    LidarStatus.Text = "LiDAR találat, de nincs aktív céljáték.";
-
-            }
-        }
         if (_externalGame.IsRunning && DateTimeOffset.UtcNow - _lastPreviewCapture >= TimeSpan.FromMilliseconds(200))
         {
             _lastPreviewCapture = DateTimeOffset.UtcNow;
