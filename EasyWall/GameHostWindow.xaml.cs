@@ -848,6 +848,11 @@ public partial class GameHostWindow : Window
         if (_calibration.Active) _calibration.Observe(e);
         else if (_touchEnabled) _touch.Observe(e);
     }
+    private void ArmCalibrationPoint_Click(object sender, RoutedEventArgs e)
+    {
+        if (_calibration.ArmNextPoint())
+            CalibrationStatus.Text = "Mérés élesítve. Most érintsd meg a vetített piros pontot, tartsd stabilan, majd engedd el.";
+    }
     private void RetryCalibrationPoint_Click(object sender, RoutedEventArgs e)
     {
         if (_calibration.RetryLastPoint())
@@ -1004,7 +1009,7 @@ public partial class GameHostWindow : Window
                     if (_lidar.MeasuredAngleCount < 30)
                         throw new InvalidOperationException($"Kevés valóban mért háttérszög ({_lidar.MeasuredAngleCount}/360). Ellenőrizd a LiDAR-t és indítsd újra.");
                     _calibration.Begin(_settings.ProjectionWidth, _settings.ProjectionHeight);
-                    CalibrationStatus.Text = "Érintsd meg a piros pontot, tartsd ott az ujjad, majd vedd el.";
+                    CalibrationStatus.Text = "A háttértanulás kész. A pontméréshez nyomd meg a Pont mérésének indítása gombot.";
                 }
                 catch (Exception ex)
                 {
@@ -1019,6 +1024,7 @@ public partial class GameHostWindow : Window
         {
             var snap = _calibration.Snapshot();
             CalibrationValues.Text = snap.Description;
+            ArmCalibrationPointButton.IsEnabled = !snap.Completed && !_calibration.IsArmed;
             _projectionCalibration?.Update(snap, false);
             if (snap.Completed)
             {
