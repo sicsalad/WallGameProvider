@@ -885,6 +885,7 @@ public partial class GameHostWindow : Window
     private void Tick()
     {
         UpdateLidarDiagnostics();
+        DrawLidarMiniRadar();
         if (_externalGame.HasExited)
         {
             _externalGame.ReleaseExitedProcess();
@@ -1005,6 +1006,53 @@ public partial class GameHostWindow : Window
             }
             DrawCalibration();
         }
+    }
+    private void DrawLidarMiniRadar()
+    {
+        if (LidarMiniRadar is null || _lidar is null) return;
+        var w = LidarMiniRadar.ActualWidth;
+        var h = LidarMiniRadar.ActualHeight;
+        if (w < 40 || h < 40) return;
+        LidarMiniRadar.Children.Clear();
+        var scans = _lidar.GetLatestPoints().Where(p => p.DistanceMillimeters > 0).Take(1200).ToArray();
+        var contour = _lidar.IsLearning ? _lidar.GetLearningPreview() : _lidar.GetLearnedDistances();
+        var max = Math.Max(1000d, Math.Max(scans.Length == 0 ? 0 : scans.Max(p => (double)p.DistanceMillimeters),
+            contour.Where(x => x.HasValue).Select(x => (double)x!.Value).DefaultIfEmpty().Max()));
+        var cx = w / 2; var cy = h / 2; var radius = Math.Min(w, h) * .43;
+        var ring = new Ellipse { Width = radius * 2, Height = radius * 2,
+            Stroke = Brushes.SlateGray, StrokeThickness = 1 };
+        Canvas.SetLeft(ring, cx - radius); Canvas.SetTop(ring, cy - radius);
+        LidarMiniRadar.Children.Add(ring);
+        void Dot(double angle, double distance, double size, System.Windows.Media.Brush brush)
+        {
+            if (distance <= 0) return;
+            var a = angle * Math.PI / 180d;
+            var rr = Math.Min(radius, distance / max * radius);
+            var ellipse = new Ellipse { Width = size, Height = size, Fill = brush };
+            Canvas.SetLeft(ellipse, cx + Math.Cos(a) * rr - size / 2);
+            Canvas.SetTop(ellipse, cy - Math.Sin(a) * rr - size / 2);
+            LidarMiniRadar.Children.Add(ellipse);
+        }
+        var shape = new Polyline { Stroke = Brushes.White, StrokeThickness = 1.6 };
+        for (var i = 0; i < contour.Length; i++)
+        {
+            if (contour[i] is not { } distance || distance <= 0) continue;
+            var a = (i + .5) * Math.PI / 180d;
+            var rr = Math.Min(radius, distance / max * radius);
+            shape.Points.Add(new Point(cx + Math.Cos(a) * rr, cy - Math.Sin(a) * rr));
+        }
+        LidarMiniRadar.Children.Add(shape);
+        foreach (var scan in scans) Dot(scan.AngleDegrees, scan.DistanceMillimeters, 2, Brushes.DarkSeaGreen);
+        RplidarDeviationEventArgs? recent;
+        DateTimeOffset at;
+        lock (_lidarDiagnosticsGate) { recent = _lastLidarDeviation; at = _lastLidarDeviationAt; }
+        if (recent is not null && DateTimeOffset.UtcNow - at < TimeSpan.FromSeconds(1.5))
+            Dot(recent.AngleDegrees, recent.DistanceMillimeters, 10, Brushes.Red);
+        var label = new TextBlock { Text = $"Fehér: {shape.Points.Count}/360 | zöld: {scans.Length} | {max:0} mm",
+            Foreground = Brushes.White, FontSize = 11,
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(180, 0, 0, 0)) };
+        Canvas.SetLeft(label, 3); Canvas.SetTop(label, 3);
+        LidarMiniRadar.Children.Add(label);
     }
     private void UpdateLidarDiagnostics()
     {
