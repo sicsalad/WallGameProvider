@@ -15,10 +15,12 @@ public partial class CalibrationProjectionWindow : Window
     private readonly int _projectionWidth;
     private readonly int _projectionHeight;
     private double _targetDpiScaleX = 1, _targetDpiScaleY = 1;
-    public CalibrationProjectionWindow(DisplayProfile display, int projectionWidth, int projectionHeight, int offsetX = 0, int offsetY = 0)
+    private readonly bool _useDisplayScaling;
+    public CalibrationProjectionWindow(DisplayProfile display, int projectionWidth, int projectionHeight, int offsetX = 0, int offsetY = 0, bool useDisplayScaling = true)
     {
         if (!display.Online) throw new InvalidOperationException("A kijelző nincs csatlakoztatva.");
         if (projectionWidth <= 0 || projectionHeight <= 0) throw new ArgumentOutOfRangeException(nameof(projectionWidth));
+        _useDisplayScaling = useDisplayScaling;
         _projectionWidth = projectionWidth;
         _projectionHeight = projectionHeight;
         InitializeComponent();
@@ -61,18 +63,20 @@ public partial class CalibrationProjectionWindow : Window
             return;
         }
         ProgressText.Text = _snapshot?.Completed == true
-            ? $"Kalibráció kész – jóváhagyás a vezérlőablakban | kijelzőméretezés {_targetDpiScaleX * 100:0}%"
-            : _snapshot?.Ready == true ? "SÁRGA: elegendő minta. Vedd el az ujjad, majd nyomd meg a Rendben gombot!" : $"PIROS: várakozik | KÉK: érintés | SÁRGA: elegendő minta | kijelzőméretezés {_targetDpiScaleX * 100:0}%";
+            ? $"Kalibráció kész – jóváhagyás a vezérlőablakban | DPI {_targetDpiScaleX * 100:0}% | korrekció {(_useDisplayScaling ? "BE" : "KI")}"
+            : _snapshot?.Ready == true ? "SÁRGA: elegendő minta. Vedd el az ujjad, majd nyomd meg a Rendben gombot!" : $"PIROS: várakozik | KÉK: érintés | SÁRGA: elegendő minta | DPI {_targetDpiScaleX * 100:0}% | korrekció {(_useDisplayScaling ? "BE" : "KI")}";
         if (_snapshot is null) return;
         var width = TargetsCanvas.ActualWidth;
         var height = TargetsCanvas.ActualHeight;
         if (width <= 0 || height <= 0) return;
         // The target area is centred inside the selected display. Never stretch calibration
         // geometry to the full display if the configured projection is smaller.
-        var targetWidth = width;
-        var targetHeight = height;
-        var offsetX = 0d;
-        var offsetY = 0d;
+        // Normal mode uses WPF's per-monitor DIP conversion. Diagnostic mode
+        // treats physical projection pixels as logical units to test DPI mismatch.
+        var targetWidth = _useDisplayScaling ? width : _projectionWidth;
+        var targetHeight = _useDisplayScaling ? height : _projectionHeight;
+        var offsetX = _useDisplayScaling ? 0d : (width - targetWidth) / 2;
+        var offsetY = _useDisplayScaling ? 0d : (height - targetHeight) / 2;
         var current = _snapshot.Points.FirstOrDefault(p => !p.Done);
         foreach (var point in _snapshot.Points)
         {
