@@ -196,7 +196,7 @@ function drawMascot(kind,r){
  ctx.beginPath();ctx.arc(0,7,3,0,Math.PI);ctx.stroke();
  ctx.restore();
 }
-function hit(ev){if(!started||paused||finished)return;let rect=canvas.getBoundingClientRect(),px=(ev.clientX-rect.left)*canvas.width/rect.width,py=(ev.clientY-rect.top)*canvas.height/rect.height,t=transform(),x=(px-t.ox)/t.scale,y=(py-t.oy)/t.scale;for(let i=balloons.length-1;i>=0;i--){let b=balloons[i];if(b.alive&&Math.hypot(x-b.x,y-b.y)<b.r*1.08){pop(b);break}}}
+function hit(ev){if(!started||paused||finished)return;let rect=canvas.getBoundingClientRect(),px=(ev.clientX-rect.left)*canvas.width/rect.width,py=(ev.clientY-rect.top)*canvas.height/rect.height,t=transform(),x=(px-t.ox)/t.scale,y=(py-t.oy)/t.scale;for(let i=balloons.length-1;i>=0;i--){let b=balloons[i];if(b.alive&&balloonContains(b,x,y)){pop(b);break}}}
 canvas.addEventListener('pointerdown',hit);
 function saveGameResult(){
  let ranked=mode==='coop'?[{name:'Közös csapat',score:players[0].score,color:0,hits:players[0].hits}]:[...players].sort((a,b)=>players.length===1?b.score-a.score:a.score-b.score);
@@ -225,17 +225,53 @@ function endTurn(){
  $('next').textContent='Új játék';
  $('next').onclick=()=>{$('between').classList.add('hide');$('menu').classList.remove('hide')};
 }
+// A rajzolás és a találatvizsgálat ugyanazt a képkockát, pozíciót és forgatást használja.
+const alphaCache=new WeakMap();
+function currentSprite(name){
+ const frames=animationArt[name],frame=frames?.[Math.floor(elapsed*8)%8];
+ const im=frame?.complete&&frame.naturalWidth?frame:art[name];
+ return im?.complete&&im.naturalWidth?im:null;
+}
+function balloonVisual(b){
+ const normal=['balloon_red','balloon_blue','balloon_green','balloon_yellow','balloon_purple','balloon_orange','balloon_cyan','balloon_pink'][b.owner%8];
+ const faces=['animal_cat','animal_bunny','animal_dog','animal_panda','animal_chick','animal_unicorn','animal_lion'];
+ let name=b.bomb?'special_bomb':b.mascot>=0?faces[(b.mascot+Math.floor(b.rotation*3))%faces.length]:normal;
+ if(!b.bomb&&b.owner>=8)name='balloon_red';
+ return {name,image:currentSprite(name),x:b.x+Math.sin(elapsed*1.6+b.wobble)*9,y:b.y,
+  w:b.r*2.45,h:b.r*2.65*settings().shape,angle:Math.sin(elapsed*b.spin+b.rotation)*.17,
+  hue:!b.bomb&&b.owner>=8?((b.owner*137.508)%360+10):null};
+}
+function spriteAlpha(image,x,y){
+ let data=alphaCache.get(image);
+ if(!data){
+  try{
+   const mask=document.createElement('canvas');mask.width=image.naturalWidth;mask.height=image.naturalHeight;
+   const m=mask.getContext('2d',{willReadFrequently:true});m.drawImage(image,0,0);
+   const rgba=m.getImageData(0,0,mask.width,mask.height).data;
+   const alpha=new Uint8Array(mask.width*mask.height);
+   for(let i=0;i<alpha.length;i++)alpha[i]=rgba[i*4+3];
+   data={width:mask.width,height:mask.height,alpha};alphaCache.set(image,data);
+  }catch{return false}
+ }
+ const ix=Math.floor(x*data.width),iy=Math.floor(y*data.height);
+ return ix>=0&&iy>=0&&ix<data.width&&iy<data.height&&data.alpha[iy*data.width+ix]>=48;
+}
+function balloonContains(b,x,y){
+ const v=balloonVisual(b),dx=x-v.x,dy=y-v.y,c=Math.cos(v.angle),s=Math.sin(v.angle);
+ const lx=(dx*c+dy*s)/v.w+.5,ly=(-dx*s+dy*c)/v.h+.5;
+ if(lx<0||lx>=1||ly<0||ly>=1)return false;
+ // Ha a képfájl hiányzik, ugyanazt az ellipszist vizsgáljuk, amit a tartalék rajzolás használ.
+ if(!v.image)return ((lx-.5)/(.93*b.r/v.w))**2+((ly-.5)/(settings().shape*b.r/v.h))**2<=1;
+ return spriteAlpha(v.image,lx,ly);
+}
 function drawBalloon(b){
- let c=b.bomb?'#303d56':palette[b.owner][1];
- let normal=['balloon_red','balloon_blue','balloon_green','balloon_yellow','balloon_purple','balloon_orange','balloon_cyan','balloon_pink'][b.owner%8];
- let faces=['animal_cat','animal_bunny','animal_dog','animal_panda','animal_chick','animal_unicorn','animal_lion'];
- let chosen=b.bomb?'special_bomb':b.mascot>=0?faces[(b.mascot+Math.floor(b.rotation*3))%faces.length]:normal;
- let sway=Math.sin(elapsed*b.spin+b.rotation)*.17;
- if(!b.bomb&&b.owner>=8)chosen='balloon_red';
- if(sprite(chosen,b.x+Math.sin(elapsed*1.6+b.wobble)*9,b.y,b.r*2.45,b.r*2.65*settings().shape,sway,
-  !b.bomb&&b.owner>=8?((b.owner*137.508)%360+10):null))return;
- ctx.save();ctx.translate(b.x+Math.sin(elapsed*1.6+b.wobble)*9,b.y);
- // Strings used to create long pale streaks near the edges; keep only a short subtle tail.
+ let c=b.bomb?'#303d56':palette[b.owner][1],v=balloonVisual(b);
+ if(v.image){
+  ctx.save();ctx.translate(v.x,v.y);ctx.rotate(v.angle);
+  if(v.hue!==null)ctx.filter='hue-rotate('+v.hue+'deg)';
+  ctx.drawImage(v.image,-v.w/2,-v.h/2,v.w,v.h);ctx.restore();return;
+ }
+ ctx.save();ctx.translate(v.x,v.y);
  ctx.strokeStyle='#29465b77';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(0,b.r*.95);
  ctx.quadraticCurveTo(7,b.r+15,-2,b.r+31);ctx.stroke();
  ctx.rotate(Math.sin(elapsed*b.spin+b.rotation)*.22);
