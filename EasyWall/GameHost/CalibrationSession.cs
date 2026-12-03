@@ -272,8 +272,7 @@ public sealed class CalibrationSession
             try
             {
                 var profile = JsonSerializer.Deserialize<CalibrationProfile>(File.ReadAllText(file));
-                if (profile is { Points.Length: 5 } && profile.LidarSerial == serial && profile.DisplayId == displayId
-                    && ProjectionCalibration.TryCreate(profile.Points) is not null)
+                if (profile is { Points.Length: 5 } && profile.LidarSerial == serial && profile.DisplayId == displayId)
                     results.Add((file, profile));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
@@ -288,15 +287,8 @@ public sealed class CalibrationSession
             if (_completed.Count != Targets.Length) throw new InvalidOperationException("Öt mérési pont szükséges.");
             points = _completed.ToArray();
         }
-        // Validate the actual four-corner homography, then independently check the centre.
-        var model = ProjectionCalibration.TryCreate(points)
-            ?? throw new InvalidOperationException("A sarokpontok nem adnak érvényes homográfiát.");
-        var center = points[4];
-        var estimated = model.Transform(center.Angle, center.Distance);
-        if (estimated is null || !double.IsFinite(estimated.Value.X) || !double.IsFinite(estimated.Value.Y))
-            throw new InvalidOperationException("Érvénytelen kalibráció.");
-        var error = Math.Sqrt(Math.Pow(estimated.Value.X - center.ScreenX, 2) + Math.Pow(estimated.Value.Y - center.ScreenY, 2));
-        if (error > 50) throw new InvalidOperationException($"A középponti hiba túl nagy: {error:0.0} px.");
+        // User may explicitly save even an inaccurate or degenerate calibration.
+        // Preserve the five raw measurements; runtime mapping is enabled only if solvable.
         if (learnedDistances is not null && learnedDistances.Length != 360)
             throw new ArgumentException("A tanult távolságoknak 360 eleműnek kell lenniük.", nameof(learnedDistances));
         if (string.IsNullOrWhiteSpace(serial) || string.IsNullOrWhiteSpace(displayId))
