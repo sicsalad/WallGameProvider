@@ -438,7 +438,7 @@ public partial class GameHostWindow : Window
     private static string GameVirtualUrl(Uri fileUri)
     {
         var gameId = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(fileUri.LocalPath));
-        return "https://easywall-games.local/" + Uri.EscapeDataString(gameId) + "/index.html";
+        return "https://easywall-games.local/" + Uri.EscapeDataString(gameId ?? string.Empty) + "/index.html";
     }
     private string? ActiveGameId()
     {
@@ -1002,7 +1002,7 @@ public partial class GameHostWindow : Window
                 {
                     _lidar.StopLearning();
                     if (_lidar.MeasuredAngleCount < 30)
-                        throw new InvalidOperationException($"Kevés háttérminta ({_lidar.LearnedAngleCount}/360 szög). Ellenőrizd a LiDAR-t és indítsd újra.");
+                        throw new InvalidOperationException($"Kevés valóban mért háttérszög ({_lidar.MeasuredAngleCount}/360). Ellenőrizd a LiDAR-t és indítsd újra.");
                     _calibration.Begin(_settings.ProjectionWidth, _settings.ProjectionHeight);
                     CalibrationStatus.Text = "Érintsd meg a piros pontot, tartsd ott az ujjad, majd vedd el.";
                 }
