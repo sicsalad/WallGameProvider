@@ -31,6 +31,9 @@ public partial class CalibrationProjectionWindow : Window
             if (dpi > 0) _targetDpiScaleX = _targetDpiScaleY = dpi / 96d;
             if (!SetWindowPos(hwnd, IntPtr.Zero, rect.X, rect.Y, rect.Width, rect.Height, 0x0004 | 0x0040))
                 throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+            var visualDpi = VisualTreeHelper.GetDpi(this);
+            _targetDpiScaleX = visualDpi.DpiScaleX;
+            _targetDpiScaleY = visualDpi.DpiScaleY;
             // WPF positions targets in DIPs; actual canvas dimensions are used so
             // per-monitor scaling is applied once by WPF, not multiplied again.
         };
