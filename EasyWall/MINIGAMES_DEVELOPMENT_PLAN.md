@@ -4,6 +4,11 @@
 > Forrás: `EasyWall/MiniGames/`; beépített HTML5/Canvas/WebView2; Windows 11 / .NET 10 WPF
 
 ## Implementáció állapota – ellenőrzőlista
+- [x] Csapatonként közös névsor: WPF „Csapattagok szerkesztése” ablak, egyedi nevek és színindexek, `Teams/<csapat>/Team.json` (maximum 100 fő).
+- [x] Játékonként és csapatonként külön JSON beállítás: `Teams/<csapat>/Settings/<játék>.json`; WebView2 kétirányú konfigurációüzenetek, automatikus mentés és következő indításkor visszatöltés.
+- [x] BalloonPop: lufiméret 50–500%, megjegyzett lufialak/robbanás és részvételi pipák; a nem kijelölt csapattagok nem játszanak, a névsor megmarad.
+- [x] FruitSlice, WhackAMole és BubblePop: WPF csapatnévsor és részvételi jelölők megjelenítése; jelenleg egy játékos pontozását támogatják körönként, több kiválasztásnál figyelmeztetnek.
+- [ ] Windows build, WebView2 vetített/nem vetített konfigurációüzenetek, csapatváltás, mentés/visszatöltés és 20 játékos gyakorlati tesztje.
 - [x] Lufipukkasztó beállítások: lufiméret (75–170%), magassági arány (65–115%), robbanási részecskék mérete/intenzitása (25–140%); alapértékek: 120%, 90%, 65%.
 - [x] Játékosok dinamikus hozzáadása és törlése (legfeljebb 100), 100 színválasztási lehetőség, görgethető teljes dobogó és részletes 1–N helyezés; egy közös többjátékos kör, színenként azonos számú tervezett lufi.
 - [x] Szebb, külön átlátszó SVG-felhő, madár, sas és sárkány; mozgásuk lebegéssel/szárnycsapás-jellegű torzítással animált. Új, 2560×1600 pixeles háttér-WebP betöltése, tartalék színátmenettel.
