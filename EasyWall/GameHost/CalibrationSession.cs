@@ -5,7 +5,7 @@ using EasyWall.RPLIDAR;
 namespace EasyWall.GameHost;
 
 public sealed record CalibrationTarget(int Number, string Label, double X, double Y, bool Done);
-public sealed record CalibrationSnapshot(bool Completed, string Description, IReadOnlyList<CalibrationTarget> Points, double? CenterErrorPixels = null, bool Touching = false, float? LiveAngle = null, float? LiveDistance = null, double? EstimatedX = null, double? EstimatedY = null, IReadOnlyList<CalibrationMeasurement>? Recorded = null);
+public sealed record CalibrationSnapshot(bool Completed, string Description, IReadOnlyList<CalibrationTarget> Points, double? CenterErrorPixels = null, bool Touching = false, bool Ready = false, int SampleCount = 0, float? LiveAngle = null, float? LiveDistance = null, double? EstimatedX = null, double? EstimatedY = null, IReadOnlyList<CalibrationMeasurement>? Recorded = null);
 public sealed record CalibrationMeasurement(int Number, double ScreenX, double ScreenY, float Angle, float Distance, int Samples);
 public sealed record CalibrationProfile(string LidarSerial, string DisplayId, DateTimeOffset SavedAt, CalibrationMeasurement[] Points, float?[]? LearnedDistances = null, int ProjectionWidth = 0, int ProjectionHeight = 0);
 
@@ -31,6 +31,8 @@ public sealed class CalibrationSession
     private int _width, _height;
     private bool _active;
     private bool _armed;
+    private bool _ready;
+    private const int RequiredSamples = 30;
     public bool Active { get { lock (_gate) return _active; } }
     public void Begin(int width, int height)
     {
@@ -38,7 +40,7 @@ public sealed class CalibrationSession
         lock (_gate)
         {
             _width = width; _height = height; _completed.Clear(); _samples.Clear();
-            _collecting = false; _active = true; _armed = false;
+            _collecting = false; _active = true; _armed = false; _ready = false;
             _ignoreUntil = DateTimeOffset.UtcNow; _waitingForFreshContact = false;
         }
     }
@@ -47,9 +49,32 @@ public sealed class CalibrationSession
         lock (_gate)
         {
             if (!_active || _completed.Count >= Targets.Length) return false;
-            _samples.Clear(); _collecting = false;
+            _samples.Clear(); _collecting = false; _ready = false;
             _armed = true;
             _ignoreUntil = DateTimeOffset.UtcNow.AddMilliseconds(450);
+            return true;
+        }
+    }
+    public bool ConfirmPoint()
+    {
+        lock (_gate)
+        {
+            if (!_active || !_armed || !_ready || _completed.Count >= Targets.Length || _samples.Count < RequiredSamples)
+                return false;
+            // Keep only samples near the LAST accepted observation, not the oldest or the centroid.
+            var last = _samples[^1];
+            var nearby = _samples.Where(p =>
+                Math.Abs(p.X - last.X) <= Math.Max(30, Math.Abs(last.X) * .10) &&
+                Math.Abs(p.Y - last.Y) <= Math.Max(30, Math.Abs(last.Y) * .10)).ToArray();
+            if (nearby.Length < RequiredSamples) return false;
+            var x = Median(nearby.Select(p => p.X));
+            var y = Median(nearby.Select(p => p.Y));
+            var target = Targets[_completed.Count];
+            _completed.Add(new CalibrationMeasurement(_completed.Count + 1,
+                target.X * _width, target.Y * _height,
+                (float)((Math.Atan2(y, x) * 180 / Math.PI + 360) % 360),
+                (float)Math.Sqrt(x * x + y * y), nearby.Length));
+            _armed = false; _ready = false; _collecting = false; _samples.Clear();
             return true;
         }
     }
@@ -62,6 +87,7 @@ public sealed class CalibrationSession
             if (_completed.Count > 0) _completed.RemoveAt(_completed.Count - 1);
             _collecting = false;
             _samples.Clear();
+            _ready = false;
             _armed = false;
             _waitingForFreshContact = false;
             _ignoreUntil = DateTimeOffset.UtcNow.AddMilliseconds(450);
@@ -98,17 +124,18 @@ public sealed class CalibrationSession
                 _contactStarted = now;
                 _contactStable = false;
             }
-            // Avoid accumulating unrelated foreground objects far from the active cluster.
+            // Accumulate across interruptions. Ignore outliers relative to the most recent accepted hit.
             if (_samples.Count > 0)
             {
-                var centroidX = _samples.Average(p => p.X);
-                var centroidY = _samples.Average(p => p.Y);
-                if (Math.Sqrt((x - centroidX) * (x - centroidX) + (y - centroidY) * (y - centroidY)) > 90) return;
+                var last = _samples[^1];
+                var allowed = Math.Max(30d, Math.Sqrt(last.X * last.X + last.Y * last.Y) * .10);
+                var dx = x - last.X; var dy = y - last.Y;
+                if (dx * dx + dy * dy > allowed * allowed) return;
             }
             _samples.Add((x, y));
             _contactLastAccepted = now;
-            if (_samples.Count >= 30 && now - _contactStarted >= TimeSpan.FromMilliseconds(700))
-                _contactStable = true;
+            _ready = _samples.Count >= RequiredSamples;
+            _contactStable = _ready;
             if (_samples.Count > 10000) _samples.RemoveRange(0, 1000);
             _lastHit = now;
         }
@@ -117,23 +144,9 @@ public sealed class CalibrationSession
     {
         lock (_gate)
         {
+            // Release changes the visual state but never auto-accepts a calibration point.
             if (_active && _collecting && DateTimeOffset.UtcNow - _lastHit > TimeSpan.FromMilliseconds(350))
-            {
-                if (_contactStable && _samples.Count >= 30)
-                {
-                    var x = Median(_samples.Select(p => p.X));
-                    var y = Median(_samples.Select(p => p.Y));
-                    var angle = (float)((Math.Atan2(y, x) * 180 / Math.PI + 360) % 360);
-                    var distance = (float)Math.Sqrt(x * x + y * y);
-                    var t = Targets[_completed.Count];
-                    _armed = false;
-                    _completed.Add(new CalibrationMeasurement(_completed.Count + 1,
-                        t.X * _width, t.Y * _height, angle, distance, _samples.Count));
-                }
-                _samples.Clear(); _collecting = false;
-                _waitingForFreshContact = false;
-                _ignoreUntil = DateTimeOffset.UtcNow.AddMilliseconds(350);
-            }
+                _collecting = false;
             var completed = _completed.Count == Targets.Length;
             var targets = Targets.Select((t, i) => new CalibrationTarget(i + 1, t.Label, t.X, t.Y, i < _completed.Count)).ToArray();
             var model = ProjectionCalibration.TryCreate(_completed);
@@ -147,9 +160,9 @@ public sealed class CalibrationSession
                 var distance = (float)Math.Sqrt(x * x + y * y);
                 var mapped = model?.Transform(angle, distance);
                 var estimate = mapped is { } pos ? $"({pos.X:0}, {pos.Y:0}) px [{model!.Mode}]" : "még nem számítható";
-                message = $"Pont {_completed.Count + 1}: stabil: {(_contactStable ? "igen" : "nem")} (min. 700 ms és 30 minta) | cél ({Targets[_completed.Count].X * _width:0}, {Targets[_completed.Count].Y * _height:0}) px | LiDAR ({x:0}, {y:0}) mm, {angle:0.0}°, {distance:0} mm | becsült képernyő: {estimate} | minták: {_samples.Count}";
+                message = $"Pont {_completed.Count + 1}: {(_ready ? "KÉSZ – vedd el az ujjad és nyomd meg a Rendben gombot" : "mérés folyamatban")} ({_samples.Count}/{RequiredSamples} gyűjtött minta) | cél ({Targets[_completed.Count].X * _width:0}, {Targets[_completed.Count].Y * _height:0}) px | LiDAR ({x:0}, {y:0}) mm, {angle:0.0}°, {distance:0} mm | becsült képernyő: {estimate} | minták: {_samples.Count}";
             }
-            else message = completed ? "Mind az öt pont rögzítve." : !_armed ? $"Pont {_completed.Count + 1}/5: kattints a Pont mérésének indítása gombra." : $"Pont {_completed.Count + 1}/5: érintsd meg a piros pontot, majd engedd el.";
+            else message = completed ? "Mind az öt pont rögzítve." : !_armed ? $"Pont {_completed.Count + 1}/5: kattints a Pont mérésének indítása gombra." : _ready ? $"Pont {_completed.Count + 1}/5: {_samples.Count} minta kész. Vedd el az ujjad, majd nyomd meg a Rendben gombot." : $"Pont {_completed.Count + 1}/5: {_samples.Count}/{RequiredSamples} minta; érintsd meg a célpontot.";
             double? centerError = null;
             if (model is not null)
             {
@@ -167,7 +180,7 @@ public sealed class CalibrationSession
             }
             float? liveAngle = null, liveDistance = null;
             double? estimatedX = null, estimatedY = null;
-            if (_collecting && _samples.Count > 0)
+            if (_samples.Count > 0)
             {
                 var sx = Median(_samples.Select(p => p.X));
                 var sy = Median(_samples.Select(p => p.Y));
@@ -179,7 +192,7 @@ public sealed class CalibrationSession
                 }
             }
             return new CalibrationSnapshot(completed, message, targets, centerError,
-                _collecting && _samples.Count > 0, liveAngle, liveDistance, estimatedX, estimatedY, _completed.ToArray());
+                _collecting && _samples.Count > 0, _ready, _samples.Count, liveAngle, liveDistance, estimatedX, estimatedY, _completed.ToArray());
         }
     }
     private static double Median(IEnumerable<double> values)
