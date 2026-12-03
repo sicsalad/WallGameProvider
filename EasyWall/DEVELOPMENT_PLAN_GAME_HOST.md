@@ -12,6 +12,9 @@
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] Kalibráció mentésekor a manuális LiDAR érzékelési keret mind a négy előjeles határát (bal/jobb/fent/lent) is tároljuk, betöltéskor a csúszkák és az érzékelő szűrő értékei visszaállnak; régi mentéseknél ±6000 mm alapérték.
+- [x] Kapcsolható DPI-korrekció a vetített kalibrációs célpontoknál: BE = WPF DPI-korrigált, KI = fizikai pixeles diagnosztikai pozicionálás; az üzemmód kalibrációs profilonként mentve és betöltve.
+- [ ] Valós többmonitoros Windows teszt a DPI BE/KI kalibrációs pontok helyével és LiDAR-találatokkal, különösen 150%-os célkijelzőn.
 - [x] LiDAR játék-kattintás automatikus bekapcsolása működő szkennelés és kiszámítható, betöltött vagy frissen elfogadott kalibráció esetén; hibás transzformációnál kikapcsolva marad.
 - [x] Ismételt „LiDAR BE” nem törli a már aktív kalibrációt; kalibrálás alatt és leállított LiDAR-nál érintés továbbra is tiltott.
 - [ ] Windows/LiDAR hardverteszt az automatikus bekapcsolási sorrendekre.
