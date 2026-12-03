@@ -18,7 +18,7 @@ button{background:#ffd264;color:#172c47;font-weight:800;border:0;cursor:pointer;
 .podium-step{width:100%;display:flex;align-items:flex-start;justify-content:center;padding-top:12px;font-size:32px;font-weight:900;border-radius:12px 12px 0 0}
 .podium-step.first{height:130px;background:linear-gradient(#ffe69a,#dca52c);color:#543b07}
 .podium-step.second{height:95px;background:linear-gradient(#e4effa,#90a8bd);color:#34445c}
-.podium-step.third{height:70px;background:linear-gradient(#f2c99e,#b87948);color:#563519}.podium-step.other{background:linear-gradient(#7a9ac5,#3b557e);color:#fff}.setting{min-width:190px;flex:1}.setting output{font-weight:800;color:#ffdc81}.setting input{width:100%;accent-color:#ffd264}.player button{padding:8px 12px}.ranking{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:7px;margin:14px 0}.ranking div{padding:7px;background:#ffffff16;border-radius:8px}
+.podium-step.third{height:70px;background:linear-gradient(#f2c99e,#b87948);color:#563519}.podium-step.other{background:linear-gradient(#7a9ac5,#3b557e);color:#fff}.setting{min-width:190px;flex:1}.setting output{font-weight:800;color:#ffdc81}.setting input{width:100%;accent-color:#ffd264}.player button{padding:8px 12px}.player .participate{width:20px;height:20px;accent-color:#ffd264;flex:none}.player.inactive{opacity:.52}.ranking{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:7px;margin:14px 0}.ranking div{padding:7px;background:#ffffff16;border-radius:8px}
 .result-details{font-size:14px;line-height:1.6;color:#e3efff}
 #hud{position:absolute;top:10px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
 #score{max-width:85vw;max-height:24vh;overflow:auto;line-height:1.6}#hud .chip{background:#09223cbd;border:1px solid #92c3eb80;border-radius:14px;padding:9px 14px;font-weight:800;text-shadow:0 1px #000}
@@ -32,7 +32,7 @@ button{background:#ffd264;color:#172c47;font-weight:800;border:0;cursor:pointer;
 <div class="row"><button id="addPlayer" type="button">+ Játékos hozzáadása</button><span id="playerCount" class="small"></span></div>
 <div class="row"><label>Játékmód<select id="mode"><option value="versus">Verseny – legkevesebb találat nyer</option><option value="coop">Kooperatív – közös pontgyűjtés</option></select></label>
 <label>Időtartam<select id="duration"><option value="60">1 perc</option><option value="120">2 perc</option><option value="300">5 perc</option><option value="600">10 perc</option></select></label></div>
-<div class="row"><label class="setting">Lufiméret: <output id="sizeValue">120%</output><input id="balloonSize" type="range" min="75" max="170" value="120" step="5"></label><label class="setting">Lufi alakja: <output id="shapeValue">90%</output><input id="balloonShape" type="range" min="65" max="115" value="90" step="5"></label><label class="setting">Robbanás mérete: <output id="burstValue">65%</output><input id="burstSize" type="range" min="25" max="140" value="65" step="5"></label></div>
+<div class="row"><label class="setting">Lufiméret: <output id="sizeValue">120%</output><input id="balloonSize" type="range" min="50" max="500" value="120" step="5"></label><label class="setting">Lufi alakja: <output id="shapeValue">90%</output><input id="balloonShape" type="range" min="65" max="115" value="90" step="5"></label><label class="setting">Robbanás mérete: <output id="burstValue">65%</output><input id="burstSize" type="range" min="25" max="140" value="65" step="5"></label></div>
 <div id="players"></div><p class="small">Versenyben mindenki egyszerre játszik, és az eltalált szín tulajdonosának nő a pontja. A legkevesebb pont nyer. Kooperatív módban közösen pukkasztjátok a sokszínű lufikat.</p>
 <button id="start">Játék indítása</button></div></div>
 <div id="between" class="overlay hide"><div class="panel"><h1 id="betweenTitle"></h1><p id="betweenText"></p><div id="podium" class="podium hide"></div><div id="resultDetails" class="result-details"></div><button id="next">Következő játékos</button></div></div>
@@ -59,30 +59,57 @@ function sprite(name,x,y,w,h,angle=0,hue=null){let frame=animationArt[name]?.[Ma
 
 let players=[],turn=0,mode="versus",duration=60,spawnRate=2.4,remaining=60,started=false,paused=false,finished=false,balloons=[],particles=[],scenery=[],spawnIndex=0,elapsed=0,last=0,seed=1;
 function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
-let playerSequence=0;
-function addPlayer(name='',selectedColor=null){
+let playerSequence=0,managedRoster=false,teamConfigLoaded=false,gameTeam='';
+function addPlayer(name='',selectedColor=null,participating=true){
  const container=$('players');if(container.children.length>=100){alert('Legfeljebb 100 játékos adható hozzá.');return}
- let row=document.createElement('div');row.className='player';
+ let row=document.createElement('div');row.className='player';let checked=document.createElement('input');checked.type='checkbox';checked.className='participate';checked.checked=participating;checked.title='Részt vesz ebben a játékban';checked.onchange=()=>{row.classList.toggle('inactive',!checked.checked);savePreferences()};row.classList.toggle('inactive',!participating);
  let id=playerSequence++;
  let input=document.createElement('input');input.placeholder='Játékos neve';input.value=name||'Játékos '+(container.children.length+1);input.maxLength=24;
  let color=document.createElement('select');color.setAttribute('aria-label','Játékos színe');
  palette.forEach((p,j)=>{let o=document.createElement('option');o.value=j;o.textContent=p[0];o.style.color=p[1];color.append(o)});
  color.value=selectedColor??Array.from({length:palette.length},(_,i)=>i).find(i=>![...container.children].some(r=>+r.querySelector('select').value===i))??0;
- let remove=document.createElement('button');remove.type='button';remove.textContent='✕';remove.title='Játékos eltávolítása';remove.onclick=()=>{if(container.children.length>1){row.remove();updatePlayerCount()}};
- row.append(input,color,remove);container.append(row);updatePlayerCount();
+ let remove=document.createElement('button');remove.type='button';remove.textContent='✕';remove.title='Játékos eltávolítása';remove.onclick=()=>{if(container.children.length>1){row.remove();updatePlayerCount();savePreferences()}};
+ row.append(checked,input,color,remove);container.append(row);updatePlayerCount();
 }
-function updatePlayerCount(){$('playerCount').textContent=$('players').children.length+' játékos'}
-$('addPlayer').onclick=()=>addPlayer();addPlayer();addPlayer();
+function updatePlayerCount(){$('playerCount').textContent=$('players').children.length+' csapattag · '+[...$('players').children].filter(r=>r.querySelector('.participate').checked).length+' aktív'}
+$('addPlayer').onclick=()=>{addPlayer();savePreferences()};addPlayer();addPlayer();
 for(let [id,out] of [['balloonSize','sizeValue'],['balloonShape','shapeValue'],['burstSize','burstValue']]){
- let input=$(id);input.oninput=()=>$(out).textContent=input.value+'%';
+ let input=$(id);input.oninput=()=>{$(out).textContent=input.value+'%';savePreferences()};
 }
 function settings(){return {size:+$('balloonSize').value/100,shape:+$('balloonShape').value/100,burst:+$('burstSize').value/100}}
+function savePreferences(){
+ if(!teamConfigLoaded)return;
+ let message={type:'game-settings',balloonSize:+$('balloonSize').value,balloonShape:+$('balloonShape').value,burstSize:+$('burstSize').value,
+ selectedPlayers:[...$('players').children].filter(r=>r.querySelector('.participate').checked).map(r=>r.querySelector('input:not([type=checkbox])').value.trim())};
+ if(window.chrome?.webview)window.chrome.webview.postMessage(message);
+ else try{localStorage.setItem('EasyWall.BalloonPop.'+(gameTeam||'helyi'),JSON.stringify(message))}catch{}
+}
+function applyTeamConfiguration(config){
+ gameTeam=config.team||'';managedRoster=Array.isArray(config.players)&&config.players.length>0;
+ if(gameTeam)$('team').value=gameTeam;
+ if(managedRoster){
+   let container=$('players');container.replaceChildren();playerSequence=0;
+   let selected=Array.isArray(config.selectedPlayers)?config.selectedPlayers:[];
+   for(let p of config.players)addPlayer(p.name,p.color,selected.length===0||selected.includes(p.name));
+   $('addPlayer').classList.add('hide');
+   for(let row of container.children){row.querySelector('input:not([type=checkbox])').readOnly=true;row.querySelector('select').disabled=true;row.querySelector('button').classList.add('hide')}
+ }
+ if(config.settings){
+   for(let [key,id,out,min,max] of [['balloonSize','balloonSize','sizeValue',50,500],['balloonShape','balloonShape','shapeValue',65,115],['burstSize','burstSize','burstValue',25,140]]){
+     let value=Number(config.settings[key]);if(Number.isFinite(value))$(id).value=Math.max(min,Math.min(max,value));
+     $(out).textContent=$(id).value+'%';
+   }
+ }
+ teamConfigLoaded=true;updatePlayerCount();
+}
+if(window.chrome?.webview)window.chrome.webview.addEventListener('message',e=>{if(e.data?.type==='team-config')applyTeamConfiguration(e.data)});
+else{try{let stored=localStorage.getItem('EasyWall.BalloonPop.helyi');if(stored)applyTeamConfiguration({settings:JSON.parse(stored)})}catch{}teamConfigLoaded=true}
 function fit(){let dpr=Math.min(devicePixelRatio||1,2),width=innerWidth,height=innerHeight;canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);let ratio=width/height,ideal=W/H;if(ratio>ideal){let scale=height/H;ctx.setTransform(scale*dpr,0,0,scale*dpr,(width-H*ideal)*dpr/2,0)}else{let scale=width/W;ctx.setTransform(scale*dpr,0,0,scale*dpr,0,(height-width/ideal)*dpr/2)}} 
 // Draw in a fixed 1280x800 logical world, preserving 16:10 without stretching.
 function transform(){let scale=Math.min(canvas.width/W,canvas.height/H),ox=(canvas.width-W*scale)/2,oy=(canvas.height-H*scale)/2;ctx.setTransform(scale,0,0,scale,ox,oy);return {scale,ox,oy}}
 addEventListener('resize',()=>{canvas.width=Math.round(innerWidth*Math.min(devicePixelRatio||1,2));canvas.height=Math.round(innerHeight*Math.min(devicePixelRatio||1,2))});dispatchEvent(new Event('resize'));
 function startTurn(){seed=0x5EED1234;turn=Math.max(0,turn);remaining=duration;elapsed=0;spawnIndex=0;balloons=[];particles=[];scenery=[];started=true;paused=false;finished=false;$('menu').classList.add('hide');$('between').classList.add('hide');$('hud').classList.remove('hide');$('pause').textContent='Szünet';updateHud()}
-function start(){players=[...$('players').children].map((row,i)=>({name:row.querySelector('input').value.trim()||'Játékos '+(i+1),color:+row.querySelector('select').value,score:0,hits:0,own:0}));let n=players.length;if(new Set(players.map(p=>p.color)).size!==n){alert('Minden játékos különböző lufiszínt válasszon!');return}mode=$('mode').value;duration=+$('duration').value;spawnRate=mode==='versus'&&n>1?Math.ceil(duration*2.4/n)*n/duration:2.4;turn=0;startTurn()}
+function start(){players=[...$('players').children].filter(row=>row.querySelector('.participate').checked).map((row,i)=>({name:row.querySelector('input:not([type=checkbox])').value.trim()||'Játékos '+(i+1),color:+row.querySelector('select').value,score:0,hits:0,own:0}));let n=players.length;if(!n){alert('Legalább egy résztvevőt pipálj be!');return}savePreferences();if(new Set(players.map(p=>p.color)).size!==n){alert('Minden játékos különböző lufiszínt válasszon!');return}mode=$('mode').value;duration=+$('duration').value;spawnRate=mode==='versus'&&n>1?Math.ceil(duration*2.4/n)*n/duration:2.4;turn=0;startTurn()}
 $('start').onclick=start;$('next').onclick=()=>{turn++;startTurn()};$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Folytatás':'Szünet'};
 function updateHud(){$('score').textContent=mode==='coop'||players.length===1 ? 'Közös pont: '+players[0].score+' · '+players[0].hits+' lufi' : players.map(p=>p.name+': '+p.score).join('  ·  ');let s=Math.max(0,Math.ceil(remaining));$('timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function spawn(){
