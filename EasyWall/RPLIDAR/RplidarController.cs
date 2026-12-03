@@ -31,6 +31,7 @@ public sealed class RplidarController : IRplidarController
     public float?[] GetLearnedDistances() => _learning.Snapshot();
     public float?[] GetLearningPreview() => _learning.LearningPreview();
     public int LearningAngleCount => _learning.LearningAngleCount;
+    public int MeasuredAngleCount => _learning.MeasuredAngleCount;
     public void LoadLearnedDistances(float?[] distances)
     {
         ThrowIfDisposed();
