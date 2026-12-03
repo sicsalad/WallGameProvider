@@ -29,6 +29,8 @@ public sealed class RplidarController : IRplidarController
     public int LearnedAngleCount => _learning.LearnedAngleCount;
     public float DeviationThresholdPercent { get => _learning.ThresholdPercent; set => _learning.ThresholdPercent = value; }
     public float?[] GetLearnedDistances() => _learning.Snapshot();
+    public float?[] GetLearningPreview() => _learning.LearningPreview();
+    public int LearningAngleCount => _learning.LearningAngleCount;
     public void LoadLearnedDistances(float?[] distances)
     {
         ThrowIfDisposed();
