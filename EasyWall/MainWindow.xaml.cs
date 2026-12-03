@@ -618,11 +618,12 @@ public partial class MainWindow : Window
             }
         }
         RadarLearnedShape.Points = learnedPoints;
+        RadarLearnedShape.IsHitTestVisible = false;
 
         if (_lidar?.EnableDistanceMap != true)
         {
             RadarShape.Points.Clear();
-            RadarInfoText.Text = $"Zöld térkép kikapcsolva | tanult: {learnedPoints.Count}/360 fok";
+            RadarInfoText.Text = $"Élő térkép KI (jelöld be a 360°-os távolságtérképet) | tanult: {learnedPoints.Count}/360 fok | LiDAR: {_lidar?.State.ToString() ?? "nincs csatlakoztatva"}";
             return;
         }
         var measurements = _lidar.GetLastCompleteRevolution()
@@ -636,7 +637,7 @@ public partial class MainWindow : Window
             points.Add(new Point(cx + r * Math.Cos(a), cy - r * Math.Sin(a)));
         }
         RadarShape.Points = points;
-        RadarInfoText.Text = $"Zöld: {measurements.Length} pont | fehér: {learnedPoints.Count} fok | skála: {_maxRange:0} mm";
+        RadarInfoText.Text = $"Zöld: {measurements.Length} pont | fehér: {learnedPoints.Count} fok | skála: {_maxRange:0} mm | LiDAR: {_lidar?.State.ToString() ?? "nincs csatlakoztatva"}" + (measurements.Length < 30 ? " | Kevés mérési pont: ellenőrizd a portot, a szkennelést és a térkép kapcsolót." : "");
     }
 
     private static void Circle(System.Windows.Shapes.Ellipse ellipse, double cx, double cy, double r)
