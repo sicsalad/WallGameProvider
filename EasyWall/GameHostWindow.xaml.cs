@@ -129,6 +129,7 @@ public partial class GameHostWindow : Window
             _settings.TargetDisplayId = selected;
             RefreshDisplayList();
             UpdateFullDisplayProjectionFields();
+            RefreshActiveCalibrationGeometry();
             var target = _displays.FirstOrDefault(d => d.Id == selected);
             if ((target is null || !target.Online) && (_webProjection is not null || _externalGame.IsRunning || _projectionCalibration is not null))
             {
@@ -193,17 +194,7 @@ public partial class GameHostWindow : Window
             if (!int.TryParse(ProjectionOffsetX.Text, out var ox) || !int.TryParse(ProjectionOffsetY.Text, out var oy))
                 throw new ArgumentException("Érvénytelen vetítési X/Y eltolás.");
             _settings.ProjectionOffsetX = ox; _settings.ProjectionOffsetY = oy;
-            if (_activeProfile is { ProjectionWidth: > 0, ProjectionHeight: > 0 } savedProfile
-                && (savedProfile.ProjectionWidth != pw || savedProfile.ProjectionHeight != ph))
-            {
-                _activeCalibration = null;
-                _activeProfile = null;
-                _touchEnabled = false;
-                _touch.Reset();
-                _externalGame.ReleasePointer();
-                LidarGameClicksCheck.IsChecked = false;
-                LidarStatus.Text = "A vetítési méret megváltozott: új LiDAR-kalibráció szükséges.";
-            }
+            // Same-aspect resolution changes preserve calibration after rescaling.
             _settings.MouseMode = (ExternalMouseMode)Math.Clamp(ExternalMouseModeCombo.SelectedIndex, 0, 1);
             _externalGame.MouseMode = _settings.MouseMode;
             _settings.PreviewMode = (ImageFitMode)Math.Max(0, PreviewMode.SelectedIndex);
@@ -213,6 +204,7 @@ public partial class GameHostWindow : Window
                 && DisplayCombo.SelectedItem is DisplayProfile activeDisplay)
                 ProjectionGeometry.Placement(activeDisplay, pw, ph, ox, oy);
             _settings.Save();
+            RefreshActiveCalibrationGeometry();
             ApplyPreviewStretch();
             ApplyProjectionToRunningGame();
             GameStatus.Text = "Beállítások mentve, a vetítési geometria alkalmazva.";
@@ -839,6 +831,39 @@ public partial class GameHostWindow : Window
             LidarGameClicksCheck.IsChecked = true;
         }
     }
+    // Keep saved LiDAR polar measurements intact; only rescale their screen coordinates.
+    // Reuse is safe for the same physical projection with an unchanged aspect ratio.
+    private ProjectionCalibration? CreateCalibrationForCurrentProjection(CalibrationProfile profile)
+    {
+        if (profile.ProjectionWidth <= 0 || profile.ProjectionHeight <= 0)
+            return ProjectionCalibration.TryCreate(profile.Points); // Legacy profile.
+        if (!int.TryParse(ProjectionW.Text, out var width) || !int.TryParse(ProjectionH.Text, out var height)
+            || width <= 0 || height <= 0) return null;
+        var sourceAspect = (double)profile.ProjectionWidth / profile.ProjectionHeight;
+        var targetAspect = (double)width / height;
+        if (Math.Abs(sourceAspect / targetAspect - 1) > 0.005) return null;
+        var scaleX = (double)width / profile.ProjectionWidth;
+        var scaleY = (double)height / profile.ProjectionHeight;
+        return ProjectionCalibration.TryCreate(profile.Points.Select(p => p with
+        {
+            ScreenX = p.ScreenX * scaleX,
+            ScreenY = p.ScreenY * scaleY
+        }).ToArray());
+    }
+    private void RefreshActiveCalibrationGeometry()
+    {
+        if (_activeProfile is null) return;
+        _activeCalibration = CreateCalibrationForCurrentProjection(_activeProfile);
+        if (_activeCalibration is null)
+        {
+            LidarGameClicksCheck.IsChecked = false;
+            _touchEnabled = false;
+            _touch.Reset();
+            _externalGame.ReleasePointer();
+            LidarStatus.Text = "A mentett kalibráció képaránya eltér vagy nem számítható. Új kalibráció szükséges.";
+        }
+        else EnableLidarClicksIfCalibrated();
+    }
     private void ApplySavedCalibrationOptions(CalibrationProfile profile)
     {
         LidarLeftLimit.Value = Math.Clamp(profile.LeftLimit, -6000f, 6000f);
@@ -857,7 +882,7 @@ public partial class GameHostWindow : Window
             if (SavedCalibrationCombo.Items.Count == 0) RefreshSavedCalibrations();
             var profile = (SavedCalibrationCombo.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as CalibrationProfile
                 ?? throw new InvalidOperationException("Válassz ki egy mentett kalibrációt a legördülő listából.");
-            _activeCalibration = ProjectionCalibration.TryCreate(profile.Points);
+            _activeCalibration = CreateCalibrationForCurrentProjection(profile);
             _activeProfile = profile;
             ApplySavedCalibrationOptions(profile);
             _sonarDisplayRange = Math.Max(1000d, profile.LearnedDistances?.Where(x => x is > 0).Select(x => (double)x!.Value).DefaultIfEmpty(6000d).Max() * 1.08 ?? 6000d);
@@ -1030,8 +1055,8 @@ public partial class GameHostWindow : Window
                 var mapped = _activeCalibration.Transform(hit.Angle, hit.Distance);
                 if (mapped is { } p && (_externalGame.IsRunning || _webProjection is not null))
                 {
-                    var width = _activeProfile.ProjectionWidth > 0 ? _activeProfile.ProjectionWidth : _settings.ProjectionWidth;
-                    var height = _activeProfile.ProjectionHeight > 0 ? _activeProfile.ProjectionHeight : _settings.ProjectionHeight;
+                    var width = _settings.ProjectionWidth;
+                    var height = _settings.ProjectionHeight;
                     if (width > 0 && height > 0 && p.X >= 0 && p.X < width && p.Y >= 0 && p.Y < height)
                     {
                         if (_webProjection is not null)
@@ -1316,7 +1341,7 @@ public partial class GameHostWindow : Window
                 (float)LidarTopLimit.Value, (float)LidarBottomLimit.Value,
                 UseDisplayScalingCheck.IsChecked == true);
             var profile = CalibrationSession.ListSaved(_lidar.SerialNumber, _settings.TargetDisplayId).FirstOrDefault().Profile;
-            _activeCalibration = profile is null ? null : ProjectionCalibration.TryCreate(profile.Points);
+            _activeCalibration = profile is null ? null : CreateCalibrationForCurrentProjection(profile);
             _activeProfile = profile;
             if (profile is not null) ApplySavedCalibrationOptions(profile);
             _calibration.Cancel();
