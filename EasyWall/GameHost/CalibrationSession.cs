@@ -23,6 +23,8 @@ public sealed class CalibrationSession
     private readonly List<(double X, double Y)> _samples = [];
     private DateTimeOffset _lastHit;
     private bool _collecting;
+    private DateTimeOffset _ignoreUntil;
+    private bool _waitingForFreshContact;
     private int _width, _height;
     private bool _active;
     public bool Active { get { lock (_gate) return _active; } }
@@ -33,6 +35,7 @@ public sealed class CalibrationSession
         {
             _width = width; _height = height; _completed.Clear(); _samples.Clear();
             _collecting = false; _active = true;
+            _ignoreUntil = DateTimeOffset.UtcNow; _waitingForFreshContact = false;
         }
     }
     public bool RetryLastPoint()
@@ -43,6 +46,8 @@ public sealed class CalibrationSession
             if (_completed.Count > 0) _completed.RemoveAt(_completed.Count - 1);
             _collecting = false;
             _samples.Clear();
+            _waitingForFreshContact = false;
+            _ignoreUntil = DateTimeOffset.UtcNow.AddMilliseconds(450);
             return true;
         }
     }
@@ -58,6 +63,18 @@ public sealed class CalibrationSession
             var x = e.DistanceMillimeters * Math.Cos(angle);
             var y = e.DistanceMillimeters * Math.Sin(angle);
             var now = DateTimeOffset.UtcNow;
+            if (now < _ignoreUntil) return;
+            // Do not accept a touch close to any already calibrated point.
+            // A new target requires a genuinely different physical LiDAR position.
+            foreach (var previous in _completed)
+            {
+                var oldAngle = previous.Angle * Math.PI / 180d;
+                var oldX = previous.Distance * Math.Cos(oldAngle);
+                var oldY = previous.Distance * Math.Sin(oldAngle);
+                var dx = x - oldX; var dy = y - oldY;
+                if (dx * dx + dy * dy < 120d * 120d) return;
+            }
+            if (_waitingForFreshContact) return;
             if (!_collecting)
             {
                 _collecting = true; _samples.Clear();
@@ -91,6 +108,8 @@ public sealed class CalibrationSession
                         t.X * _width, t.Y * _height, angle, distance, _samples.Count));
                 }
                 _samples.Clear(); _collecting = false;
+                _waitingForFreshContact = false;
+                _ignoreUntil = DateTimeOffset.UtcNow.AddMilliseconds(350);
             }
             var completed = _completed.Count == Targets.Length;
             var targets = Targets.Select((t, i) => new CalibrationTarget(i + 1, t.Label, t.X, t.Y, i < _completed.Count)).ToArray();
