@@ -256,7 +256,7 @@ function spriteAlpha(image,x,y){
    const alpha=new Uint8Array(mask.width*mask.height);
    let visible=0;
    for(let i=0;i<alpha.length;i++){
-    alpha[i]=rgba[i*4+3];if(alpha[i]>=48)visible++;
+    alpha[i]=rgba[i*4+3];if(alpha[i]>0)visible++;
    }
    if(!visible){alphaCache.set(image,{unavailable:true});return null}
    data={width:mask.width,height:mask.height,alpha};
@@ -269,7 +269,7 @@ function spriteAlpha(image,x,y){
  }
  if(data.unavailable)return null;
  const ix=Math.floor(x*data.width),iy=Math.floor(y*data.height);
- return ix>=0&&iy>=0&&ix<data.width&&iy<data.height&&data.alpha[iy*data.width+ix]>=48;
+ return ix>=0&&iy>=0&&ix<data.width&&iy<data.height&&data.alpha[iy*data.width+ix]>0;
 }
 function balloonContains(b,x,y){
  // A kattintást a ténylegesen kirajzolt sprite lokális képpont-koordinátájába forgatjuk vissza.
