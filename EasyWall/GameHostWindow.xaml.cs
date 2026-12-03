@@ -19,6 +19,10 @@ public partial class GameHostWindow : Window
     private MainWindow? _lidarControllerWindow;
     private readonly CalibrationSession _calibration = new();
     private readonly LidarTouchDetector _touch = new();
+    private readonly object _lidarDiagnosticsGate = new();
+    private RplidarDeviationEventArgs? _lastLidarDeviation;
+    private DateTimeOffset _lastLidarDeviationAt;
+    private long _lidarDeviationCount;
     private CalibrationProfile? _activeProfile;
     private WebProjectionWindow? _webProjection;
     private bool _webCaptureBusy;
@@ -817,6 +821,12 @@ public partial class GameHostWindow : Window
     private void OnDeviation(object? sender, RplidarDeviationEventArgs e)
     {
         // Scan callbacks run on a worker thread: never read WPF controls here.
+        lock (_lidarDiagnosticsGate)
+        {
+            _lastLidarDeviation = e;
+            _lastLidarDeviationAt = DateTimeOffset.UtcNow;
+            _lidarDeviationCount++;
+        }
         if (_calibration.Active) _calibration.Observe(e);
         else if (_touchEnabled) _touch.Observe(e);
     }
@@ -874,6 +884,7 @@ public partial class GameHostWindow : Window
     }
     private void Tick()
     {
+        UpdateLidarDiagnostics();
         if (_externalGame.HasExited)
         {
             _externalGame.ReleaseExitedProcess();
@@ -994,6 +1005,45 @@ public partial class GameHostWindow : Window
             }
             DrawCalibration();
         }
+    }
+    private void UpdateLidarDiagnostics()
+    {
+        if (LidarLiveDiagnostics is null) return;
+        var lidar = _lidar;
+        if (lidar is null)
+        {
+            LidarLiveDiagnostics.Text = "LiDAR: nincs csatlakoztatva.";
+            return;
+        }
+        RplidarDeviationEventArgs? last;
+        DateTimeOffset at;
+        long count;
+        lock (_lidarDiagnosticsGate)
+        {
+            last = _lastLidarDeviation;
+            at = _lastLidarDeviationAt;
+            count = _lidarDeviationCount;
+        }
+        var learning = lidar.IsLearning;
+        var baseline = lidar.GetLearnedDistances();
+        var covered = baseline.Count(x => x is > 0);
+        var source = learning ? "MOST TANUL (korábbi referencia törölve)"
+            : covered > 0 ? "aktív tanult referencia (lehet korábban betöltött)" : "NINCS tanult referencia";
+        var coverage = learning ? lidar.LearningAngleCount : covered;
+        var status = $"LiDAR: {lidar.State} | Háttér: {source} | szögek: {coverage}/360 | küszöb: {lidar.DeviationThresholdPercent:0.##}% | eltérések: {count}";
+        if (last is not null)
+        {
+            var age = DateTimeOffset.UtcNow - at;
+            var model = _calibration.Active
+                ? ProjectionCalibration.TryCreate(_calibration.Snapshot().Recorded ?? Array.Empty<CalibrationMeasurement>())
+                : _activeCalibration;
+            var xy = model?.Transform(last.AngleDegrees, last.DistanceMillimeters);
+            status += $"\\nUtolsó érzékelés ({age.TotalSeconds:0.0} s): {last.AngleDegrees:0.0}° / {last.DistanceMillimeters:0} mm"
+                + $" | háttér: {last.ReferenceDistanceMillimeters:0} mm | eltérés: {last.DifferenceMillimeters:0} mm ({last.DifferencePercent:0.0}%)"
+                + (xy is { } p ? $" | képernyő: {p.X:0}, {p.Y:0} px" : " | képernyő: még nincs kalibrálva");
+        }
+        else status += "\\nMég nincs küszöböt átlépő érzékelés.";
+        LidarLiveDiagnostics.Text = status;
     }
     private void DrawCalibration()
     {
