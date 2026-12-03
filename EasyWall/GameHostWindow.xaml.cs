@@ -861,6 +861,16 @@ public partial class GameHostWindow : Window
         if (_calibration.Active) _calibration.Observe(e);
         else if (_touchEnabled) _touch.Observe(e);
     }
+    private void CalibrationSamplesSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (CalibrationSamplesLabel is not null) CalibrationSamplesLabel.Text = $"{e.NewValue:0}";
+        if (_calibration is not null) _calibration.RequiredSamples = (int)Math.Round(e.NewValue);
+    }
+    private void CalibrationZoomSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (CalibrationZoomLabel is not null) CalibrationZoomLabel.Text = $"{e.NewValue:0.0}×";
+        if (CalibrationCanvas is not null) DrawCalibration();
+    }
     private void ConfirmCalibrationPoint_Click(object sender, RoutedEventArgs e)
     {
         if (_calibration.ConfirmPoint())
@@ -868,7 +878,7 @@ public partial class GameHostWindow : Window
             ConfirmCalibrationPointButton.IsEnabled = false;
             CalibrationStatus.Text = "Pont rögzítve. A következő méréshez nyomd meg a Pont mérésének indítása gombot.";
         }
-        else CalibrationStatus.Text = "A ponthoz még nincs 30 megfelelő, az utolsó találathoz közeli minta.";
+        else CalibrationStatus.Text = $"A pont még nem fogadható el: legalább {_calibration.RequiredSamples} egymáshoz közeli minta és az ujj elengedése szükséges.";
     }
     private void LidarBoxLimit_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
@@ -1196,7 +1206,7 @@ public partial class GameHostWindow : Window
             .Where(p => p.DistanceMillimeters > 0 && float.IsFinite(p.DistanceMillimeters))
             .Take(1500).ToArray();
         // Full 360° sonar footprint always fits the host canvas.
-        var maxDistance = _sonarDisplayRange;
+        var maxDistance = _sonarDisplayRange / (CalibrationZoomSlider?.Value ?? 1d);
         var radius = Math.Min(w, h) * .43;
         var cx = w / 2; var cy = h / 2;
         void Mark(double angle, double distance, double size, System.Windows.Media.Brush fill)
@@ -1212,6 +1222,20 @@ public partial class GameHostWindow : Window
             Stroke = Brushes.SlateGray, StrokeThickness = 1 };
         Canvas.SetLeft(ring, cx - radius); Canvas.SetTop(ring, cy - radius);
         CalibrationCanvas.Children.Add(ring);
+        // Orange rectangle: physical limits relative to the LiDAR, using the same zoom as the scan.
+        var left = cx - LidarLeftLimit.Value / maxDistance * radius;
+        var right = cx + LidarRightLimit.Value / maxDistance * radius;
+        var top = cy - LidarTopLimit.Value / maxDistance * radius;
+        var bottom = cy + LidarBottomLimit.Value / maxDistance * radius;
+        var limitFrame = new System.Windows.Shapes.Rectangle
+        {
+            Width = right - left, Height = bottom - top,
+            Stroke = Brushes.Orange, StrokeThickness = 2,
+            StrokeDashArray = new DoubleCollection { 6, 4 },
+            IsHitTestVisible = false
+        };
+        Canvas.SetLeft(limitFrame, left); Canvas.SetTop(limitFrame, top);
+        CalibrationCanvas.Children.Add(limitFrame);
         // Background contour: the actual freshly measured learning preview, or active reference.
         var contour = _lidar.IsLearning ? _lidar.GetLearningPreview() : _lidar.GetLearnedDistances();
         var outline = new Polyline { Stroke = Brushes.White, StrokeThickness = 1.8, IsHitTestVisible = false };
@@ -1245,7 +1269,7 @@ public partial class GameHostWindow : Window
         if (snap.LiveAngle is { } angle && snap.LiveDistance is { } distance)
             Mark(angle, distance, 11, Brushes.DodgerBlue);
         var info = new TextBlock {
-            Text = $"LiDAR 360° | 0–{maxDistance:0} mm | háttér: {outline.Points.Count}/360 szög\\n"
+            Text = $"LiDAR 360° | 0–{maxDistance:0} mm | nagyítás: {CalibrationZoomSlider.Value:0.0}× | háttér: {outline.Points.Count}/360 szög\\n"
                 + (snap.LiveAngle is { } a && snap.LiveDistance is { } d
                     ? $"Érintés: {a:0.0}° / {d:0} mm" : "Érintésre vár"),
             Foreground = Brushes.White, Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(190, 12, 22, 36)),
