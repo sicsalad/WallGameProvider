@@ -27,9 +27,11 @@ public sealed class RplidarLearning
     private readonly List<float>[] _learningSamples = Enumerable.Range(0, 360).Select(_ => new List<float>(128)).ToArray();
     private readonly float?[] _reference = new float?[360];
     private bool _learning;
+    private int _measuredAngleCount;
     private float _thresholdPercent = 2f;
 
     public bool IsLearning { get { lock (_sync) return _learning; } }
+    public int MeasuredAngleCount { get { lock (_sync) return _measuredAngleCount; } }
     public int LearnedAngleCount { get { lock (_sync) return _reference.Count(v => v.HasValue); } }
     public float ThresholdPercent
     {
@@ -48,6 +50,7 @@ public sealed class RplidarLearning
         {
             foreach (var samples in _learningSamples) samples.Clear();
             Array.Clear(_reference); // New learning must never mix old saved baselines with current measurements.
+            _measuredAngleCount = 0;
             _learning = true;
         }
     }
@@ -67,6 +70,7 @@ public sealed class RplidarLearning
                 _reference[i] = samples[^1]; // farthest observed boundary for this angle
                 samples.Clear();
             }
+            _measuredAngleCount = _reference.Count(v => v.HasValue);
             FillCircularGaps(_reference);
         }
     }
@@ -96,6 +100,7 @@ public sealed class RplidarLearning
             _learning = false;
             foreach (var samples in _learningSamples) samples.Clear();
             Array.Clear(_reference);
+            _measuredAngleCount = 0;
         }
     }
 
