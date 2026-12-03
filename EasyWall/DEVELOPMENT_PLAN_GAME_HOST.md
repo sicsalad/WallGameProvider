@@ -12,6 +12,9 @@
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] LiDAR-játékérintés: a már szűrt előtér-eltérésből egyetlen érvényes szkennelési találat is elindíthatja a kattintást (korábbi 3 minta helyett); felengedési időablak 250 ms.
+- [x] LiDAR érintés-továbbítás diagnosztika: játékba küldött X/Y, kalibrációs hiba, vetítési területen kívüli és letterbox/Fit által kizárt találatok, hiányzó játék külön státuszban.
+- [ ] Hardveres teszt: fals pozitív kattintások aránya egyetlen mintás felismeréssel, LiDAR→WebView2 kattintás megjelenése a BalloonPop X-jelölőjén.
 - [x] Mentett LiDAR-kalibráció képernyőkoordinátáinak átméretezése az aktuális vetítési felbontásra azonos képarány mellett (pl. 3840×2160 → 1920×1080); eredeti mérési pontok és LiDAR szög/távolság változatlan.
 - [x] Aktív kalibráció megőrzése és leképezésének frissítése vetítési felbontás változtatásakor; eltérő képaránynál érintés tiltása.
 - [x] Kijelzőlista online bejegyzései a tényleges aktuális fizikai felbontást írják ki a korábban mentett helyett.
