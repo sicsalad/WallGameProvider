@@ -12,6 +12,12 @@
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] Új háttértanulás kizárólag friss mérésből: korábbi referencia törlése, szögenkénti medián (nem egyetlen minimum), minimum három mérés/szög, élő tanulási körvonal.
+- [x] EasyWall LiDAR-panel: állandó kompakt szonárnézet, fehér háttérkontúr, zöld szkennelési pontok, 1,5 s-ig látható piros érzékelési pont.
+- [x] EasyWall LiDAR-panel: élő állapot, referencia eredete, tanult szögek száma, eltérési küszöb, utolsó szög/távolság/eltérés és kalibrált képernyő-X/Y.
+- [x] Kalibrációs pont rögzítéséhez minimum nyolc elfogadott mérési minta szükséges.
+- [ ] Valódi LiDAR/WPF teszt: háttértanulás 360°-os lefedettsége, küszöbérzékenység, öt pontos középhiba és lufikattintások.
+- [ ] További kalibrációs minőségellenőrzés: pontonkénti szórás, megbízhatóság és sarokpontok finomhangolása.
 - [x] Régi LiDAR-ablak WPF Closing-crash javítása: az aszinkron felszabadítás után új Dispatcher-ciklusban történik a végleges bezárás.
 - [x] Régi LiDAR-radar: „EasyWall kalibrációs pontok” jelölőnégyzet, a játékablak rögzített és élő LiDAR-érintéseinek megjelenítésével.
 - [x] Régi radar diagnosztika: szkennelési állapot, élő mérési pontok száma, tanult pontok száma és térképkapcsoló figyelmeztetése.
