@@ -770,19 +770,21 @@ public partial class GameHostWindow : Window
                 _lidar.DeviationDetected += OnDeviation;
             }
             if (_lidar.State == RplidarConnectionState.Disconnected) await _lidar.ConnectAsync();
-            // The game host must not silently use the controller's auto-restored baseline.
-            _lidar.ClearLearnedDistances();
+            // Clear controller auto-restored data only on a fresh game-host session.
+            // Re-clicking LiDAR ON must not destroy an already loaded calibration.
+            if (_activeCalibration is null && _activeProfile is null)
+                _lidar.ClearLearnedDistances();
             _lidar.DeviationThresholdPercent = (float)LidarThresholdSlider.Value;
             _lidar.SetBoxLimits((float)LidarLeftLimit.Value, (float)LidarRightLimit.Value,
                 (float)LidarTopLimit.Value, (float)LidarBottomLimit.Value);
-            _activeCalibration = null;
-            _activeProfile = null;
-            _sonarDisplayRange = 6000;
+            if (_activeCalibration is null) _sonarDisplayRange = 6000;
             if (_lidar.Health?.Status == RplidarHealthStatus.Error) throw new InvalidOperationException("LiDAR health hiba.");
             if (!_lidar.IsMotorRunning) await _lidar.StartMotorAsync();
             if (_lidar.State != RplidarConnectionState.Scanning)
                 await _lidar.StartScanAsync(ScanModeCombo.SelectedIndex == 1 ? RplidarScanMode.Force : RplidarScanMode.Normal);
-            LidarStatus.Text = $"Scan BE | {_lidar.SerialNumber} | Health: {_lidar.Health?.Status}";
+            EnableLidarClicksIfCalibrated();
+            LidarStatus.Text = $"Scan BE | {_lidar.SerialNumber} | Health: {_lidar.Health?.Status}"
+                + (LidarGameClicksCheck.IsChecked == true ? " | Játék-kattintás BE" : " | Játék-kattintáshoz tölts be kalibrációt");
         }
         catch (Exception ex) { LidarStatus.Text = ex.Message; }
     }
@@ -827,6 +829,16 @@ public partial class GameHostWindow : Window
         if (SavedCalibrationCombo.Items.Count > 0) SavedCalibrationCombo.SelectedIndex = 0;
     }
 
+    private void EnableLidarClicksIfCalibrated()
+    {
+        if (_lidar?.State == RplidarConnectionState.Scanning
+            && _activeCalibration is not null && _activeProfile is not null
+            && !_calibration.Active && CalibrationOverlay.Visibility != Visibility.Visible)
+        {
+            _touch.Reset();
+            LidarGameClicksCheck.IsChecked = true;
+        }
+    }
     private void LoadCalibration_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -842,9 +854,10 @@ public partial class GameHostWindow : Window
             if (profile.LearnedDistances is { Length: 360 })
                 _lidar.LoadLearnedDistances(profile.LearnedDistances);
             _touch.Reset();
+            EnableLidarClicksIfCalibrated();
             LidarStatus.Text = _activeCalibration is null
                 ? "Kalibráció betöltve, de a pontokból nem számítható leképezés; játék-érintés nem engedélyezett."
-                : $"Kalibráció betöltve: {_activeCalibration.Mode}, tükrözés: {(_activeCalibration.Mirrored ? "igen" : "nem")}. A LiDAR játék-kattintást külön kapcsold be.";
+                : $"Kalibráció betöltve: {_activeCalibration.Mode}, tükrözés: {(_activeCalibration.Mirrored ? "igen" : "nem")}. A LiDAR játék-kattintás automatikusan bekapcsolva.";
         }
         catch (Exception ex) { LidarStatus.Text = ex.Message; }
     }
@@ -1298,9 +1311,10 @@ public partial class GameHostWindow : Window
             CalibrationOverlay.Visibility = Visibility.Collapsed;
             CloseProjectionCalibration();
             RefreshSavedCalibrations();
+            EnableLidarClicksIfCalibrated();
             LidarStatus.Text = _activeCalibration is null
                 ? "Ötpontos kalibráció és SonarMax elmentve, de a leképezés nem számítható: játék-érintés nem használható."
-                : "Ötpontos kalibráció és a hozzá tartozó SonarMax mentve (a pontossági figyelmeztetés ellenére is).";
+                : "Ötpontos kalibráció és a hozzá tartozó SonarMax mentve; LiDAR játék-kattintás automatikusan BE (a pontossági figyelmeztetés ellenére is).";
         }
         catch (Exception ex) { LidarStatus.Text = ex.Message; }
     }
