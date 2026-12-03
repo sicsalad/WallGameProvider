@@ -836,14 +836,15 @@ public partial class GameHostWindow : Window
             if (SavedCalibrationCombo.Items.Count == 0) RefreshSavedCalibrations();
             var profile = (SavedCalibrationCombo.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as CalibrationProfile
                 ?? throw new InvalidOperationException("Válassz ki egy mentett kalibrációt a legördülő listából.");
-            _activeCalibration = ProjectionCalibration.TryCreate(profile.Points)
-                ?? throw new InvalidOperationException("A kalibrációs pontok érvénytelenek.");
+            _activeCalibration = ProjectionCalibration.TryCreate(profile.Points);
             _activeProfile = profile;
             _sonarDisplayRange = Math.Max(1000d, profile.LearnedDistances?.Where(x => x is > 0).Select(x => (double)x!.Value).DefaultIfEmpty(6000d).Max() * 1.08 ?? 6000d);
             if (profile.LearnedDistances is { Length: 360 })
                 _lidar.LoadLearnedDistances(profile.LearnedDistances);
             _touch.Reset();
-            LidarStatus.Text = $"Kalibráció betöltve: {_activeCalibration.Mode}, tükrözés: {(_activeCalibration.Mirrored ? "igen" : "nem")}. A LiDAR játék-kattintást külön kapcsold be.";
+            LidarStatus.Text = _activeCalibration is null
+                ? "Kalibráció betöltve, de a pontokból nem számítható leképezés; játék-érintés nem engedélyezett."
+                : $"Kalibráció betöltve: {_activeCalibration.Mode}, tükrözés: {(_activeCalibration.Mirrored ? "igen" : "nem")}. A LiDAR játék-kattintást külön kapcsold be.";
         }
         catch (Exception ex) { LidarStatus.Text = ex.Message; }
     }
@@ -1080,8 +1081,12 @@ public partial class GameHostWindow : Window
             _projectionCalibration?.Update(snap, false);
             if (snap.Completed)
             {
-                AcceptCalibrationButton.IsEnabled = snap.CenterErrorPixels is { } error && error <= 50;
-                CalibrationStatus.Text = $"Öt pont kész. Középponti hiba: {snap.CenterErrorPixels:0.0} px. 50 px felett újramérés szükséges.";
+                AcceptCalibrationButton.IsEnabled = true;
+                CalibrationStatus.Text = snap.CenterErrorPixels is { } error && error > 50
+                    ? $"Figyelem: középponti hiba {error:0.0} px. Ennek ellenére elfogadhatod és elmentheted."
+                    : snap.CenterErrorPixels is null
+                        ? "Figyelem: a leképezés nem számítható. A mért pontokat ettől még elmentheted."
+                        : $"Öt pont kész. Középponti hiba: {snap.CenterErrorPixels:0.0} px. Elfogadható és menthető.";
             }
             DrawCalibration();
         }
@@ -1279,7 +1284,7 @@ public partial class GameHostWindow : Window
     private void CalibrationCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => DrawCalibration();
     private void AcceptCalibration_Click(object sender, RoutedEventArgs e)
     {
-        if (_lidar is null || _calibration.Snapshot() is not { Completed: true, CenterErrorPixels: <= 50 }) return;
+        if (_lidar is null || _calibration.Snapshot() is not { Completed: true }) return;
         try
         {
             _calibration.Save(_lidar.SerialNumber, _settings.TargetDisplayId, _lidar.GetLearnedDistances());
@@ -1293,7 +1298,9 @@ public partial class GameHostWindow : Window
             CalibrationOverlay.Visibility = Visibility.Collapsed;
             CloseProjectionCalibration();
             RefreshSavedCalibrations();
-            LidarStatus.Text = "Ötpontos kalibráció és a hozzá tartozó SonarMax mentve.";
+            LidarStatus.Text = _activeCalibration is null
+                ? "Ötpontos kalibráció és SonarMax elmentve, de a leképezés nem számítható: játék-érintés nem használható."
+                : "Ötpontos kalibráció és a hozzá tartozó SonarMax mentve (a pontossági figyelmeztetés ellenére is).";
         }
         catch (Exception ex) { LidarStatus.Text = ex.Message; }
     }
