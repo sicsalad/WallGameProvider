@@ -134,7 +134,7 @@
             <Grid Margin="8">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="180"/></Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                    <TextBlock Text="Megjelenített maximum:" VerticalAlignment="Center"/>
+                    <CheckBox x:Name="HostCalibrationOverlayCheck" Content="EasyWall kalibrációs pontok" IsChecked="True" Margin="0,0,12,0" VerticalAlignment="Center" ToolTip="A játékablak kalibrációjának élő és rögzített LiDAR-pontjait mutatja a radaron."/><TextBlock Text="Megjelenített maximum:" VerticalAlignment="Center"/>
                     <TextBox x:Name="MaxRangeText" Width="70" Text="6000" Margin="8,0,4,0"/>
                     <TextBlock Text="mm" VerticalAlignment="Center"/>
                     <Button Content="Alkalmaz" Click="ApplyRange_Click" Margin="10,0,0,0" Padding="10,4"/>
