@@ -61,7 +61,7 @@ public sealed class CalibrationSession
     {
         lock (_gate)
         {
-            if (!_active || !_armed || !_ready || _completed.Count >= Targets.Length || _samples.Count < RequiredSamples)
+            if (!_active || !_armed || !_ready || _completed.Count >= Targets.Length || _samples.Count < RequiredSamples || DateTimeOffset.UtcNow - _lastRawHit < TimeSpan.FromMilliseconds(350))
                 return false;
             // Keep only samples near the LAST accepted observation, not the oldest or the centroid.
             var last = _samples[^1];
