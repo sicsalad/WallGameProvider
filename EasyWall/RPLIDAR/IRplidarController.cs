@@ -11,6 +11,8 @@ public interface IRplidarController : IAsyncDisposable, IDisposable
     void ClearCalibrationPoints();
     bool IsLearning { get; }
     int LearnedAngleCount { get; }
+    int LearningAngleCount { get; }
+    float?[] GetLearningPreview();
     float DeviationThresholdPercent { get; set; }
     void StartLearning();
     void StopLearning();
