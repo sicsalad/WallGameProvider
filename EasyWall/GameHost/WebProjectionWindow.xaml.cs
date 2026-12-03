@@ -8,10 +8,17 @@ using Microsoft.Web.WebView2.Core;
 namespace EasyWall.GameHost;
 
 /// <summary>Exactly one browser game runs on the target display; the controller receives its preview.</summary>
-public partial class WebProjectionWindow : Window
+public partial class WebProjectionWindow : Window, IGameInputSink
 {
     public event Action<string>? MiniGameResultReceived;
     private bool _messageHooked;
+    public bool IsBuiltInGame { get; private set; }
+    public Task SendAsync(GameInputEvent input)
+    {
+        if (IsBuiltInGame && ProjectionBrowser.CoreWebView2 is { } core)
+            core.PostWebMessageAsJson(JsonSerializer.Serialize(input.ToWebMessage()));
+        return Task.CompletedTask;
+    }
     private bool _capturing;
     private DisplayProfile _display;
     private PixelRect _placement;
@@ -73,7 +80,8 @@ public partial class WebProjectionWindow : Window
     {
         await ProjectionBrowser.EnsureCoreWebView2Async();
         ApplyLayout();
-        if (url.StartsWith("https://easywall-games.local/", StringComparison.OrdinalIgnoreCase))
+        IsBuiltInGame = url.StartsWith("https://easywall-games.local/", StringComparison.OrdinalIgnoreCase);
+        if (IsBuiltInGame)
         {
             var gameRoot = System.IO.Path.Combine(AppContext.BaseDirectory, "MiniGames");
             ProjectionBrowser.CoreWebView2.SetVirtualHostNameToFolderMapping(

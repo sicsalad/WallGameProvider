@@ -69,4 +69,25 @@ if(!drawSprite(o.name,o.x,o.y+Math.sin(o.age*7)*4,o.r*2.2,o.r*2.2,sway)){ctx.fil
 for(let p of particles){ctx.globalAlpha=p.life/.6;ctx.fillStyle='#fff5a8';ctx.beginPath();ctx.arc(p.x,p.y,5,0,7);ctx.fill()}ctx.globalAlpha=1;
 if(gameType==='fruit'&&trail.length>1){ctx.strokeStyle='#8afaff';ctx.lineWidth=9;ctx.lineCap='round';ctx.beginPath();trail.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke()}
 ctx.restore();requestAnimationFrame(frame)}requestAnimationFrame(frame);
+
+/* Direct EasyWall LiDAR events. Native browser mouse/touch listeners remain active. */
+if (window.chrome?.webview) window.chrome.webview.addEventListener('message', ev => {
+ const input = ev.data;
+ if (input?.type !== 'easywall-input' || !Number.isFinite(input.x) || !Number.isFinite(input.y)
+     || input.x < 0 || input.x > 1 || input.y < 0 || input.y > 1) return;
+ const point = {clientX: input.x * innerWidth, clientY: input.y * innerHeight,
+                pointerId: input.pointerId};
+ if (input.action === 'hit') {
+   const control = document.elementFromPoint(point.clientX, point.clientY)?.closest('button,input,select,label');
+   if (control && control !== canvas) {control.click();return;}
+ }
+ easyWallNativeInput(input, point);
+});
+
+function easyWallNativeInput(input, point) {
+ if (input.action === 'hit') touch(point);
+ else if (input.action === 'pointerDown') {drag = true; prev = null; touch(point);}
+ else if (input.action === 'pointerMove' && drag) touch(point);
+ else if (input.action === 'pointerUp') {drag = false; prev = null;}
+}
 </script></body></html>

@@ -43,3 +43,22 @@ var monitor = MonitorEdidReader.Parse(edid, @"DISPLAY\DEL1234\INSTANCE");
 Assert(monitor is not null && monitor.Manufacturer == "DEL" && monitor.ProductCode == 0x1234
     && monitor.Serial == "12345678", "EDID manufacturer, product and serial");
 Assert(MonitorEdidReader.Parse(new byte[128], "invalid") is null, "reject malformed EDID");
+
+var tracker = new BuiltInGameInputTracker();
+var start = DateTimeOffset.UtcNow;
+var first = tracker.Observe(.5, .5, 1280, 800, start);
+Assert(first.Count == 1 && first[0].Action == GameInputAction.Hit, "one immediate hit");
+Assert(tracker.Observe(.501, .5, 1280, 800, start.AddMilliseconds(20)).Count == 0,
+    "close consecutive LiDAR samples do not trigger duplicate hits");
+var stroke = tracker.Observe(.53, .5, 1280, 800, start.AddMilliseconds(40));
+Assert(stroke.Count == 2 && stroke[0].Action == GameInputAction.PointerDown
+    && stroke[1].Action == GameInputAction.PointerMove
+    && stroke[0].PointerId == first[0].PointerId
+    && stroke[1].PointerId == first[0].PointerId, "continued movement uses one pointer");
+var release = tracker.PollExpired(start.AddMilliseconds(400));
+Assert(release.Count == 1 && release[0].Action == GameInputAction.PointerUp
+    && release[0].PointerId == first[0].PointerId, "release after signal ends");
+Assert(tracker.PollExpired(start.AddMilliseconds(500)).Count == 0, "release only once");
+Assert(tracker.Observe(.8, .8, 1280, 800, start.AddMilliseconds(550))[0].PointerId !=
+    first[0].PointerId, "new hit gets new pointer id");
+Console.WriteLine("All direct input tests passed.");

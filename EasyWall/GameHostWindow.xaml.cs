@@ -19,6 +19,8 @@ public partial class GameHostWindow : Window
     private MainWindow? _lidarControllerWindow;
     private readonly CalibrationSession _calibration = new();
     private readonly LidarTouchDetector _touch = new();
+    private readonly BuiltInGameInputTracker _gameInputTracker = new();
+    private bool _embeddedBuiltInGame;
     private readonly object _lidarDiagnosticsGate = new();
     private RplidarDeviationEventArgs? _lastLidarDeviation;
     private DateTimeOffset _lastLidarDeviationAt;
@@ -368,6 +370,8 @@ public partial class GameHostWindow : Window
             if (_externalGame.IsRunning)
                 throw new InvalidOperationException("Már fut vagy csatlakoztatva van egy játék. Előbb zárd be vagy válaszd le.");
             CloseWebProjection();
+            _embeddedBuiltInGame = false;
+            _gameInputTracker.Reset();
             _externalGame.Attach(target);
             Browser.Visibility = Visibility.Collapsed;
             WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
@@ -485,6 +489,8 @@ public partial class GameHostWindow : Window
         try
         {
             CloseWebProjection();
+            _embeddedBuiltInGame = false;
+            _gameInputTracker.Reset();
             if (Browser.CoreWebView2 is not null) Browser.CoreWebView2.Navigate("about:blank");
             WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
             Browser.Visibility = Visibility.Visible;
@@ -522,6 +528,8 @@ public partial class GameHostWindow : Window
             if (_externalGame.IsRunning)
                 throw new InvalidOperationException("Előbb zárd be a külső játékot.");
             ExternalPreviewPanel.Visibility = Visibility.Collapsed;
+            _embeddedBuiltInGame = uri.IsFile && MirrorCheck.IsChecked != true;
+            _gameInputTracker.Reset();
             if (MirrorCheck.IsChecked == true)
             {
                 if (DisplayCombo.SelectedItem is not DisplayProfile display || !display.Online)
@@ -658,6 +666,17 @@ public partial class GameHostWindow : Window
         _webProjection = null;
         window.Close();
     }
+    private bool HasBuiltInGame => _webProjection?.IsBuiltInGame == true ||
+        (_webProjection is null && _embeddedBuiltInGame && Browser.CoreWebView2 is not null);
+
+    private void SendBuiltInInput(GameInputEvent input)
+    {
+        if (_webProjection is { IsBuiltInGame: true } projected)
+            _ = projected.SendAsync(input);
+        else if (_webProjection is null && _embeddedBuiltInGame && Browser.CoreWebView2 is { } embedded)
+            embedded.PostWebMessageAsJson(System.Text.Json.JsonSerializer.Serialize(input.ToWebMessage()));
+    }
+
     private readonly System.Threading.SemaphoreSlim _webInputGate = new(1, 1);
     private bool _webPreviewDragging;
     private double _lastWebX, _lastWebY;
@@ -942,6 +961,20 @@ public partial class GameHostWindow : Window
             return;
         }
         var now = DateTimeOffset.UtcNow;
+        if (HasBuiltInGame)
+        {
+            if (ProjectionGeometry.TryTargetToSource(p.X / width, p.Y / height,
+                _settings.GameWidth, _settings.GameHeight, width, height,
+                _settings.ProjectionMode, out var gameX, out var gameY))
+            {
+                foreach (var input in _gameInputTracker.Observe(gameX, gameY,
+                    _settings.GameWidth, _settings.GameHeight, now))
+                    SendBuiltInInput(input);
+                LidarStatus.Text = $"LiDAR → beépített játék: {p.X:0}, {p.Y:0} px";
+            }
+            else LidarStatus.Text = "Találat a beépített játék képtartalmán kívül.";
+            return;
+        }
         if (_lastBallImpactPosition is { } previous
             && now - _lastBallImpactAt < TimeSpan.FromMilliseconds(BallImpactCooldownMs)
             && Math.Pow(p.X - previous.X, 2) + Math.Pow(p.Y - previous.Y, 2) < 140 * 140)
@@ -1107,11 +1140,15 @@ public partial class GameHostWindow : Window
             && LidarGameClicksCheck.IsChecked == true && _lidar?.State == RplidarConnectionState.Scanning;
         if (_touchEnabled && !enabledNow)
         {
+            _gameInputTracker.Reset();
             _touch.Reset();
             _externalGame.ReleasePointer();
             if (_webProjection is not null) _ = SendWebPointerAsync(.5, .5, "up");
         }
         _touchEnabled = enabledNow;
+        if (enabledNow && HasBuiltInGame)
+            foreach (var input in _gameInputTracker.PollExpired(DateTimeOffset.UtcNow))
+                SendBuiltInInput(input);
         if (_externalGame.IsRunning && DateTimeOffset.UtcNow - _lastPreviewCapture >= TimeSpan.FromMilliseconds(200))
         {
             _lastPreviewCapture = DateTimeOffset.UtcNow;

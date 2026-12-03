@@ -343,4 +343,31 @@ function render(dt){
  ctx.globalAlpha=1;ctx.restore();
 }
 function frame(t){let dt=Math.min(.05,(t-last)/1000||0);last=t;transform();if(started&&!paused){elapsed+=dt;remaining-=dt;while(spawnIndex<Math.floor(elapsed*spawnRate)){spawn()}if(scenery.length===0||elapsed>scenery[scenery.length-1].born+7){spawnScenery();scenery[scenery.length-1].born=elapsed}for(let s of scenery)s.x+=s.speed*dt;scenery=scenery.filter(s=>s.x<1500);for(let b of balloons){b.y-=b.speed*dt}balloons=balloons.filter(b=>b.alive&&b.y>-100);for(let p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=280*dt;p.life-=dt}particles=particles.filter(p=>p.life>0);updateHud();if(remaining<=0)endTurn()}render(dt);requestAnimationFrame(frame)}requestAnimationFrame(frame);
+
+/* Direct EasyWall LiDAR events. Native browser mouse/touch listeners remain active. */
+if (window.chrome?.webview) window.chrome.webview.addEventListener('message', ev => {
+ const input = ev.data;
+ if (input?.type !== 'easywall-input' || !Number.isFinite(input.x) || !Number.isFinite(input.y)
+     || input.x < 0 || input.x > 1 || input.y < 0 || input.y > 1) return;
+ const point = {clientX: input.x * innerWidth, clientY: input.y * innerHeight,
+                pointerId: input.pointerId};
+ if (input.action === 'hit') {
+   const control = document.elementFromPoint(point.clientX, point.clientY)?.closest('button,input,select,label');
+   if (control && control !== canvas) {control.click();return;}
+ }
+ easyWallNativeInput(input, point);
+});
+
+function easyWallNativeInput(input, point) {
+ if (input.action !== 'hit') return;
+ if ($('clickTestMode').checked) {
+   const marker = document.createElement('span');
+   marker.className = 'clickMarker';
+   marker.style.left = point.clientX + 'px';
+   marker.style.top = point.clientY + 'px';
+   clickMarkers.append(marker);
+   setTimeout(() => marker.remove(), 1700);
+ }
+ hit(point);
+}
 </script></body></html>
