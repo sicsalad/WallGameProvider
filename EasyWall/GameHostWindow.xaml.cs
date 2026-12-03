@@ -1076,6 +1076,8 @@ public partial class GameHostWindow : Window
                                 if (hit.Action == "down") LidarStatus.Text = $"LiDAR → webes játék: X={p.X:0}, Y={p.Y:0} px, normálva {sx:0.000}/{sy:0.000}";
                                 _ = SendWebPointerAsync(sx, sy, hit.Action);
                             }
+                            else if (hit.Action == "down")
+                                LidarStatus.Text = $"LiDAR pont a játék képtartalmán kívül (Fit mód): X={p.X:0}, Y={p.Y:0}.";
                             else if (hit.Action == "up")
                                 _ = SendWebPointerAsync(.5, .5, "up");
                         }
