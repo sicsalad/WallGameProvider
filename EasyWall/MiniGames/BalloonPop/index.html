@@ -272,17 +272,16 @@ function spriteAlpha(image,x,y){
  return ix>=0&&iy>=0&&ix<data.width&&iy<data.height&&data.alpha[iy*data.width+ix]>=48;
 }
 function balloonContains(b,x,y){
- const v=balloonVisual(b),dx=x-v.x,dy=y-v.y,c=Math.cos(v.angle),s=Math.sin(v.angle);
- const lx=(dx*c+dy*s)/v.w+.5,ly=(-dx*s+dy*c)/v.h+.5;
- if(lx<0||lx>=1||ly<0||ly>=1)return false;
- if(v.image){
-  const alphaHit=spriteAlpha(v.image,lx,ly);
-  if(alphaHit!==null)return alphaHit;
- }
- // Fallback: csak a lufi középső, ténylegesen látható testét közelítjük.
- // A sprite képszélei és a sarkok továbbra sem találatok.
- const nx=(lx-.5)/.37,ny=(ly-.49)/.39;
- return nx*nx+ny*ny<=1;
+ // A kattintást a ténylegesen kirajzolt sprite lokális képpont-koordinátájába forgatjuk vissza.
+ const v=balloonVisual(b);
+ if(!v.image)return false; // Nincs kirajzolt sprite: nincs találat.
+ const dx=x-v.x,dy=y-v.y,c=Math.cos(v.angle),sin=Math.sin(v.angle);
+ const spriteX=(dx*c+dy*sin)/v.w+.5;
+ const spriteY=(-dx*sin+dy*c)/v.h+.5;
+ if(spriteX<0||spriteX>=1||spriteY<0||spriteY>=1)return false;
+ // Kizárólag az aktuális animációs képkocka tényleges alfa-pixelje számít.
+ // Nem használunk ellipszis/kör/téglalap alapú találati tartalékot.
+ return spriteAlpha(v.image,spriteX,spriteY)===true;
 }
 function drawBalloon(b){
  let c=b.bomb?'#303d56':palette[b.owner][1],v=balloonVisual(b);
