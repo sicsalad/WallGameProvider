@@ -97,7 +97,7 @@ public sealed class CalibrationSession
         {
             if (_active && _collecting && DateTimeOffset.UtcNow - _lastHit > TimeSpan.FromMilliseconds(350))
             {
-                if (_samples.Count >= 3)
+                if (_samples.Count >= 8)
                 {
                     var x = Median(_samples.Select(p => p.X));
                     var y = Median(_samples.Select(p => p.Y));
