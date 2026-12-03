@@ -12,6 +12,9 @@
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] Kalibrációs fantomérintések elleni védelem: minden célpont előtt külön „Pont mérésének indítása” szükséges; pontváltáskor nincs automatikus mintagyűjtés.
+- [x] SonarMax zajszűrés: szögenkénti robusztus felső percentilis a kiugró távolságok ellen; előtér-érzékeléshez legalább 2% ÉS 25 mm eltérés.
+- [ ] Fizikai teszt: üres fal mellett nulla kalibrációs pontrögzítés, háttérkontúr stabilitása, valódi ujjérintés detektálása és 5 pontos hiba.
 - [x] SonarMax új kalibráció: tiszta háttérreferencia, szögenként maximális mért távolság, 360°-os körkörös lineáris hiánypótlás.
 - [x] Valódi mért szögek külön számlálása, minimum 30 mérési szög ellenőrzése az interpolációtól függetlenül.
 - [x] Új kalibrációhoz 2%-os előtér-eltérésküszöb; fehér SonarMax-körvonal és rövid életű piros eltéréspont a szonáron.
