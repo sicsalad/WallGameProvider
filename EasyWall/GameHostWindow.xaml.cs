@@ -896,7 +896,7 @@ public partial class GameHostWindow : Window
             _projectionCalibration.Show();
             _activeCalibration = null;
             _activeProfile = null;
-            _lidar.DeviationThresholdPercent = 2f;
+            _lidar.DeviationThresholdPercent = 5f;
             _sonarRangeLocked = false;
             lock (_lidarDiagnosticsGate) { _lastLidarDeviation = null; _lidarDeviationCount = 0; }
             _lidar.StartLearning();
