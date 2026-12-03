@@ -23,6 +23,7 @@ public partial class GameHostWindow : Window
     private RplidarDeviationEventArgs? _lastLidarDeviation;
     private DateTimeOffset _lastLidarDeviationAt;
     private long _lidarDeviationCount;
+    private readonly Queue<(DateTimeOffset At, float Angle, float Distance)> _recentLidarHits = new();
     private double _sonarDisplayRange = 6000;
     private CalibrationProfile? _activeProfile;
     private WebProjectionWindow? _webProjection;
@@ -851,9 +852,25 @@ public partial class GameHostWindow : Window
             _lastLidarDeviation = e;
             _lastLidarDeviationAt = DateTimeOffset.UtcNow;
             _lidarDeviationCount++;
+            _recentLidarHits.Enqueue((DateTimeOffset.UtcNow, e.AngleDegrees, e.DistanceMillimeters));
+            while (_recentLidarHits.Count > 80) _recentLidarHits.Dequeue();
         }
         if (_calibration.Active) _calibration.Observe(e);
         else if (_touchEnabled) _touch.Observe(e);
+    }
+    private void ConfirmCalibrationPoint_Click(object sender, RoutedEventArgs e)
+    {
+        if (_calibration.ConfirmPoint())
+        {
+            ConfirmCalibrationPointButton.IsEnabled = false;
+            CalibrationStatus.Text = "Pont rögzítve. A következő méréshez nyomd meg a Pont mérésének indítása gombot.";
+        }
+        else CalibrationStatus.Text = "A ponthoz még nincs 30 megfelelő, az utolsó találathoz közeli minta.";
+    }
+    private void LidarThresholdSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (LidarThresholdLabel is not null) LidarThresholdLabel.Text = $"{e.NewValue:0}%";
+        if (_lidar is not null) _lidar.DeviationThresholdPercent = (float)e.NewValue;
     }
     private void ArmCalibrationPoint_Click(object sender, RoutedEventArgs e)
     {
@@ -896,7 +913,7 @@ public partial class GameHostWindow : Window
             _projectionCalibration.Show();
             _activeCalibration = null;
             _activeProfile = null;
-            _lidar.DeviationThresholdPercent = 5f;
+            _lidar.DeviationThresholdPercent = (float)LidarThresholdSlider.Value;
             lock (_lidarDiagnosticsGate) { _lastLidarDeviation = null; _lidarDeviationCount = 0; }
             _lidar.StartLearning();
             _learningUntil = DateTimeOffset.UtcNow.AddSeconds(10);
@@ -919,6 +936,7 @@ public partial class GameHostWindow : Window
     private void Tick()
     {
         UpdateLidarDiagnostics();
+        UpdateLidarHitHistory();
         DrawLidarMiniRadar();
         if (_externalGame.HasExited)
         {
@@ -1035,6 +1053,7 @@ public partial class GameHostWindow : Window
             var snap = _calibration.Snapshot();
             CalibrationValues.Text = snap.Description;
             ArmCalibrationPointButton.IsEnabled = !snap.Completed && !_calibration.IsArmed;
+            ConfirmCalibrationPointButton.IsEnabled = snap.Ready && _calibration.IsArmed;
             _projectionCalibration?.Update(snap, false);
             if (snap.Completed)
             {
@@ -1042,6 +1061,22 @@ public partial class GameHostWindow : Window
                 CalibrationStatus.Text = $"Öt pont kész. Középponti hiba: {snap.CenterErrorPixels:0.0} px. 50 px felett újramérés szükséges.";
             }
             DrawCalibration();
+        }
+    }
+    private void UpdateLidarHitHistory()
+    {
+        if (LidarHitHistory is null) return;
+        (DateTimeOffset At, float Angle, float Distance)[] hits;
+        lock (_lidarDiagnosticsGate) hits = _recentLidarHits.Reverse().Take(40).ToArray();
+        var model = _calibration.Active
+            ? ProjectionCalibration.TryCreate(_calibration.Snapshot().Recorded ?? Array.Empty<CalibrationMeasurement>())
+            : _activeCalibration;
+        LidarHitHistory.Items.Clear();
+        foreach (var hit in hits)
+        {
+            var xy = model?.Transform(hit.Angle, hit.Distance);
+            LidarHitHistory.Items.Add($"{hit.At:HH:mm:ss.fff} | {hit.Angle,6:0.0}° | {hit.Distance,6:0} mm"
+                + (xy is { } p ? $" | X={p.X:0}, Y={p.Y:0}" : ""));
         }
     }
     private void DrawLidarMiniRadar()
