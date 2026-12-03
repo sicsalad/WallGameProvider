@@ -4,6 +4,8 @@
 > Forrás: `EasyWall/MiniGames/`; beépített HTML5/Canvas/WebView2; Windows 11 / .NET 10 WPF
 
 ## Implementáció állapota – ellenőrzőlista
+- [x] BalloonPop találatvizsgálat: a ténylegesen megjelenített WebP animációs képkocka alfa-csatornája alapján, a forgatást, méretet és eltolást figyelembe véve; átlátszó pixel nem találat (küszöb 48/255). Képenként cache-elt maszk, tartalék ellipszis ha a sprite nem töltődik be.
+- [ ] WebView2 és LiDAR teszt: átlátszó szélek, nagyítás 50–500%, elforgatott sprite, több átfedő lufi és sprite-képkockaváltás.
 - [x] Csapatonként közös névsor: WPF „Csapattagok szerkesztése” ablak, egyedi nevek és színindexek, `Teams/<csapat>/Team.json` (maximum 100 fő).
 - [x] Játékonként és csapatonként külön JSON beállítás: `Teams/<csapat>/Settings/<játék>.json`; WebView2 kétirányú konfigurációüzenetek, automatikus mentés és következő indításkor visszatöltés.
 - [x] BalloonPop: lufiméret 50–500%, megjegyzett lufialak/robbanás és részvételi pipák; a nem kijelölt csapattagok nem játszanak, a névsor megmarad.
