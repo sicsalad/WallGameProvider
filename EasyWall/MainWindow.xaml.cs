@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private readonly List<(float Angle, float Distance, DateTimeOffset Time)> _activeHitMarkers = new();
     private readonly ObservableCollection<string> _hitItems = new();
     private bool _watching, _busy, _closing;
+    private bool _allowCloseAfterCleanup;
     private float _from, _to;
     private double _maxRange = 6000;
     private float _angleOffset;
@@ -645,14 +646,20 @@ public partial class MainWindow : Window
 
     private async void Window_Closing(object? sender, CancelEventArgs e)
     {
-        if (_closing) return;
+        if (_allowCloseAfterCleanup) return;
         e.Cancel = true;
+        if (_closing) return;
         _closing = true;
         IsEnabled = false;
         _timer.Stop();
         try { await ReleaseAsync(); }
-        catch (Exception ex) { Error(ex); }
-        Closing -= Window_Closing;
-        Close();
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine("LiDAR cleanup: " + ex); }
+        // Never call Close synchronously from the original Closing dispatch.
+        // Schedule a fresh close after the async cleanup and current WPF close cycle finish.
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            _allowCloseAfterCleanup = true;
+            Close();
+        }), DispatcherPriority.Background);
     }
 }
