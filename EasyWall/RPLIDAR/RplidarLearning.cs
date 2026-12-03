@@ -64,7 +64,7 @@ public sealed class RplidarLearning
                 var samples = _learningSamples[i];
                 if (samples.Count < 3) continue;
                 samples.Sort();
-                _reference[i] = samples[samples.Count / 2]; // robust median, not a transient minimum
+                _reference[i] = samples[^1]; // farthest observed boundary for this angle
                 samples.Clear();
             }
             FillCircularGaps(_reference);
