@@ -1238,7 +1238,7 @@ public partial class GameHostWindow : Window
         try
         {
             _calibration.Save(_lidar.SerialNumber, _settings.TargetDisplayId, _lidar.GetLearnedDistances());
-            var profile = CalibrationSession.Load(_lidar.SerialNumber, _settings.TargetDisplayId);
+            var profile = CalibrationSession.ListSaved(_lidar.SerialNumber, _settings.TargetDisplayId).FirstOrDefault().Profile;
             _activeCalibration = profile is null ? null : ProjectionCalibration.TryCreate(profile.Points);
             _activeProfile = profile;
             _calibration.Cancel();
