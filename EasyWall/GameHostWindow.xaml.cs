@@ -431,6 +431,11 @@ public partial class GameHostWindow : Window
         }
         catch (Exception ex) { GameStatus.Text = "Csapattagok: " + ex.Message; }
     }
+    private static string GameVirtualUrl(Uri fileUri)
+    {
+        var gameId = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(fileUri.LocalPath));
+        return "https://easywall-games.local/" + Uri.EscapeDataString(gameId) + "/index.html";
+    }
     private string? ActiveGameId()
     {
         if (MiniGamesCombo.SelectedItem is not MiniGameEntry game) return null;
@@ -541,7 +546,7 @@ public partial class GameHostWindow : Window
                 _webProjection.Show();
                 if (uri.IsFile && ActiveGameId() is string projectedId)
                     _webProjection.SetGameConfiguration(TeamGameProfiles.BuildConfigJson(projectedId));
-                await _webProjection.NavigateAsync(uri.AbsoluteUri);
+                await _webProjection.NavigateAsync(uri.IsFile ? GameVirtualUrl(uri) : uri.AbsoluteUri);
                 Browser.Visibility = Visibility.Collapsed;
                 WebProjectionPreviewPanel.Visibility = Visibility.Visible;
             }
@@ -563,7 +568,13 @@ public partial class GameHostWindow : Window
                     }
                     Browser.CoreWebView2.NavigationCompleted += OnLoaded;
                 }
-                Browser.CoreWebView2.Navigate(uri.AbsoluteUri);
+                if (uri.IsFile)
+                {
+                    Browser.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                        "easywall-games.local", System.IO.Path.GetDirectoryName(System.IO.Path.GetDirectoryName(uri.LocalPath))!,
+                        Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow);
+                }
+                Browser.CoreWebView2.Navigate(uri.IsFile ? GameVirtualUrl(uri) : uri.AbsoluteUri);
             }
             _settings.Url = url;
             _settings.UrlHistory.RemoveAll(x => x == url);
