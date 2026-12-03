@@ -12,6 +12,10 @@
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] EasyWall csatlakozáskor törli a RPLIDAR-vezérlő automatikusan visszatöltött háttérreferenciáját; háttér csak új tanulás vagy kiválasztott mentés betöltése után aktív.
+- [x] Mini- és kalibrációs szonár stabil 6000 mm induló skálával, tanulás után a háttérkontúrhoz rögzített skálával; nincs képkockánkénti nagyításugrás.
+- [x] SonarMax zajos felső maximum/percentilis helyett stabil mediános háttérbecslés; célpont csak legalább 700 ms és 30 mintás tartós érintés után rögzíthető.
+- [ ] Valódi hardverteszt: üres fal mellett piros fantomjelzés, a fehér háttérkontúr torzulása, eltérő távolságok és érzékenységi küszöb finomhangolása.
 - [x] Kalibrációs fantomérintések elleni védelem: minden célpont előtt külön „Pont mérésének indítása” szükséges; pontváltáskor nincs automatikus mintagyűjtés.
 - [x] SonarMax zajszűrés: szögenkénti robusztus felső percentilis a kiugró távolságok ellen; előtér-érzékeléshez legalább 2% ÉS 25 mm eltérés.
 - [ ] Fizikai teszt: üres fal mellett nulla kalibrációs pontrögzítés, háttérkontúr stabilitása, valódi ujjérintés detektálása és 5 pontos hiba.
