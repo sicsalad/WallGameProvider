@@ -12,6 +12,12 @@
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] Kalibráció: azonnali kék visszajelzés az érzékelt jelre, sárga állapot 30 göngyölt minta után; csak elengedés és külön „Rendben – pont rögzítése” gomb véglegesít.
+- [x] Kalibrációs minták: az utolsó elfogadott érintéshez viszonyított 10%-os térbeli eltérésvizsgálat; megszakítás után megmarad a gyűjtött mintaszám.
+- [x] LiDAR-panel: legfrissebb 40 találat időbélyeggel, szög/távolság és kalibráció esetén becsült X/Y; 1–20% állítható találati küszöb.
+- [x] LiDAR-panel: bal/jobb/fent/lent állítható téglalapkorlát, narancssárga keret a szonáron; tényleges határ minden szögben min(tanult SonarMax, keret sugárirányú metszése).
+- [ ] Fizikai teszt és Windows build: pontátmenetek, szünetek közötti mintagyűjtés, szonárkeret iránya és találatok helyessége.
+- [ ] A küszöb és a kézi téglalapkorlát mentése és visszatöltése a kalibrációs profilba.
 - [x] SonarMax: minden szögben a mért vagy körkörösen interpolált határérték az alap; találat csak a határnál legalább 5%-kal közelebbi mérés, külön 25 mm-es feltétel nélkül.
 - [ ] SonarMax százalékos küszöb UI-beállítása és tartós mentése (pl. 1%, 5%, 10%), hardveres zajvizsgálat.
 - [x] EasyWall csatlakozáskor törli a RPLIDAR-vezérlő automatikusan visszatöltött háttérreferenciáját; háttér csak új tanulás vagy kiválasztott mentés betöltése után aktív.
