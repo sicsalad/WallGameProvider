@@ -12,6 +12,9 @@
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] Sonar-keret négy oldala -6000 és +6000 mm között állítható előjeles LiDAR X/Y koordinátaként; kis és nagy szonáron megjelenik.
+- [x] Ötpontos kalibráció mentése és elfogadása 50 px feletti középhiba vagy számíthatatlan transzformáció esetén is; figyelmeztetés, használhatatlan transzformációnál játék-érintés tiltva.
+- [ ] Windows build és valós hardverteszt az előjeles határokra, valamint hibás kalibráció mentésére/betöltésére.
 - [x] Kalibrációs pont mintaszáma 1–50 között állítható (alapérték 5); sárga kész állapot és végleges elfogadás azonos, utolsó találat körüli 10%-os szűrést használ.
 - [x] Nagy kalibrációs szonáron is látszik a négy állítható határ narancssárga kerete; 1–8× szonárnagyítás csúszkával.
 - [ ] Hardveres ellenőrzés: kevés mintás pontfelvétel, sárga állapot, elengedés utáni Rendben, nagyított kontúr és keret.
