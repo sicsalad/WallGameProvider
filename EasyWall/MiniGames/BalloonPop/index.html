@@ -241,18 +241,33 @@ function balloonVisual(b){
   w:b.r*2.45,h:b.r*2.65*settings().shape,angle:Math.sin(elapsed*b.spin+b.rotation)*.17,
   hue:!b.bomb&&b.owner>=8?((b.owner*137.508)%360+10):null};
 }
+// null = a kép alfa-maszkja nem olvasható (pl. file:// WebView2 origin).
+// Ilyenkor geometriai tartalék találatvizsgálat szükséges, nem minden kattintás elutasítása.
 function spriteAlpha(image,x,y){
  let data=alphaCache.get(image);
  if(!data){
   try{
-   const mask=document.createElement('canvas');mask.width=image.naturalWidth;mask.height=image.naturalHeight;
-   const m=mask.getContext('2d',{willReadFrequently:true});m.drawImage(image,0,0);
+   const mask=document.createElement('canvas');
+   mask.width=image.naturalWidth;mask.height=image.naturalHeight;
+   const m=mask.getContext('2d',{willReadFrequently:true});
+   if(!m)return null;
+   m.drawImage(image,0,0);
    const rgba=m.getImageData(0,0,mask.width,mask.height).data;
    const alpha=new Uint8Array(mask.width*mask.height);
-   for(let i=0;i<alpha.length;i++)alpha[i]=rgba[i*4+3];
-   data={width:mask.width,height:mask.height,alpha};alphaCache.set(image,data);
-  }catch{return false}
+   let visible=0;
+   for(let i=0;i<alpha.length;i++){
+    alpha[i]=rgba[i*4+3];if(alpha[i]>=48)visible++;
+   }
+   if(!visible){alphaCache.set(image,{unavailable:true});return null}
+   data={width:mask.width,height:mask.height,alpha};
+   alphaCache.set(image,data);
+  }catch(err){
+   alphaCache.set(image,{unavailable:true});
+   console.warn('A sprite alfa-csatornája nem olvasható, geometriai találatvizsgálat aktív:',err);
+   return null;
+  }
  }
+ if(data.unavailable)return null;
  const ix=Math.floor(x*data.width),iy=Math.floor(y*data.height);
  return ix>=0&&iy>=0&&ix<data.width&&iy<data.height&&data.alpha[iy*data.width+ix]>=48;
 }
@@ -260,9 +275,14 @@ function balloonContains(b,x,y){
  const v=balloonVisual(b),dx=x-v.x,dy=y-v.y,c=Math.cos(v.angle),s=Math.sin(v.angle);
  const lx=(dx*c+dy*s)/v.w+.5,ly=(-dx*s+dy*c)/v.h+.5;
  if(lx<0||lx>=1||ly<0||ly>=1)return false;
- // Ha a képfájl hiányzik, ugyanazt az ellipszist vizsgáljuk, amit a tartalék rajzolás használ.
- if(!v.image)return ((lx-.5)/(.93*b.r/v.w))**2+((ly-.5)/(settings().shape*b.r/v.h))**2<=1;
- return spriteAlpha(v.image,lx,ly);
+ if(v.image){
+  const alphaHit=spriteAlpha(v.image,lx,ly);
+  if(alphaHit!==null)return alphaHit;
+ }
+ // Fallback: csak a lufi középső, ténylegesen látható testét közelítjük.
+ // A sprite képszélei és a sarkok továbbra sem találatok.
+ const nx=(lx-.5)/.37,ny=(ly-.49)/.39;
+ return nx*nx+ny*ny<=1;
 }
 function drawBalloon(b){
  let c=b.bomb?'#303d56':palette[b.owner][1],v=balloonVisual(b);
