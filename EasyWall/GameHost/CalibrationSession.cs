@@ -199,6 +199,29 @@ public sealed class CalibrationSession
             + Math.Pow(mapped.Value.Y - center.ScreenY, 2)) > 50) return null;
         return profile;
     }
+    public static IReadOnlyList<(string Path, CalibrationProfile Profile)> ListSaved(string serial, string displayId)
+    {
+        if (string.IsNullOrWhiteSpace(serial) || string.IsNullOrWhiteSpace(displayId))
+            return Array.Empty<(string, CalibrationProfile)>();
+        var safe = string.Concat(serial.Where(char.IsLetterOrDigit));
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "EasyWall", "GameHost", "Calibrations");
+        if (!Directory.Exists(folder)) return Array.Empty<(string, CalibrationProfile)>();
+        var prefix = safe + "_" + DisplayKey(displayId);
+        var results = new List<(string Path, CalibrationProfile Profile)>();
+        foreach (var file in Directory.EnumerateFiles(folder, prefix + "*.json"))
+        {
+            try
+            {
+                var profile = JsonSerializer.Deserialize<CalibrationProfile>(File.ReadAllText(file));
+                if (profile is { Points.Length: 5 } && profile.LidarSerial == serial && profile.DisplayId == displayId
+                    && ProjectionCalibration.TryCreate(profile.Points) is not null)
+                    results.Add((file, profile));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        }
+        return results.OrderByDescending(p => p.Profile.SavedAt).ToArray();
+    }
     public void Save(string serial, string displayId, float?[]? learnedDistances = null)
     {
         CalibrationMeasurement[] points;
@@ -223,7 +246,7 @@ public sealed class CalibrationSession
         var safe = string.Concat(serial.Where(char.IsLetterOrDigit));
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EasyWall", "GameHost", "Calibrations");
         Directory.CreateDirectory(folder);
-        var path = Path.Combine(folder, safe + "_" + DisplayKey(displayId) + ".json");
+        var path = Path.Combine(folder, safe + "_" + DisplayKey(displayId) + "_" + DateTimeOffset.UtcNow.ToString("yyyyMMdd_HHmmss_fff") + ".json");
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(new CalibrationProfile(serial, displayId, DateTimeOffset.UtcNow, points, learnedDistances, _width, _height),
             new JsonSerializerOptions { WriteIndented = true }));
