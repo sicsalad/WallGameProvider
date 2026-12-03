@@ -4,6 +4,9 @@
 > Forrás: `EasyWall/MiniGames/`; beépített HTML5/Canvas/WebView2; Windows 11 / .NET 10 WPF
 
 ## Implementáció állapota – ellenőrzőlista
+- [x] BalloonPop tesztüzemmód: alapból bekapcsolt jelölőnégyzet; minden pointerdown eseménynél, találattól függetlenül, 1,7 másodpercig látható sárga X a kattintás tényleges megjelenítési helyén.
+- [x] A GameHost „Célkijelzőn megjelenítés” opciója alapértelmezésben bekapcsolt a webes minijátékokhoz.
+- [ ] Windows/WebView2 és LiDAR hardverteszt a vetített lufijáték X-jelölőire (találat, mellékattintás, 150% DPI).
 - [x] BalloonPop pixelpontos találat: kattintás visszatranszformálása a kirajzolt, forgatott sprite aktuális animációs képkockájába; kizárólag alfa > 0 számít, nincs geometriai fallback.
 - [x] WPF beépített és vetített WebView2: MiniGames mappa virtual-host leképezése azonos eredetű https://easywall-games.local/ címre az alfa-maszk olvashatóságához.
 - [ ] Windows futtatási teszt: a WebView2 virtual-host sprite-ok valóban betöltődnek-e és az alfa kiolvasható-e, áttetsző szélek és átfedések helyes működése.
