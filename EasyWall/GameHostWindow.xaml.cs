@@ -1001,7 +1001,7 @@ public partial class GameHostWindow : Window
                 try
                 {
                     _lidar.StopLearning();
-                    if (_lidar.LearnedAngleCount < 30)
+                    if (_lidar.MeasuredAngleCount < 30)
                         throw new InvalidOperationException($"Kevés háttérminta ({_lidar.LearnedAngleCount}/360 szög). Ellenőrizd a LiDAR-t és indítsd újra.");
                     _calibration.Begin(_settings.ProjectionWidth, _settings.ProjectionHeight);
                     CalibrationStatus.Text = "Érintsd meg a piros pontot, tartsd ott az ujjad, majd vedd el.";
