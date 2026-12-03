@@ -120,7 +120,7 @@ public sealed class CalibrationSession
             if (_waitingForFreshContact) return;
             if (!_collecting)
             {
-                _collecting = true; _samples.Clear();
+                _collecting = true;
                 _contactStarted = now;
                 _contactStable = false;
             }
