@@ -27,7 +27,7 @@ public sealed class RplidarLearning
     private readonly List<float>[] _learningSamples = Enumerable.Range(0, 360).Select(_ => new List<float>(128)).ToArray();
     private readonly float?[] _reference = new float?[360];
     private bool _learning;
-    private float _thresholdPercent = 1f;
+    private float _thresholdPercent = 2f;
 
     public bool IsLearning { get { lock (_sync) return _learning; } }
     public int LearnedAngleCount { get { lock (_sync) return _reference.Count(v => v.HasValue); } }
@@ -58,6 +58,7 @@ public sealed class RplidarLearning
         {
             if (!_learning) return;
             _learning = false;
+            Array.Clear(_reference);
             for (var i = 0; i < 360; i++)
             {
                 var samples = _learningSamples[i];
@@ -66,6 +67,25 @@ public sealed class RplidarLearning
                 _reference[i] = samples[samples.Count / 2]; // robust median, not a transient minimum
                 samples.Clear();
             }
+            FillCircularGaps(_reference);
+        }
+    }
+
+    /// <summary>Interpolate missing angle bins between real measurements, including the 359°→0° seam.</summary>
+    private static void FillCircularGaps(float?[] values)
+    {
+        var known = Enumerable.Range(0, 360).Where(i => values[i] is > 0).ToArray();
+        if (known.Length < 2) return;
+        for (var k = 0; k < known.Length; k++)
+        {
+            var start = known[k];
+            var end = known[(k + 1) % known.Length];
+            var span = (end - start + 360) % 360;
+            if (span == 0) continue;
+            var a = values[start]!.Value;
+            var b = values[end]!.Value;
+            for (var step = 1; step < span; step++)
+                values[(start + step) % 360] = a + (b - a) * step / span;
         }
     }
 
