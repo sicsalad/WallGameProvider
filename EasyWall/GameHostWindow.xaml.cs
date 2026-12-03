@@ -1119,7 +1119,7 @@ public partial class GameHostWindow : Window
         LidarMiniRadar.Children.Add(ring);
         var x1 = cx + LidarLeftLimit.Value / max * radius;
         var x2 = cx + LidarRightLimit.Value / max * radius;
-        var y1 = cy + LidarTopLimit.Value / max * radius;
+        var y1 = cy - LidarTopLimit.Value / max * radius;
         var y2 = cy - LidarBottomLimit.Value / max * radius;
         var frame = new System.Windows.Shapes.Rectangle { Width = Math.Abs(x2 - x1), Height = Math.Abs(y2 - y1),
             Stroke = Brushes.Orange, StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 5, 3 } };
@@ -1225,7 +1225,7 @@ public partial class GameHostWindow : Window
         // Orange rectangle: physical limits relative to the LiDAR, using the same zoom as the scan.
         var left = cx + LidarLeftLimit.Value / maxDistance * radius;
         var right = cx + LidarRightLimit.Value / maxDistance * radius;
-        var top = cy + LidarTopLimit.Value / maxDistance * radius;
+        var top = cy - LidarTopLimit.Value / maxDistance * radius;
         var bottom = cy - LidarBottomLimit.Value / maxDistance * radius;
         var limitFrame = new System.Windows.Shapes.Rectangle
         {
