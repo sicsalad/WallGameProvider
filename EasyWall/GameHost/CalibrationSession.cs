@@ -5,7 +5,7 @@ using EasyWall.RPLIDAR;
 namespace EasyWall.GameHost;
 
 public sealed record CalibrationTarget(int Number, string Label, double X, double Y, bool Done);
-public sealed record CalibrationSnapshot(bool Completed, string Description, IReadOnlyList<CalibrationTarget> Points, double? CenterErrorPixels = null);
+public sealed record CalibrationSnapshot(bool Completed, string Description, IReadOnlyList<CalibrationTarget> Points, double? CenterErrorPixels = null, bool Touching = false, float? LiveAngle = null, float? LiveDistance = null, double? EstimatedX = null, double? EstimatedY = null, IReadOnlyList<CalibrationMeasurement>? Recorded = null);
 public sealed record CalibrationMeasurement(int Number, double ScreenX, double ScreenY, float Angle, float Distance, int Samples);
 public sealed record CalibrationProfile(string LidarSerial, string DisplayId, DateTimeOffset SavedAt, CalibrationMeasurement[] Points, float?[]? LearnedDistances = null, int ProjectionWidth = 0, int ProjectionHeight = 0);
 
@@ -123,7 +123,21 @@ public sealed class CalibrationSession
                     }
                 }
             }
-            return new CalibrationSnapshot(completed, message, targets, centerError);
+            float? liveAngle = null, liveDistance = null;
+            double? estimatedX = null, estimatedY = null;
+            if (_collecting && _samples.Count > 0)
+            {
+                var sx = Median(_samples.Select(p => p.X));
+                var sy = Median(_samples.Select(p => p.Y));
+                liveAngle = (float)((Math.Atan2(sy, sx) * 180 / Math.PI + 360) % 360);
+                liveDistance = (float)Math.Sqrt(sx * sx + sy * sy);
+                if (model?.Transform(liveAngle.Value, liveDistance.Value) is { } pos)
+                {
+                    estimatedX = pos.X; estimatedY = pos.Y;
+                }
+            }
+            return new CalibrationSnapshot(completed, message, targets, centerError,
+                _collecting && _samples.Count > 0, liveAngle, liveDistance, estimatedX, estimatedY, _completed.ToArray());
         }
     }
     private static double Median(IEnumerable<double> values)
