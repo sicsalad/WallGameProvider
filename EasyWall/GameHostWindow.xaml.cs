@@ -1058,6 +1058,8 @@ public partial class GameHostWindow : Window
                     return;
                 }
                 var mapped = _activeCalibration.Transform(hit.Angle, hit.Distance);
+                if (mapped is null && hit.Action == "down")
+                    LidarStatus.Text = "LiDAR érintés észlelve, de a kalibráció nem adott érvényes X/Y koordinátát.";
                 if (mapped is { } p && (_externalGame.IsRunning || _webProjection is not null))
                 {
                     var width = _settings.ProjectionWidth;
@@ -1071,6 +1073,7 @@ public partial class GameHostWindow : Window
                                 _settings.ProjectionMode, out var sx, out var sy))
                             {
                                 _lastLidarWebX = sx; _lastLidarWebY = sy;
+                                if (hit.Action == "down") LidarStatus.Text = $"LiDAR → webes játék: X={p.X:0}, Y={p.Y:0} px, normálva {sx:0.000}/{sy:0.000}";
                                 _ = SendWebPointerAsync(sx, sy, hit.Action);
                             }
                             else if (hit.Action == "up")
@@ -1078,8 +1081,14 @@ public partial class GameHostWindow : Window
                         }
                         else if (!_externalGame.PointerClient(p.X / width, p.Y / height, hit.Action))
                             LidarStatus.Text = "A LiDAR-egéresemény továbbítása sikertelen.";
+                        else if (hit.Action == "down") LidarStatus.Text = $"LiDAR → Windows-játék: X={p.X:0}, Y={p.Y:0} px";
                     }
+                    else if (hit.Action == "down")
+                        LidarStatus.Text = $"LiDAR találat a vetítési területen kívül: X={p.X:0}, Y={p.Y:0}; terület {width}×{height}.";
                 }
+                else if (mapped is not null && hit.Action == "down")
+                    LidarStatus.Text = "LiDAR találat, de nincs aktív céljáték.";
+
             }
         }
         if (_externalGame.IsRunning && DateTimeOffset.UtcNow - _lastPreviewCapture >= TimeSpan.FromMilliseconds(200))
