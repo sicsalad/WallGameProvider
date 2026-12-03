@@ -23,6 +23,8 @@ public partial class GameHostWindow : Window
     private RplidarDeviationEventArgs? _lastLidarDeviation;
     private DateTimeOffset _lastLidarDeviationAt;
     private long _lidarDeviationCount;
+    private double _sonarDisplayRange = 6000;
+    private bool _sonarRangeLocked;
     private CalibrationProfile? _activeProfile;
     private WebProjectionWindow? _webProjection;
     private bool _webCaptureBusy;
@@ -768,6 +770,12 @@ public partial class GameHostWindow : Window
                 _lidar.DeviationDetected += OnDeviation;
             }
             if (_lidar.State == RplidarConnectionState.Disconnected) await _lidar.ConnectAsync();
+            // The game host must not silently use the controller's auto-restored baseline.
+            _lidar.ClearLearnedDistances();
+            _activeCalibration = null;
+            _activeProfile = null;
+            _sonarRangeLocked = false;
+            _sonarDisplayRange = 6000;
             if (_lidar.Health?.Status == RplidarHealthStatus.Error) throw new InvalidOperationException("LiDAR health hiba.");
             if (!_lidar.IsMotorRunning) await _lidar.StartMotorAsync();
             if (_lidar.State != RplidarConnectionState.Scanning)
@@ -829,6 +837,8 @@ public partial class GameHostWindow : Window
             _activeCalibration = ProjectionCalibration.TryCreate(profile.Points)
                 ?? throw new InvalidOperationException("A kalibrációs pontok érvénytelenek.");
             _activeProfile = profile;
+            _sonarDisplayRange = Math.Max(1000d, profile.LearnedDistances?.Where(x => x is > 0).Select(x => (double)x!.Value).DefaultIfEmpty(6000d).Max() * 1.08 ?? 6000d);
+            _sonarRangeLocked = true;
             if (profile.LearnedDistances is { Length: 360 })
                 _lidar.LoadLearnedDistances(profile.LearnedDistances);
             _touch.Reset();
@@ -890,6 +900,8 @@ public partial class GameHostWindow : Window
             _activeCalibration = null;
             _activeProfile = null;
             _lidar.DeviationThresholdPercent = 2f;
+            _sonarRangeLocked = false;
+            lock (_lidarDiagnosticsGate) { _lastLidarDeviation = null; _lidarDeviationCount = 0; }
             _lidar.StartLearning();
             _learningUntil = DateTimeOffset.UtcNow.AddSeconds(10);
             CalibrationOverlay.Visibility = Visibility.Visible;
@@ -1008,6 +1020,9 @@ public partial class GameHostWindow : Window
                     _lidar.StopLearning();
                     if (_lidar.MeasuredAngleCount < 30)
                         throw new InvalidOperationException($"Kevés valóban mért háttérszög ({_lidar.MeasuredAngleCount}/360). Ellenőrizd a LiDAR-t és indítsd újra.");
+                    _sonarDisplayRange = Math.Max(1000d, _lidar.GetLearnedDistances().Where(x => x is > 0).Select(x => (double)x!.Value).DefaultIfEmpty(6000d).Max() * 1.08);
+                    _sonarRangeLocked = true;
+                    lock (_lidarDiagnosticsGate) { _lastLidarDeviation = null; _lidarDeviationCount = 0; }
                     _calibration.Begin(_settings.ProjectionWidth, _settings.ProjectionHeight);
                     CalibrationStatus.Text = "A háttértanulás kész. A pontméréshez nyomd meg a Pont mérésének indítása gombot.";
                 }
@@ -1043,8 +1058,7 @@ public partial class GameHostWindow : Window
         LidarMiniRadar.Children.Clear();
         var scans = _lidar.GetLatestPoints().Where(p => p.DistanceMillimeters > 0).Take(1200).ToArray();
         var contour = _lidar.IsLearning ? _lidar.GetLearningPreview() : _lidar.GetLearnedDistances();
-        var max = Math.Max(1000d, Math.Max(scans.Length == 0 ? 0 : scans.Max(p => (double)p.DistanceMillimeters),
-            contour.Where(x => x.HasValue).Select(x => (double)x!.Value).DefaultIfEmpty().Max()));
+        var max = _sonarDisplayRange;
         var cx = w / 2; var cy = h / 2; var radius = Math.Min(w, h) * .43;
         var ring = new Ellipse { Width = radius * 2, Height = radius * 2,
             Stroke = Brushes.SlateGray, StrokeThickness = 1 };
@@ -1131,7 +1145,7 @@ public partial class GameHostWindow : Window
             .Where(p => p.DistanceMillimeters > 0 && float.IsFinite(p.DistanceMillimeters))
             .Take(1500).ToArray();
         // Full 360° sonar footprint always fits the host canvas.
-        var maxDistance = Math.Max(1000d, scans.Length > 0 ? scans.Max(p => (double)p.DistanceMillimeters) : 6000d);
+        var maxDistance = _sonarDisplayRange;
         var radius = Math.Min(w, h) * .43;
         var cx = w / 2; var cy = h / 2;
         void Mark(double angle, double distance, double size, System.Windows.Media.Brush fill)
