@@ -1,8 +1,34 @@
 <!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>🫧 Buborékvadászat</title><style>
 *{box-sizing:border-box}body{margin:0;background:#063f70;font-family:Segoe UI,Arial,sans-serif;color:white;overflow:hidden}canvas{width:100vw;height:100vh;display:block;touch-action:none}#hud{position:absolute;top:15px;left:15px;background:#06233bce;border-radius:12px;padding:12px;font-weight:bold}#menu,#end{position:absolute;inset:0;display:grid;place-items:center;background:#08243bc9}#end{display:none}.panel{padding:30px;background:#164771;border:2px solid #8cc9ff;border-radius:22px;text-align:center;max-width:90vw}button,input,select{font:inherit;padding:12px;border-radius:10px;margin:6px}button{background:#ffcf61;border:0;font-weight:bold;cursor:pointer}h1{font-size:clamp(28px,5vw,58px)}p{font-size:20px}</style></head>
-<body><canvas id="canvas"></canvas><div id="hud" hidden></div><div id="menu"><div class="panel"><h1>🫧 Buborékvadászat</h1><p>Pukkaszd ki a buborékokat, és gyűjts pontokat!</p><label>Csapat <input id="team" placeholder="Csapat neve"></label><label>Játékos <input id="player" value="Játékos 1"></label><label>Idő <select id="duration"><option value="60">1 perc</option><option value="120">2 perc</option><option value="300">5 perc</option></select></label><p><button id="start">Játék indítása</button></p></div></div><div id="end"><div class="panel"><h1>🏆 Végeredmény</h1><p id="result"></p><button id="again">Új játék</button></div></div>
+<body><canvas id="canvas"></canvas><div id="hud" hidden></div><div id="menu"><div class="panel"><h1>🫧 Buborékvadászat</h1><p>Pukkaszd ki a buborékokat, és gyűjts pontokat!</p><label>Csapat <input id="team" placeholder="Csapat neve"></label><label>Játékos <input id="player" value="Játékos 1"></label><div id="teamMembers" style="max-height:160px;overflow:auto;text-align:left"></div><label>Idő <select id="duration"><option value="60">1 perc</option><option value="120">2 perc</option><option value="300">5 perc</option></select></label><p><button id="start">Játék indítása</button></p></div></div><div id="end"><div class="panel"><h1>🏆 Végeredmény</h1><p id="result"></p><button id="again">Új játék</button></div></div>
 <script>
-'use strict';const W=1280,H=800,canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d'),hud=document.getElementById('hud');
+'use strict';
+let teamPlayers=[];
+function chooseTeamPlayer(){
+ const active=teamPlayers.filter(p=>p.checked);
+ if(active.length===0){alert('Jelölj ki legalább egy játékost!');return false}
+ // This game prototype currently supports one active scorer per round.
+ if(active.length>1){alert('Ez a minijáték egyelőre egy játékost kezel körönként. Csak egy résztvevőt jelölj ki.');return false}
+ document.getElementById('player').value=active[0].name;return true;
+}
+if(window.chrome?.webview)window.chrome.webview.addEventListener('message',e=>{
+ const cfg=e.data;if(cfg?.type!=='team-config')return;
+ document.getElementById('team').value=cfg.team||'';
+ if(!Array.isArray(cfg.players)||!cfg.players.length)return;
+ const selected=Array.isArray(cfg.selectedPlayers)?cfg.selectedPlayers:[];
+ teamPlayers=cfg.players.map(p=>({name:p.name,checked:selected.length?selected.includes(p.name):false}));
+ if(!teamPlayers.some(p=>p.checked))teamPlayers[0].checked=true;
+ const area=document.getElementById('teamMembers');area.replaceChildren();
+ const caption=document.createElement('p');caption.textContent='Csapattagok – egy játékos választható ebben a játékban:';area.append(caption);
+ teamPlayers.forEach((p,i)=>{
+   let label=document.createElement('label');label.style.display='block';
+   let cb=document.createElement('input');cb.type='checkbox';cb.checked=p.checked;
+   cb.onchange=()=>{teamPlayers[i].checked=cb.checked;document.getElementById('player').value=teamPlayers.find(p=>p.checked)?.name||'';window.chrome.webview.postMessage({type:'game-settings',selectedPlayers:teamPlayers.filter(p=>p.checked).map(p=>p.name)})};
+   label.append(cb,document.createTextNode(' '+p.name));area.append(label);
+ });
+ document.getElementById('player').value=teamPlayers.find(p=>p.checked)?.name||'';
+});
+const W=1280,H=800,canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d'),hud=document.getElementById('hud');
 const gameType='bubble',spriteNames=["bubble_1","bubble_2","bubble_3","bubble_4","bubble_5","sea_clownfish","sea_bluefish","sea_puffer","sea_octopus","sea_turtle","treasure_star"],images={},objects=[],particles=[],trail=[];
 let running=false,score=0,time=60,elapsed=0,last=0,spawnTimer=0,drag=false,prev=null;
 for(let name of spriteNames){let im=new Image();im.src='Assets/sprites/'+name+'.webp';images[name]=im}
@@ -23,7 +49,7 @@ function touch(e){if(!running)return;let p=position(e);if(gameType==='fruit'){if
 canvas.addEventListener('pointerdown',e=>{drag=true;prev=null;canvas.setPointerCapture(e.pointerId);touch(e)});
 canvas.addEventListener('pointermove',e=>{if(drag&&gameType==='fruit')touch(e)});
 for(let ev of ['pointerup','pointercancel'])canvas.addEventListener(ev,()=>{drag=false;prev=null});
-document.getElementById('start').onclick=()=>{score=0;elapsed=0;time=+document.getElementById('duration').value;spawnTimer=0;objects.length=0;particles.length=0;trail.length=0;running=true;document.getElementById('menu').style.display='none';document.getElementById('end').style.display='none';hud.hidden=false};
+document.getElementById('start').onclick=()=>{if(teamPlayers.length&&!chooseTeamPlayer())return;score=0;elapsed=0;time=+document.getElementById('duration').value;spawnTimer=0;objects.length=0;particles.length=0;trail.length=0;running=true;document.getElementById('menu').style.display='none';document.getElementById('end').style.display='none';hud.hidden=false};
 document.getElementById('again').onclick=()=>{document.getElementById('end').style.display='none';document.getElementById('menu').style.display='grid'};
 function finish(){running=false;hud.hidden=true;document.getElementById('result').textContent=score+' pont';document.getElementById('end').style.display='grid';
 if(window.chrome?.webview)window.chrome.webview.postMessage({type:'game-result',game:'🫧 Buborékvadászat',team:document.getElementById('team').value,players:[{name:document.getElementById('player').value||'Játékos 1',score,place:1}]})}
