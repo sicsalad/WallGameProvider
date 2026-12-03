@@ -85,7 +85,7 @@ public partial class CalibrationProjectionWindow : Window
                 : "";
             var label = new TextBlock {
                 Text = $"{point.Number}. {point.Label}\\n{point.X * _projectionWidth:0} × {point.Y * _projectionHeight:0} px" + details,
-                Foreground = Brushes.White, FontSize = 20, Background = new SolidColorBrush(Color.FromArgb(190, 12, 22, 36)),
+                Foreground = Brushes.White, FontSize = 20, Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(190, 12, 22, 36)),
                 Padding = new Thickness(7)
             };
             Canvas.SetLeft(label, offsetX + point.X * targetWidth + 24);
