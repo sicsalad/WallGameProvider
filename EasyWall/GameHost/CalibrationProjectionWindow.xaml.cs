@@ -71,14 +71,23 @@ public partial class CalibrationProjectionWindow : Window
             {
                 Width = point.Done ? 26 : 40,
                 Height = point.Done ? 26 : 40,
-                Fill = point.Done ? Brushes.LimeGreen : Brushes.Red,
+                Fill = point.Done ? Brushes.LimeGreen : _snapshot.Touching ? Brushes.DodgerBlue : Brushes.Red,
                 Stroke = Brushes.White,
                 StrokeThickness = 3
             };
             Canvas.SetLeft(dot, offsetX + point.X * targetWidth - dot.Width / 2);
             Canvas.SetTop(dot, offsetY + point.Y * targetHeight - dot.Height / 2);
             TargetsCanvas.Children.Add(dot);
-            var label = new TextBlock { Text = $"{point.Number}. {point.Label}", Foreground = Brushes.White, FontSize = 20 };
+            var live = !point.Done && point.Number == current?.Number && _snapshot.Touching;
+            var details = live
+                ? $"\\nLiDAR: {_snapshot.LiveAngle:0.0}° | {_snapshot.LiveDistance:0} mm"
+                  + (_snapshot.EstimatedX is { } sx && _snapshot.EstimatedY is { } sy ? $"\\nBecsült: {sx:0} × {sy:0} px" : "")
+                : "";
+            var label = new TextBlock {
+                Text = $"{point.Number}. {point.Label}\\n{point.X * _projectionWidth:0} × {point.Y * _projectionHeight:0} px" + details,
+                Foreground = Brushes.White, FontSize = 20, Background = new SolidColorBrush(Color.FromArgb(190, 12, 22, 36)),
+                Padding = new Thickness(7)
+            };
             Canvas.SetLeft(label, offsetX + point.X * targetWidth + 24);
             Canvas.SetTop(label, offsetY + point.Y * targetHeight + 18);
             TargetsCanvas.Children.Add(label);
