@@ -1072,7 +1072,23 @@ public partial class GameHostWindow : Window
             Stroke = Brushes.SlateGray, StrokeThickness = 1 };
         Canvas.SetLeft(ring, cx - radius); Canvas.SetTop(ring, cy - radius);
         CalibrationCanvas.Children.Add(ring);
+        // Background contour: the actual freshly measured learning preview, or active reference.
+        var contour = _lidar.IsLearning ? _lidar.GetLearningPreview() : _lidar.GetLearnedDistances();
+        var outline = new Polyline { Stroke = Brushes.White, StrokeThickness = 1.8, IsHitTestVisible = false };
+        for (var i = 0; i < contour.Length; i++)
+        {
+            if (contour[i] is not { } dist || dist <= 0) continue;
+            var radians = (i + .5) * Math.PI / 180d;
+            var rr = Math.Min(radius, dist / maxDistance * radius);
+            outline.Points.Add(new Point(cx + Math.Cos(radians) * rr, cy - Math.Sin(radians) * rr));
+        }
+        CalibrationCanvas.Children.Add(outline);
         foreach (var p in scans) Mark(p.AngleDegrees, p.DistanceMillimeters, 2.5, Brushes.LightGreen);
+        RplidarDeviationEventArgs? recent;
+        DateTimeOffset recentAt;
+        lock (_lidarDiagnosticsGate) { recent = _lastLidarDeviation; recentAt = _lastLidarDeviationAt; }
+        if (recent is not null && DateTimeOffset.UtcNow - recentAt < TimeSpan.FromSeconds(1.5))
+            Mark(recent.AngleDegrees, recent.DistanceMillimeters, 11, Brushes.Red);
         if (snap.Recorded is { } recorded)
         {
             foreach (var p in recorded) Mark(p.Angle, p.Distance, 9, Brushes.LimeGreen);
@@ -1089,7 +1105,7 @@ public partial class GameHostWindow : Window
         if (snap.LiveAngle is { } angle && snap.LiveDistance is { } distance)
             Mark(angle, distance, 11, Brushes.DodgerBlue);
         var info = new TextBlock {
-            Text = $"LiDAR 360° | 0–{maxDistance:0} mm\\n"
+            Text = $"LiDAR 360° | 0–{maxDistance:0} mm | háttér: {outline.Points.Count}/360 szög\\n"
                 + (snap.LiveAngle is { } a && snap.LiveDistance is { } d
                     ? $"Érintés: {a:0.0}° / {d:0} mm" : "Érintésre vár"),
             Foreground = Brushes.White, Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(190, 12, 22, 36)),
