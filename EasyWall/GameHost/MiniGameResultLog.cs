@@ -44,7 +44,7 @@ public static class MiniGameResultLog
     }
     public static void Append(string json)
     {
-        if(json.Length>16384)throw new InvalidDataException("Túl hosszú eredményüzenet.");
+        if(json.Length>65536)throw new InvalidDataException("Túl hosszú eredményüzenet.");
         using var doc=JsonDocument.Parse(json);
         var root=doc.RootElement;
         if(!root.TryGetProperty("type",out var type)||type.GetString()!="game-result")return;
@@ -53,7 +53,7 @@ public static class MiniGameResultLog
             name:p.GetProperty("name").GetString()??"Játékos",
             points:p.GetProperty("score").GetInt32(),
             place:p.GetProperty("place").GetInt32())).OrderBy(p=>p.place).ToList();
-        if(players.Count==0||players.Count>32)throw new InvalidDataException("Érvénytelen eredmény.");
+        if(players.Count==0||players.Count>100)throw new InvalidDataException("Érvénytelen eredmény.");
         var sb=new StringBuilder();
         sb.AppendLine($"\n## {DateTime.Now:yyyy-MM-dd HH:mm:ss} · {Escape(game)}");
         sb.AppendLine($"**Csapat:** {Escape(TeamName)}  ");
