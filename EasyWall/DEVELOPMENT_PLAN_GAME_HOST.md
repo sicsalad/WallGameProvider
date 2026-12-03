@@ -12,6 +12,9 @@
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] A négy LiDAR érzékelési határ külön sorban, teljes rendelkezésre álló szélességű csúszkán állítható; nincs 100 mm-es kényszerített léptetés, billentyűvel 1 mm-es, PageUp/PageDown-nal 10 mm-es finomhangolás.
+- [x] A felső kis LiDAR radar külön, alapból összecsukott panelbe került; az alsó nagy kalibrációs szonár változatlanul elérhető.
+- [ ] Windows/WPF fordítás és élő UI-ellenőrzés a csúszkák billentyűkezelésével.
 - [x] Kalibráció mentésekor a manuális LiDAR érzékelési keret mind a négy előjeles határát (bal/jobb/fent/lent) is tároljuk, betöltéskor a csúszkák és az érzékelő szűrő értékei visszaállnak; régi mentéseknél ±6000 mm alapérték.
 - [x] Kapcsolható DPI-korrekció a vetített kalibrációs célpontoknál: BE = WPF DPI-korrigált, KI = fizikai pixeles diagnosztikai pozicionálás; az üzemmód kalibrációs profilonként mentve és betöltve.
 - [ ] Valós többmonitoros Windows teszt a DPI BE/KI kalibrációs pontok helyével és LiDAR-találatokkal, különösen 150%-os célkijelzőn.
