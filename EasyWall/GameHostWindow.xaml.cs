@@ -800,14 +800,32 @@ public partial class GameHostWindow : Window
     private readonly ExternalGameHost _externalGame = new();
     private readonly ProjectionRecorder _projectionRecorder = new();
     private string? _recordedVideoPath;
+    private void RefreshCalibrations_Click(object sender, RoutedEventArgs e) => RefreshSavedCalibrations();
+
+    private void RefreshSavedCalibrations()
+    {
+        SavedCalibrationCombo.Items.Clear();
+        if (_lidar is null || string.IsNullOrWhiteSpace(_settings.TargetDisplayId)) return;
+        foreach (var saved in CalibrationSession.ListSaved(_lidar.SerialNumber, _settings.TargetDisplayId))
+        {
+            SavedCalibrationCombo.Items.Add(new System.Windows.Controls.ComboBoxItem
+            {
+                Content = $"{saved.Profile.SavedAt.LocalDateTime:yyyy.MM.dd HH:mm:ss} | {saved.Profile.Points.Length} pont | háttér: {saved.Profile.LearnedDistances?.Count(d => d.HasValue) ?? 0}/360",
+                Tag = saved.Profile
+            });
+        }
+        if (SavedCalibrationCombo.Items.Count > 0) SavedCalibrationCombo.SelectedIndex = 0;
+    }
+
     private void LoadCalibration_Click(object sender, RoutedEventArgs e)
     {
         try
         {
             if (_lidar is null || string.IsNullOrWhiteSpace(_lidar.SerialNumber))
                 throw new InvalidOperationException("Előbb csatlakozz a LiDAR-hoz.");
-            var profile = CalibrationSession.Load(_lidar.SerialNumber, _settings.TargetDisplayId)
-                ?? throw new InvalidOperationException("Ehhez a LiDAR-hoz és kijelzőhöz nincs érvényes mentett kalibráció.");
+            if (SavedCalibrationCombo.Items.Count == 0) RefreshSavedCalibrations();
+            var profile = (SavedCalibrationCombo.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as CalibrationProfile
+                ?? throw new InvalidOperationException("Válassz ki egy mentett kalibrációt a legördülő listából.");
             _activeCalibration = ProjectionCalibration.TryCreate(profile.Points)
                 ?? throw new InvalidOperationException("A kalibrációs pontok érvénytelenek.");
             _activeProfile = profile;
@@ -864,6 +882,9 @@ public partial class GameHostWindow : Window
             _settings.ProjectionOffsetX = ox; _settings.ProjectionOffsetY = oy;
             _projectionCalibration = new CalibrationProjectionWindow(display, pw, ph, ox, oy);
             _projectionCalibration.Show();
+            _activeCalibration = null;
+            _activeProfile = null;
+            _lidar.DeviationThresholdPercent = 2f;
             _lidar.StartLearning();
             _learningUntil = DateTimeOffset.UtcNow.AddSeconds(10);
             CalibrationOverlay.Visibility = Visibility.Visible;
@@ -1176,7 +1197,8 @@ public partial class GameHostWindow : Window
             _externalGame.ReleasePointer();
             CalibrationOverlay.Visibility = Visibility.Collapsed;
             CloseProjectionCalibration();
-            LidarStatus.Text = "Ötpontos kalibráció mentve.";
+            RefreshSavedCalibrations();
+            LidarStatus.Text = "Ötpontos kalibráció és a hozzá tartozó SonarMax mentve.";
         }
         catch (Exception ex) { LidarStatus.Text = ex.Message; }
     }
