@@ -33,7 +33,9 @@ public sealed class DisplayProfile
     public int WorkY { get; set; }
     public int WorkWidth { get; set; }
     public int WorkHeight { get; set; }
-    public override string ToString() => $"{Name} ({Width}×{Height}) {(Online ? "●" : "○ offline")}";
+    public override string ToString() => Online
+        ? $"{Name} ({PhysicalWidth}×{PhysicalHeight} px) ●"
+        : $"{Name} ({Width}×{Height} px, mentett) ○ offline";
 }
 
 public static class DisplayProfiles
