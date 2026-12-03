@@ -12,6 +12,8 @@
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] Kalibrációs célablak a kiválasztott kijelzőn lekérdezi a tényleges Windows/WPF DPI-méretezést (GetDpiForWindow és VisualTreeHelper.GetDpi), kijelzi százalékban; fizikai pixel vs DIP leképezésnél nem alkalmaz dupla szorzást.
+- [ ] Valós többmonitoros teszt eltérő 100%/150% méretezéssel és érintési pontosság ellenőrzése.
 - [x] Sonar-keret négy oldala -6000 és +6000 mm között állítható előjeles LiDAR X/Y koordinátaként; kis és nagy szonáron megjelenik.
 - [x] Ötpontos kalibráció mentése és elfogadása 50 px feletti középhiba vagy számíthatatlan transzformáció esetén is; figyelmeztetés, használhatatlan transzformációnál játék-érintés tiltva.
 - [ ] Windows build és valós hardverteszt az előjeles határokra, valamint hibás kalibráció mentésére/betöltésére.
