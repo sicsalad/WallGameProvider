@@ -867,6 +867,16 @@ public partial class GameHostWindow : Window
         }
         else CalibrationStatus.Text = "A ponthoz még nincs 30 megfelelő, az utolsó találathoz közeli minta.";
     }
+    private void LidarBoxLimit_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (LidarLeftLimit is null || LidarRightLimit is null || LidarTopLimit is null || LidarBottomLimit is null) return;
+        if (LidarLeftLabel is not null) LidarLeftLabel.Text = $"{LidarLeftLimit.Value:0}";
+        if (LidarRightLabel is not null) LidarRightLabel.Text = $"{LidarRightLimit.Value:0}";
+        if (LidarTopLabel is not null) LidarTopLabel.Text = $"{LidarTopLimit.Value:0}";
+        if (LidarBottomLabel is not null) LidarBottomLabel.Text = $"{LidarBottomLimit.Value:0}";
+        _lidar?.SetBoxLimits((float)LidarLeftLimit.Value, (float)LidarRightLimit.Value,
+            (float)LidarTopLimit.Value, (float)LidarBottomLimit.Value);
+    }
     private void LidarThresholdSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (LidarThresholdLabel is not null) LidarThresholdLabel.Text = $"{e.NewValue:0}%";
@@ -1094,6 +1104,14 @@ public partial class GameHostWindow : Window
             Stroke = Brushes.SlateGray, StrokeThickness = 1 };
         Canvas.SetLeft(ring, cx - radius); Canvas.SetTop(ring, cy - radius);
         LidarMiniRadar.Children.Add(ring);
+        var x1 = cx - LidarLeftLimit.Value / max * radius;
+        var x2 = cx + LidarRightLimit.Value / max * radius;
+        var y1 = cy - LidarTopLimit.Value / max * radius;
+        var y2 = cy + LidarBottomLimit.Value / max * radius;
+        var frame = new System.Windows.Shapes.Rectangle { Width = x2 - x1, Height = y2 - y1,
+            Stroke = Brushes.Orange, StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 5, 3 } };
+        Canvas.SetLeft(frame, x1); Canvas.SetTop(frame, y1);
+        LidarMiniRadar.Children.Add(frame);
         void Dot(double angle, double distance, double size, System.Windows.Media.Brush brush)
         {
             if (distance <= 0) return;
