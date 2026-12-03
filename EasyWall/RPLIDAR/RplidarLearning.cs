@@ -28,7 +28,7 @@ public sealed class RplidarLearning
     private readonly float?[] _reference = new float?[360];
     private bool _learning;
     private int _measuredAngleCount;
-    private float _thresholdPercent = 2f;
+    private float _thresholdPercent = 5f;
 
     public bool IsLearning { get { lock (_sync) return _learning; } }
     public int MeasuredAngleCount { get { lock (_sync) return _measuredAngleCount; } }
@@ -123,8 +123,9 @@ public sealed class RplidarLearning
             var difference = point.DistanceMillimeters - baseline;
             var percent = difference / baseline * 100f;
             // A hit is an object closer than the learned minimum, not a farther return.
-            // Require both relative and absolute separation from the wall to reject millimetre-scale scan jitter.
-            if (percent > -_thresholdPercent || -difference < 25f) return null;
+            // A foreground hit must be at least the configured percentage closer than the
+            // measured/interpolated SonarMax contour at this exact angle.
+            if (percent > -_thresholdPercent) return null;
             return new RplidarDeviationEventArgs(point.AngleDegrees, point.DistanceMillimeters,
                 baseline, difference, percent);
         }
