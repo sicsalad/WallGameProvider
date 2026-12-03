@@ -129,6 +129,11 @@ public partial class GameHostWindow : Window
             _settings.TargetDisplayId = selected;
             RefreshDisplayList();
             UpdateFullDisplayProjectionFields();
+            if (int.TryParse(ProjectionW.Text, out var currentWidth) && int.TryParse(ProjectionH.Text, out var currentHeight))
+            {
+                _settings.ProjectionWidth = currentWidth;
+                _settings.ProjectionHeight = currentHeight;
+            }
             RefreshActiveCalibrationGeometry();
             var target = _displays.FirstOrDefault(d => d.Id == selected);
             if ((target is null || !target.Online) && (_webProjection is not null || _externalGame.IsRunning || _projectionCalibration is not null))
@@ -1024,7 +1029,7 @@ public partial class GameHostWindow : Window
             _lastDisplayRefresh = DateTimeOffset.UtcNow;
             RefreshDetectedDisplays();
         }
-        if (_webProjection is not null && DateTimeOffset.UtcNow - _lastWebCapture > TimeSpan.FromMilliseconds(350))
+        if (_webProjection is not null && DateTimeOffset.UtcNow - _lastWebCapture > TimeSpan.FromMilliseconds(1200))
         {
             _lastWebCapture = DateTimeOffset.UtcNow;
             CaptureWebPreview();
