@@ -24,7 +24,7 @@ public sealed record RplidarLearnedProfile(
 public sealed class RplidarLearning
 {
     private readonly object _sync = new();
-    private readonly float?[] _learningMinima = new float?[360];
+    private readonly List<float>[] _learningSamples = Enumerable.Range(0, 360).Select(_ => new List<float>(128)).ToArray();
     private readonly float?[] _reference = new float?[360];
     private bool _learning;
     private float _thresholdPercent = 1f;
@@ -46,7 +46,8 @@ public sealed class RplidarLearning
     {
         lock (_sync)
         {
-            Array.Clear(_learningMinima);
+            foreach (var samples in _learningSamples) samples.Clear();
+            Array.Clear(_reference); // New learning must never mix old saved baselines with current measurements.
             _learning = true;
         }
     }
@@ -59,10 +60,12 @@ public sealed class RplidarLearning
             _learning = false;
             for (var i = 0; i < 360; i++)
             {
-                if (_learningMinima[i] is { } minimum)
-                    _reference[i] = minimum;
+                var samples = _learningSamples[i];
+                if (samples.Count < 3) continue;
+                samples.Sort();
+                _reference[i] = samples[samples.Count / 2]; // robust median, not a transient minimum
+                samples.Clear();
             }
-            Array.Clear(_learningMinima);
         }
     }
 
@@ -71,7 +74,7 @@ public sealed class RplidarLearning
         lock (_sync)
         {
             _learning = false;
-            Array.Clear(_learningMinima);
+            foreach (var samples in _learningSamples) samples.Clear();
             Array.Clear(_reference);
         }
     }
@@ -85,8 +88,8 @@ public sealed class RplidarLearning
         {
             if (_learning)
             {
-                if (_learningMinima[index] is not { } current || point.DistanceMillimeters < current)
-                    _learningMinima[index] = point.DistanceMillimeters;
+                var samples = _learningSamples[index];
+                if (samples.Count < 256) samples.Add(point.DistanceMillimeters);
                 return null;
             }
             if (_reference[index] is not { } baseline || baseline <= 0) return null;
@@ -100,6 +103,8 @@ public sealed class RplidarLearning
     }
 
     public float?[] Snapshot() { lock (_sync) return (float?[])_reference.Clone(); }
+    public float?[] LearningPreview() { lock (_sync) return _learningSamples.Select(s => s.Count == 0 ? (float?)null : s.OrderBy(x => x).ElementAt(s.Count / 2)).ToArray(); }
+    public int LearningAngleCount { get { lock (_sync) return _learningSamples.Count(s => s.Count >= 3); } }
 
     public void Load(float?[] distances)
     {
@@ -108,7 +113,7 @@ public sealed class RplidarLearning
         lock (_sync)
         {
             _learning = false;
-            Array.Clear(_learningMinima);
+            foreach (var samples in _learningSamples) samples.Clear();
             Array.Copy(distances, _reference, 360);
         }
     }
