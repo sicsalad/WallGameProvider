@@ -421,6 +421,44 @@ public partial class GameHostWindow : Window
         }
         catch (Exception ex) { GameStatus.Text = "Csapat kiválasztása: " + ex.Message; }
     }
+    private void EditTeamRoster_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!string.Equals(TeamCombo.Text.Trim(), MiniGameResultLog.TeamName, StringComparison.Ordinal))
+                SelectMiniGameTeam_Click(sender, e);
+            new TeamRosterWindow { Owner = this }.ShowDialog();
+        }
+        catch (Exception ex) { GameStatus.Text = "Csapattagok: " + ex.Message; }
+    }
+    private string? ActiveGameId()
+    {
+        if (MiniGamesCombo.SelectedItem is not MiniGameEntry game) return null;
+        return System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(game.EntryPath));
+    }
+    private void ProcessGameMessage(string json)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("type", out var type) && type.GetString() == "game-settings")
+            {
+                var gameId = ActiveGameId();
+                if (gameId is null) return;
+                var settings = TeamGameProfiles.LoadGame(gameId);
+                var root = doc.RootElement;
+                if (root.TryGetProperty("balloonSize", out var size)) settings.BalloonSize = size.GetInt32();
+                if (root.TryGetProperty("balloonShape", out var shape)) settings.BalloonShape = shape.GetInt32();
+                if (root.TryGetProperty("burstSize", out var burst)) settings.BurstSize = burst.GetInt32();
+                if (root.TryGetProperty("selectedPlayers", out var selected) && selected.ValueKind == System.Text.Json.JsonValueKind.Array)
+                    settings.SelectedPlayers = selected.EnumerateArray().Select(p => p.GetString() ?? "").Where(p => p.Length > 0).ToList();
+                TeamGameProfiles.SaveGame(gameId, settings);
+                return;
+            }
+            HandleMiniGameResult(json);
+        }
+        catch (Exception ex) { GameStatus.Text = "Játékbeállítás mentési hiba: " + ex.Message; }
+    }
     private string CurrentGameLabel() =>
         MiniGamesCombo.SelectedItem is MiniGameEntry game ? game.Name : "EasyWall játék";
 
@@ -448,7 +486,7 @@ public partial class GameHostWindow : Window
         new MiniGameLogWindow { Owner = this }.Show();
     }
     private void BrowserMiniGameMessageReceived(object? sender, Microsoft.Web.WebView2.Core.CoreWebView2WebMessageReceivedEventArgs e)
-        => HandleMiniGameResult(e.WebMessageAsJson);
+        => ProcessGameMessage(e.WebMessageAsJson);
     private void HandleMiniGameResult(string json)
     {
         try
@@ -499,9 +537,11 @@ public partial class GameHostWindow : Window
                     Browser.Visibility = Visibility.Visible;
                     MirrorCheck.IsChecked = false;
                 };
-                _webProjection.MiniGameResultReceived += HandleMiniGameResult;
+                _webProjection.MiniGameResultReceived += ProcessGameMessage;
                 _webProjection.Show();
                 await _webProjection.NavigateAsync(uri.AbsoluteUri);
+                if (uri.IsFile && ActiveGameId() is string projectedId)
+                    _webProjection.SetGameConfiguration(TeamGameProfiles.BuildConfigJson(projectedId));
                 Browser.Visibility = Visibility.Collapsed;
                 WebProjectionPreviewPanel.Visibility = Visibility.Visible;
             }
@@ -513,6 +553,16 @@ public partial class GameHostWindow : Window
                 await Browser.EnsureCoreWebView2Async();
                 Browser.CoreWebView2.WebMessageReceived -= BrowserMiniGameMessageReceived;
                 Browser.CoreWebView2.WebMessageReceived += BrowserMiniGameMessageReceived;
+                if (uri.IsFile && ActiveGameId() is string embeddedId)
+                {
+                    var configuration = TeamGameProfiles.BuildConfigJson(embeddedId);
+                    void OnLoaded(object? source, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs args)
+                    {
+                        Browser.CoreWebView2.NavigationCompleted -= OnLoaded;
+                        if (args.IsSuccess) Browser.CoreWebView2.PostWebMessageAsJson(configuration);
+                    }
+                    Browser.CoreWebView2.NavigationCompleted += OnLoaded;
+                }
                 Browser.CoreWebView2.Navigate(uri.AbsoluteUri);
             }
             _settings.Url = url;
