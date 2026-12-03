@@ -1,4 +1,8 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
+- [x] Kalibrációs célpontok: vetítőn képernyő-pixel koordináták és élő LiDAR szög/távolság, piros → kék (érintés) → zöld (elengedés).
+- [x] Három ponttól ideiglenes képernyőkoordináta-becslés, inverz transzformáció a szonár céljelölőihez.
+- [x] Vezérlőablakban teljes 360° LiDAR szonárkép, élő mérési pontokkal, aktuális érintéssel és rögzített célokkal.
+- [ ] Windows build és fizikai RPLIDAR kalibrációs teszt; a szonár területének célzott részét külön kiemelő nézet továbbfejlesztése.
 
 > Állapot: **IMPLEMENTÁCIÓ ELINDÍTVA – részleges, fordítás és hardverteszt még szükséges**  
 > Verzió: 2.6 · 2026-12-02  
