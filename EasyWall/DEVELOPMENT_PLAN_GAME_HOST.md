@@ -12,6 +12,9 @@
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] LiDAR játék-kattintás automatikus bekapcsolása működő szkennelés és kiszámítható, betöltött vagy frissen elfogadott kalibráció esetén; hibás transzformációnál kikapcsolva marad.
+- [x] Ismételt „LiDAR BE” nem törli a már aktív kalibrációt; kalibrálás alatt és leállított LiDAR-nál érintés továbbra is tiltott.
+- [ ] Windows/LiDAR hardverteszt az automatikus bekapcsolási sorrendekre.
 - [x] Kalibrációs célablak a kiválasztott kijelzőn lekérdezi a tényleges Windows/WPF DPI-méretezést (GetDpiForWindow és VisualTreeHelper.GetDpi), kijelzi százalékban; fizikai pixel vs DIP leképezésnél nem alkalmaz dupla szorzást.
 - [ ] Valós többmonitoros teszt eltérő 100%/150% méretezéssel és érintési pontosság ellenőrzése.
 - [x] Sonar-keret négy oldala -6000 és +6000 mm között állítható előjeles LiDAR X/Y koordinátaként; kis és nagy szonáron megjelenik.
