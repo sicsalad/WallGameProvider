@@ -839,6 +839,15 @@ public partial class GameHostWindow : Window
             LidarGameClicksCheck.IsChecked = true;
         }
     }
+    private void ApplySavedCalibrationOptions(CalibrationProfile profile)
+    {
+        LidarLeftLimit.Value = Math.Clamp(profile.LeftLimit, -6000f, 6000f);
+        LidarRightLimit.Value = Math.Clamp(profile.RightLimit, -6000f, 6000f);
+        LidarTopLimit.Value = Math.Clamp(profile.TopLimit, -6000f, 6000f);
+        LidarBottomLimit.Value = Math.Clamp(profile.BottomLimit, -6000f, 6000f);
+        UseDisplayScalingCheck.IsChecked = profile.UseDisplayScaling;
+        LidarBoxLimit_ValueChanged(this, new RoutedPropertyChangedEventArgs<double>(0, 0));
+    }
     private void LoadCalibration_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -850,6 +859,7 @@ public partial class GameHostWindow : Window
                 ?? throw new InvalidOperationException("Válassz ki egy mentett kalibrációt a legördülő listából.");
             _activeCalibration = ProjectionCalibration.TryCreate(profile.Points);
             _activeProfile = profile;
+            ApplySavedCalibrationOptions(profile);
             _sonarDisplayRange = Math.Max(1000d, profile.LearnedDistances?.Where(x => x is > 0).Select(x => (double)x!.Value).DefaultIfEmpty(6000d).Max() * 1.08 ?? 6000d);
             if (profile.LearnedDistances is { Length: 360 })
                 _lidar.LoadLearnedDistances(profile.LearnedDistances);
@@ -946,7 +956,8 @@ public partial class GameHostWindow : Window
             _settings.TargetDisplayId = display.Id;
             _settings.ProjectionWidth = pw; _settings.ProjectionHeight = ph;
             _settings.ProjectionOffsetX = ox; _settings.ProjectionOffsetY = oy;
-            _projectionCalibration = new CalibrationProjectionWindow(display, pw, ph, ox, oy);
+            _projectionCalibration = new CalibrationProjectionWindow(display, pw, ph, ox, oy,
+                UseDisplayScalingCheck.IsChecked == true);
             _projectionCalibration.Show();
             _activeCalibration = null;
             _activeProfile = null;
@@ -1300,10 +1311,14 @@ public partial class GameHostWindow : Window
         if (_lidar is null || _calibration.Snapshot() is not { Completed: true }) return;
         try
         {
-            _calibration.Save(_lidar.SerialNumber, _settings.TargetDisplayId, _lidar.GetLearnedDistances());
+            _calibration.Save(_lidar.SerialNumber, _settings.TargetDisplayId, _lidar.GetLearnedDistances(),
+                (float)LidarLeftLimit.Value, (float)LidarRightLimit.Value,
+                (float)LidarTopLimit.Value, (float)LidarBottomLimit.Value,
+                UseDisplayScalingCheck.IsChecked == true);
             var profile = CalibrationSession.ListSaved(_lidar.SerialNumber, _settings.TargetDisplayId).FirstOrDefault().Profile;
             _activeCalibration = profile is null ? null : ProjectionCalibration.TryCreate(profile.Points);
             _activeProfile = profile;
+            if (profile is not null) ApplySavedCalibrationOptions(profile);
             _calibration.Cancel();
             _touch.Reset();
             _touchEnabled = false;
