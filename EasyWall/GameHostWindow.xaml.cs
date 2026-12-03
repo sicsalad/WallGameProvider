@@ -1117,13 +1117,13 @@ public partial class GameHostWindow : Window
             Stroke = Brushes.SlateGray, StrokeThickness = 1 };
         Canvas.SetLeft(ring, cx - radius); Canvas.SetTop(ring, cy - radius);
         LidarMiniRadar.Children.Add(ring);
-        var x1 = cx - LidarLeftLimit.Value / max * radius;
+        var x1 = cx + LidarLeftLimit.Value / max * radius;
         var x2 = cx + LidarRightLimit.Value / max * radius;
-        var y1 = cy - LidarTopLimit.Value / max * radius;
-        var y2 = cy + LidarBottomLimit.Value / max * radius;
-        var frame = new System.Windows.Shapes.Rectangle { Width = x2 - x1, Height = y2 - y1,
+        var y1 = cy + LidarTopLimit.Value / max * radius;
+        var y2 = cy - LidarBottomLimit.Value / max * radius;
+        var frame = new System.Windows.Shapes.Rectangle { Width = Math.Abs(x2 - x1), Height = Math.Abs(y2 - y1),
             Stroke = Brushes.Orange, StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 5, 3 } };
-        Canvas.SetLeft(frame, x1); Canvas.SetTop(frame, y1);
+        Canvas.SetLeft(frame, Math.Min(x1, x2)); Canvas.SetTop(frame, Math.Min(y1, y2));
         LidarMiniRadar.Children.Add(frame);
         void Dot(double angle, double distance, double size, System.Windows.Media.Brush brush)
         {
@@ -1223,18 +1223,18 @@ public partial class GameHostWindow : Window
         Canvas.SetLeft(ring, cx - radius); Canvas.SetTop(ring, cy - radius);
         CalibrationCanvas.Children.Add(ring);
         // Orange rectangle: physical limits relative to the LiDAR, using the same zoom as the scan.
-        var left = cx - LidarLeftLimit.Value / maxDistance * radius;
+        var left = cx + LidarLeftLimit.Value / maxDistance * radius;
         var right = cx + LidarRightLimit.Value / maxDistance * radius;
-        var top = cy - LidarTopLimit.Value / maxDistance * radius;
-        var bottom = cy + LidarBottomLimit.Value / maxDistance * radius;
+        var top = cy + LidarTopLimit.Value / maxDistance * radius;
+        var bottom = cy - LidarBottomLimit.Value / maxDistance * radius;
         var limitFrame = new System.Windows.Shapes.Rectangle
         {
-            Width = right - left, Height = bottom - top,
+            Width = Math.Abs(right - left), Height = Math.Abs(bottom - top),
             Stroke = Brushes.Orange, StrokeThickness = 2,
             StrokeDashArray = new DoubleCollection { 6, 4 },
             IsHitTestVisible = false
         };
-        Canvas.SetLeft(limitFrame, left); Canvas.SetTop(limitFrame, top);
+        Canvas.SetLeft(limitFrame, Math.Min(left, right)); Canvas.SetTop(limitFrame, Math.Min(top, bottom));
         CalibrationCanvas.Children.Add(limitFrame);
         // Background contour: the actual freshly measured learning preview, or active reference.
         var contour = _lidar.IsLearning ? _lidar.GetLearningPreview() : _lidar.GetLearnedDistances();
