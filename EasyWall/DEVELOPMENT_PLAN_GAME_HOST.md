@@ -12,6 +12,11 @@
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] SonarMax új kalibráció: tiszta háttérreferencia, szögenként maximális mért távolság, 360°-os körkörös lineáris hiánypótlás.
+- [x] Valódi mért szögek külön számlálása, minimum 30 mérési szög ellenőrzése az interpolációtól függetlenül.
+- [x] Új kalibrációhoz 2%-os előtér-eltérésküszöb; fehér SonarMax-körvonal és rövid életű piros eltéréspont a szonáron.
+- [x] Dátumozott kalibrációs JSON-mentések és legördülő választó a LiDAR/kijelző pároshoz.
+- [ ] Windows build, hardveres próba, határgörbe minőségellenőrzése és több mentés közötti váltás.
 - [x] Új háttértanulás kizárólag friss mérésből: korábbi referencia törlése, szögenkénti medián (nem egyetlen minimum), minimum három mérés/szög, élő tanulási körvonal.
 - [x] EasyWall LiDAR-panel: állandó kompakt szonárnézet, fehér háttérkontúr, zöld szkennelési pontok, 1,5 s-ig látható piros érzékelési pont.
 - [x] EasyWall LiDAR-panel: élő állapot, referencia eredete, tanult szögek száma, eltérési küszöb, utolsó szög/távolság/eltérés és kalibrált képernyő-X/Y.
