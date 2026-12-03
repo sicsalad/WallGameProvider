@@ -29,10 +29,10 @@ public sealed class RplidarLearning
     private bool _learning;
     private int _measuredAngleCount;
     private float _thresholdPercent = 5f;
-    private float _leftLimit = 6000, _rightLimit = 6000, _topLimit = 6000, _bottomLimit = 6000;
+    private float _leftLimit = -6000, _rightLimit = 6000, _topLimit = -6000, _bottomLimit = 6000;
     public void SetBoxLimits(float left, float right, float top, float bottom)
     {
-        if (new[] { left, right, top, bottom }.Any(v => !float.IsFinite(v) || v <= 0))
+        if (new[] { left, right, top, bottom }.Any(v => !float.IsFinite(v) || v < -6000 || v > 6000))
             throw new ArgumentOutOfRangeException(nameof(left));
         lock (_sync) { _leftLimit = left; _rightLimit = right; _topLimit = top; _bottomLimit = bottom; }
     }
@@ -127,15 +127,27 @@ public sealed class RplidarLearning
                 return null;
             }
             if (_reference[index] is not { } baseline || baseline <= 0) return null;
-            var a = point.AngleDegrees * Math.PI / 180d;
-            var cosine = Math.Cos(a); var sine = Math.Sin(a);
-            var boxLimit = double.PositiveInfinity;
-            if (cosine > 1e-6) boxLimit = Math.Min(boxLimit, _rightLimit / cosine);
-            if (cosine < -1e-6) boxLimit = Math.Min(boxLimit, -_leftLimit / cosine);
-            if (sine > 1e-6) boxLimit = Math.Min(boxLimit, _topLimit / sine);
-            if (sine < -1e-6) boxLimit = Math.Min(boxLimit, -_bottomLimit / sine);
-            // The stricter of the learned SonarMax boundary and the user-adjustable rectangle wins.
-            baseline = (float)Math.Min(baseline, boxLimit);
+            // Signed Cartesian edges. The rectangle can be shifted across the LiDAR origin.
+            var radians = point.AngleDegrees * Math.PI / 180d;
+            var px = point.DistanceMillimeters * Math.Cos(radians);
+            var py = point.DistanceMillimeters * Math.Sin(radians);
+            var minX = Math.Min(_leftLimit, _rightLimit);
+            var maxX = Math.Max(_leftLimit, _rightLimit);
+            var minY = Math.Min(_topLimit, _bottomLimit);
+            var maxY = Math.Max(_topLimit, _bottomLimit);
+            if (px < minX || px > maxX || py < minY || py > maxY) return null;
+            // Keep the learned boundary and the rectangular outer limit independent.
+            // If the origin is inside the box, its ray exit provides the stricter radial boundary.
+            if (minX <= 0 && maxX >= 0 && minY <= 0 && maxY >= 0)
+            {
+                var cosine = Math.Cos(radians); var sine = Math.Sin(radians);
+                var exit = double.PositiveInfinity;
+                if (cosine > 1e-6) exit = Math.Min(exit, maxX / cosine);
+                if (cosine < -1e-6) exit = Math.Min(exit, minX / cosine);
+                if (sine > 1e-6) exit = Math.Min(exit, maxY / sine);
+                if (sine < -1e-6) exit = Math.Min(exit, minY / sine);
+                baseline = (float)Math.Min(baseline, exit);
+            }
             var difference = point.DistanceMillimeters - baseline;
             var percent = difference / baseline * 100f;
             // A hit is an object closer than the learned minimum, not a farther return.
