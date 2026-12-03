@@ -1,6 +1,11 @@
 using System.Windows;
 using System.Windows.Controls;
 
+using Button = System.Windows.Controls.Button;
+using Orientation = System.Windows.Controls.Orientation;
+using TextBox = System.Windows.Controls.TextBox;
+using ComboBox = System.Windows.Controls.ComboBox;
+
 namespace EasyWall.GameHost;
 
 public sealed class TeamRosterWindow : Window
