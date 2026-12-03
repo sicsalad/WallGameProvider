@@ -539,9 +539,9 @@ public partial class GameHostWindow : Window
                 };
                 _webProjection.MiniGameResultReceived += ProcessGameMessage;
                 _webProjection.Show();
-                await _webProjection.NavigateAsync(uri.AbsoluteUri);
                 if (uri.IsFile && ActiveGameId() is string projectedId)
                     _webProjection.SetGameConfiguration(TeamGameProfiles.BuildConfigJson(projectedId));
+                await _webProjection.NavigateAsync(uri.AbsoluteUri);
                 Browser.Visibility = Visibility.Collapsed;
                 WebProjectionPreviewPanel.Visibility = Visibility.Visible;
             }
