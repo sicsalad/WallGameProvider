@@ -23,11 +23,17 @@ button{background:#ffd264;color:#172c47;font-weight:800;border:0;cursor:pointer;
 #hud{position:absolute;top:10px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
 #score{max-width:85vw;max-height:24vh;overflow:auto;line-height:1.6}#hud .chip{background:#09223cbd;border:1px solid #92c3eb80;border-radius:14px;padding:9px 14px;font-weight:800;text-shadow:0 1px #000}
 #hud button{pointer-events:auto;font-size:15px}
+#clickMarkers{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:10000}
+.clickMarker{position:absolute;width:44px;height:44px;transform:translate(-50%,-50%);animation:clickMarkerFade 1.7s ease-out forwards;filter:drop-shadow(0 1px 3px #000)}
+.clickMarker::before,.clickMarker::after{content:'';position:absolute;left:50%;top:50%;width:42px;height:4px;background:#ffec5d;border:1px solid #102842;border-radius:3px;transform:translate(-50%,-50%) rotate(45deg)}
+.clickMarker::after{transform:translate(-50%,-50%) rotate(-45deg)}
+@keyframes clickMarkerFade{0%,70%{opacity:1}100%{opacity:0}}
 </style></head>
-<body><canvas id="game"></canvas>
+<body><canvas id="game"></canvas><div id="clickMarkers" aria-hidden="true"></div>
 <div id="hud" class="hide"><div id="score" class="chip"></div><div id="timer" class="chip"></div><button id="pause">Szünet</button></div>
 <div id="menu" class="overlay"><div class="panel">
 <h1>🎈 Lufipukkasztó</h1><p>Pukkaszd ki a színes lufikat! A ✹ bombalufi a közeli lufikat is kipukkasztja. Több játékosnál az eltalált lufi tulajdonosának nő a pontszáma; a legkevesebb pont nyer.</p>
+<div class="row"><label><input id="clickTestMode" type="checkbox" checked style="width:20px;height:20px;accent-color:#ffd264"> Tesztüzemmód – minden kattintás helyén X jel (1,7 mp)</label></div>
 <div class="row"><label>Csapat neve (opcionális)<input id="team" maxlength="60" placeholder="Pl. Kék csapat"></label></div>
 <div class="row"><button id="addPlayer" type="button">+ Játékos hozzáadása</button><span id="playerCount" class="small"></span></div>
 <div class="row"><label>Játékmód<select id="mode"><option value="versus">Verseny – legkevesebb találat nyer</option><option value="coop">Kooperatív – közös pontgyűjtés</option></select></label>
@@ -196,6 +202,16 @@ function drawMascot(kind,r){
  ctx.beginPath();ctx.arc(0,7,3,0,Math.PI);ctx.stroke();
  ctx.restore();
 }
+// Display the actual pointer position in viewport CSS pixels, independently of
+// balloon hit testing and the game canvas logical coordinate system.
+const clickMarkers=$('clickMarkers');
+document.addEventListener('pointerdown',ev=>{
+ if(!$('clickTestMode').checked)return;
+ const marker=document.createElement('span');marker.className='clickMarker';
+ marker.style.left=ev.clientX+'px';marker.style.top=ev.clientY+'px';
+ clickMarkers.append(marker);
+ setTimeout(()=>marker.remove(),1700);
+},true);
 function hit(ev){if(!started||paused||finished)return;let rect=canvas.getBoundingClientRect(),px=(ev.clientX-rect.left)*canvas.width/rect.width,py=(ev.clientY-rect.top)*canvas.height/rect.height,t=transform(),x=(px-t.ox)/t.scale,y=(py-t.oy)/t.scale;for(let i=balloons.length-1;i>=0;i--){let b=balloons[i];if(b.alive&&balloonContains(b,x,y)){pop(b);break}}}
 canvas.addEventListener('pointerdown',hit);
 function saveGameResult(){
