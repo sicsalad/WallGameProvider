@@ -53,6 +53,25 @@ public sealed class ProjectionCalibration
         var y = (_y[0] * u + _y[1] * v + _y[2]) / denominator;
         return double.IsFinite(x) && double.IsFinite(y) ? (x, y) : null;
     }
+    /// <summary>Inverse screen pixel to LiDAR polar coordinate for sonar target preview.</summary>
+    public (double Angle, double Distance)? Inverse(double screenX, double screenY)
+    {
+        var denominator = _projective
+            ? (_x[0] - screenX * _y[3]) * (_y[1] - screenY * _y[4])
+              - (_x[1] - screenX * _y[4]) * (_y[0] - screenY * _y[3])
+            : _x[0] * _y[1] - _x[1] * _y[0];
+        if (Math.Abs(denominator) < 1e-10) return null;
+        var a = _x[0] - (_projective ? screenX * _y[3] : 0);
+        var b = _x[1] - (_projective ? screenX * _y[4] : 0);
+        var c = _y[0] - (_projective ? screenY * _y[3] : 0);
+        var d = _y[1] - (_projective ? screenY * _y[4] : 0);
+        var ex = screenX - _x[2], ey = screenY - _y[2];
+        var u = (ex * d - b * ey) / denominator;
+        var v = (a * ey - ex * c) / denominator;
+        var distance = Math.Sqrt(u * u + v * v);
+        return double.IsFinite(distance) && distance > 0
+            ? ((Math.Atan2(v, u) * 180 / Math.PI + 360) % 360, distance) : null;
+    }
     private static double[] Solve(List<(double[] A, double B)> rows)
     {
         var n = rows.Count;
