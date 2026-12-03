@@ -4,6 +4,8 @@
 > Forrás: `EasyWall/MiniGames/`; beépített HTML5/Canvas/WebView2; Windows 11 / .NET 10 WPF
 
 ## Implementáció állapota – ellenőrzőlista
+- [x] Kritikus javítás: a WebView2 file:// eredet miatt nem olvasható WebP alfa-maszk nem tiltja le az összes találatot; olvasható maszk esetén pixelpontos vizsgálat, egyébként szűkített geometriai fallback.
+- [ ] Windows/WebView2 ellenőrzés: az alfa-maszk valóban olvasható-e, és a sprite átlátszó része átengedi-e a találatot az alatta lévő lufira.
 - [x] BalloonPop találatvizsgálat: a ténylegesen megjelenített WebP animációs képkocka alfa-csatornája alapján, a forgatást, méretet és eltolást figyelembe véve; átlátszó pixel nem találat (küszöb 48/255). Képenként cache-elt maszk, tartalék ellipszis ha a sprite nem töltődik be.
 - [ ] WebView2 és LiDAR teszt: átlátszó szélek, nagyítás 50–500%, elforgatott sprite, több átfedő lufi és sprite-képkockaváltás.
 - [x] Csapatonként közös névsor: WPF „Csapattagok szerkesztése” ablak, egyedi nevek és színindexek, `Teams/<csapat>/Team.json` (maximum 100 fő).
