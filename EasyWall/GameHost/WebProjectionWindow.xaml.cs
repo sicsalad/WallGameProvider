@@ -73,6 +73,12 @@ public partial class WebProjectionWindow : Window
     {
         await ProjectionBrowser.EnsureCoreWebView2Async();
         ApplyLayout();
+        if (url.StartsWith("https://easywall-games.local/", StringComparison.OrdinalIgnoreCase))
+        {
+            var gameRoot = System.IO.Path.Combine(AppContext.BaseDirectory, "MiniGames");
+            ProjectionBrowser.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                "easywall-games.local", gameRoot, CoreWebView2HostResourceAccessKind.Allow);
+        }
         if (!_messageHooked)
         {
             ProjectionBrowser.CoreWebView2.WebMessageReceived += (_, e) =>
