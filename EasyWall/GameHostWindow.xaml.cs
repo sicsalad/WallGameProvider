@@ -731,7 +731,7 @@ public partial class GameHostWindow : Window
             return;
         }
 
-        var controller = new MainWindow { Owner = this };
+        var controller = new MainWindow { Owner = this, HostCalibrationSnapshot = () => _calibration.Snapshot() };
         _lidarControllerWindow = controller;
         controller.Closed += (_, _) =>
         {
