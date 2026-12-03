@@ -12,6 +12,12 @@
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] Régi LiDAR-ablak WPF Closing-crash javítása: az aszinkron felszabadítás után új Dispatcher-ciklusban történik a végleges bezárás.
+- [x] Régi LiDAR-radar: „EasyWall kalibrációs pontok” jelölőnégyzet, a játékablak rögzített és élő LiDAR-érintéseinek megjelenítésével.
+- [x] Régi radar diagnosztika: szkennelési állapot, élő mérési pontok száma, tanult pontok száma és térképkapcsoló figyelmeztetése.
+- [x] Kalibráció: az előző rögzített pontok 120 mm-es körzetében érkező minták elutasítása és 350 ms-os pontváltási várakozás.
+- [ ] A két LiDAR-ablak jelenleg külön soros vezérlőt hoz létre; egységes, megosztott élő LiDAR-adatforrás szükséges, hogy egy COM-portot ne nyissanak meg kétszer.
+- [ ] Valódi Windows/LiDAR hardverteszt: ablakváltás, pontváltás, 360°-os körvonal, vetített pontok.
 - [x] **ÚJ:** négy minijáték részletes külön terve: `EasyWall/MINIGAMES_DEVELOPMENT_PLAN.md`.
 - [x] **ÚJ:** első játszható Lufipukkasztó HTML5 prototípus, EasyWall indítógomb, build-kimenetbe másolt játékfájl.
 - [ ] **TESZTELENDŐ:** Lufipukkasztó projektoros és LiDAR-integráció, Windows build; többjátékos teljes időszakra egzakt színegyenlőség és végleges grafika.
