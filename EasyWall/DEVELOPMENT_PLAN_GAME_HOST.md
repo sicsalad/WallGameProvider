@@ -12,6 +12,8 @@
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] SonarMax: minden szögben a mért vagy körkörösen interpolált határérték az alap; találat csak a határnál legalább 5%-kal közelebbi mérés, külön 25 mm-es feltétel nélkül.
+- [ ] SonarMax százalékos küszöb UI-beállítása és tartós mentése (pl. 1%, 5%, 10%), hardveres zajvizsgálat.
 - [x] EasyWall csatlakozáskor törli a RPLIDAR-vezérlő automatikusan visszatöltött háttérreferenciáját; háttér csak új tanulás vagy kiválasztott mentés betöltése után aktív.
 - [x] Mini- és kalibrációs szonár stabil 6000 mm induló skálával, tanulás után a háttérkontúrhoz rögzített skálával; nincs képkockánkénti nagyításugrás.
 - [x] SonarMax zajos felső maximum/percentilis helyett stabil mediános háttérbecslés; célpont csak legalább 700 ms és 30 mintás tartós érintés után rögzíthető.
