@@ -12,6 +12,11 @@
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] Mentett LiDAR-kalibráció képernyőkoordinátáinak átméretezése az aktuális vetítési felbontásra azonos képarány mellett (pl. 3840×2160 → 1920×1080); eredeti mérési pontok és LiDAR szög/távolság változatlan.
+- [x] Aktív kalibráció megőrzése és leképezésének frissítése vetítési felbontás változtatásakor; eltérő képaránynál érintés tiltása.
+- [x] Kijelzőlista online bejegyzései a tényleges aktuális fizikai felbontást írják ki a korábban mentett helyett.
+- [x] Teljesítményjavítás: webes előnézet PNG-rögzítésének ritkítása 350 ms-ról 1200 ms-ra, lufis játék HUD DOM-frissítése csak értékváltozáskor, háttérszínátmenet újrahasznosítása.
+- [ ] Valós Windows/WebView2/LiDAR teljesítménymérés és 4K→1080p kijelzőváltás regressziós teszt.
 - [x] A négy LiDAR érzékelési határ külön sorban, teljes rendelkezésre álló szélességű csúszkán állítható; nincs 100 mm-es kényszerített léptetés, billentyűvel 1 mm-es, PageUp/PageDown-nal 10 mm-es finomhangolás.
 - [x] A felső kis LiDAR radar külön, alapból összecsukott panelbe került; az alsó nagy kalibrációs szonár változatlanul elérhető.
 - [ ] Windows/WPF fordítás és élő UI-ellenőrzés a csúszkák billentyűkezelésével.
