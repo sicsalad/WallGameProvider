@@ -67,6 +67,8 @@ public partial class WebProjectionWindow : Window
         ProjectionBrowser.Margin = new Thickness(r.X / 100, r.Y / 100, 0, 0);
     }
 
+    private string? _pendingGameConfiguration;
+    public void SetGameConfiguration(string json) => _pendingGameConfiguration = json;
     public async Task NavigateAsync(string url)
     {
         await ProjectionBrowser.EnsureCoreWebView2Async();
@@ -79,6 +81,16 @@ public partial class WebProjectionWindow : Window
             };
             _messageHooked = true;
         }
+        void OnLoaded(object? source, CoreWebView2NavigationCompletedEventArgs args)
+        {
+            ProjectionBrowser.CoreWebView2.NavigationCompleted -= OnLoaded;
+            if (args.IsSuccess && _pendingGameConfiguration is string configuration)
+            {
+                ProjectionBrowser.CoreWebView2.PostWebMessageAsJson(configuration);
+                _pendingGameConfiguration = null;
+            }
+        }
+        ProjectionBrowser.CoreWebView2.NavigationCompleted += OnLoaded;
         ProjectionBrowser.CoreWebView2.Navigate(url);
     }
 
