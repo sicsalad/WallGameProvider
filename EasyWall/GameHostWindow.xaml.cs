@@ -1009,7 +1009,7 @@ public partial class GameHostWindow : Window
         var maxDistance = Math.Max(1000d, scans.Length > 0 ? scans.Max(p => (double)p.DistanceMillimeters) : 6000d);
         var radius = Math.Min(w, h) * .43;
         var cx = w / 2; var cy = h / 2;
-        void Mark(double angle, double distance, double size, Brush fill)
+        void Mark(double angle, double distance, double size, System.Windows.Media.Brush fill)
         {
             var a = angle * Math.PI / 180d;
             var rr = Math.Min(radius, distance / maxDistance * radius);
@@ -1042,7 +1042,7 @@ public partial class GameHostWindow : Window
             Text = $"LiDAR 360° | 0–{maxDistance:0} mm\\n"
                 + (snap.LiveAngle is { } a && snap.LiveDistance is { } d
                     ? $"Érintés: {a:0.0}° / {d:0} mm" : "Érintésre vár"),
-            Foreground = Brushes.White, Background = new SolidColorBrush(Color.FromArgb(190, 12, 22, 36)),
+            Foreground = Brushes.White, Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(190, 12, 22, 36)),
             Padding = new Thickness(4), FontSize = 12 };
         Canvas.SetLeft(info, 4); Canvas.SetTop(info, 4); CalibrationCanvas.Children.Add(info);
     }
