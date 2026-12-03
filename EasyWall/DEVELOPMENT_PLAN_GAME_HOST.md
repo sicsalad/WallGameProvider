@@ -12,6 +12,9 @@
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] Teniszlabdás ütésüzemmód: egyetlen szűrt LiDAR-eltérés közvetlenül, 100 ms-os UI időzítőre várakozás nélkül kezdeményez kattintást; webes játékban azonnali down+up, rövid 180 ms / 140 px térbeli ismétlésgátlással.
+- [x] A korábbi hosszan nyomva tartásra és több mérésre épülő játékérintés-feldolgozás helyett eseményvezérelt labdatalálat-továbbítás.
+- [ ] Valós teniszlabdás hardverteszt: gyors ütések érzékelési aránya, duplázás, téves találatok és végponttól végpontig késleltetés mérése.
 - [x] LiDAR-játékérintés: a már szűrt előtér-eltérésből egyetlen érvényes szkennelési találat is elindíthatja a kattintást (korábbi 3 minta helyett); felengedési időablak 250 ms.
 - [x] LiDAR érintés-továbbítás diagnosztika: játékba küldött X/Y, kalibrációs hiba, vetítési területen kívüli és letterbox/Fit által kizárt találatok, hiányzó játék külön státuszban.
 - [ ] Hardveres teszt: fals pozitív kattintások aránya egyetlen mintás felismeréssel, LiDAR→WebView2 kattintás megjelenése a BalloonPop X-jelölőjén.
