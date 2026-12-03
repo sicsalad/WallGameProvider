@@ -22,6 +22,9 @@ public sealed class CalibrationSession
     private readonly List<CalibrationMeasurement> _completed = [];
     private readonly List<(double X, double Y)> _samples = [];
     private DateTimeOffset _lastHit;
+    private DateTimeOffset _contactStarted;
+    private DateTimeOffset _contactLastAccepted;
+    private bool _contactStable;
     private bool _collecting;
     private DateTimeOffset _ignoreUntil;
     private bool _waitingForFreshContact;
@@ -92,6 +95,8 @@ public sealed class CalibrationSession
             if (!_collecting)
             {
                 _collecting = true; _samples.Clear();
+                _contactStarted = now;
+                _contactStable = false;
             }
             // Avoid accumulating unrelated foreground objects far from the active cluster.
             if (_samples.Count > 0)
@@ -101,6 +106,9 @@ public sealed class CalibrationSession
                 if (Math.Sqrt((x - centroidX) * (x - centroidX) + (y - centroidY) * (y - centroidY)) > 90) return;
             }
             _samples.Add((x, y));
+            _contactLastAccepted = now;
+            if (_samples.Count >= 30 && now - _contactStarted >= TimeSpan.FromMilliseconds(700))
+                _contactStable = true;
             if (_samples.Count > 10000) _samples.RemoveRange(0, 1000);
             _lastHit = now;
         }
@@ -111,7 +119,7 @@ public sealed class CalibrationSession
         {
             if (_active && _collecting && DateTimeOffset.UtcNow - _lastHit > TimeSpan.FromMilliseconds(350))
             {
-                if (_samples.Count >= 8)
+                if (_contactStable && _samples.Count >= 30)
                 {
                     var x = Median(_samples.Select(p => p.X));
                     var y = Median(_samples.Select(p => p.Y));
@@ -139,7 +147,7 @@ public sealed class CalibrationSession
                 var distance = (float)Math.Sqrt(x * x + y * y);
                 var mapped = model?.Transform(angle, distance);
                 var estimate = mapped is { } pos ? $"({pos.X:0}, {pos.Y:0}) px [{model!.Mode}]" : "még nem számítható";
-                message = $"Pont {_completed.Count + 1}: cél ({Targets[_completed.Count].X * _width:0}, {Targets[_completed.Count].Y * _height:0}) px | LiDAR ({x:0}, {y:0}) mm, {angle:0.0}°, {distance:0} mm | becsült képernyő: {estimate} | minták: {_samples.Count}";
+                message = $"Pont {_completed.Count + 1}: stabil: {(_contactStable ? "igen" : "nem")} (min. 700 ms és 30 minta) | cél ({Targets[_completed.Count].X * _width:0}, {Targets[_completed.Count].Y * _height:0}) px | LiDAR ({x:0}, {y:0}) mm, {angle:0.0}°, {distance:0} mm | becsült képernyő: {estimate} | minták: {_samples.Count}";
             }
             else message = completed ? "Mind az öt pont rögzítve." : !_armed ? $"Pont {_completed.Count + 1}/5: kattints a Pont mérésének indítása gombra." : $"Pont {_completed.Count + 1}/5: érintsd meg a piros pontot, majd engedd el.";
             double? centerError = null;
