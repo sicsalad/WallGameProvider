@@ -65,7 +65,8 @@ public sealed class ProjectionCalibration
         var b = _x[1] - (_projective ? screenX * _y[4] : 0);
         var c = _y[0] - (_projective ? screenY * _y[3] : 0);
         var d = _y[1] - (_projective ? screenY * _y[4] : 0);
-        var ex = screenX - _x[2], ey = screenY - _y[2];
+        var ex = screenX - _x[2];
+        var ey = screenY - _y[2];
         var u = (ex * d - b * ey) / denominator;
         var v = (a * ey - ex * c) / denominator;
         var distance = Math.Sqrt(u * u + v * v);
