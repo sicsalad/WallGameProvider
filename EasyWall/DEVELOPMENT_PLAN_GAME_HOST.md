@@ -12,6 +12,9 @@
 ---
 
 ## Implementáció állapota – ellenőrzőlista (folyamatosan frissítendő)
+- [x] Kalibrációs pont mintaszáma 1–50 között állítható (alapérték 5); sárga kész állapot és végleges elfogadás azonos, utolsó találat körüli 10%-os szűrést használ.
+- [x] Nagy kalibrációs szonáron is látszik a négy állítható határ narancssárga kerete; 1–8× szonárnagyítás csúszkával.
+- [ ] Hardveres ellenőrzés: kevés mintás pontfelvétel, sárga állapot, elengedés utáni Rendben, nagyított kontúr és keret.
 - [x] Kalibráció: azonnali kék visszajelzés az érzékelt jelre, sárga állapot 30 göngyölt minta után; csak elengedés és külön „Rendben – pont rögzítése” gomb véglegesít.
 - [x] Kalibrációs minták: az utolsó elfogadott érintéshez viszonyított 10%-os térbeli eltérésvizsgálat; megszakítás után megmarad a gyűjtött mintaszám.
 - [x] LiDAR-panel: legfrissebb 40 találat időbélyeggel, szög/távolság és kalibráció esetén becsült X/Y; 1–20% állítható találati küszöb.
