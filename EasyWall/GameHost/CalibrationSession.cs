@@ -27,6 +27,7 @@ public sealed class CalibrationSession
     private bool _waitingForFreshContact;
     private int _width, _height;
     private bool _active;
+    private bool _armed;
     public bool Active { get { lock (_gate) return _active; } }
     public void Begin(int width, int height)
     {
@@ -34,10 +35,22 @@ public sealed class CalibrationSession
         lock (_gate)
         {
             _width = width; _height = height; _completed.Clear(); _samples.Clear();
-            _collecting = false; _active = true;
+            _collecting = false; _active = true; _armed = false;
             _ignoreUntil = DateTimeOffset.UtcNow; _waitingForFreshContact = false;
         }
     }
+    public bool ArmNextPoint()
+    {
+        lock (_gate)
+        {
+            if (!_active || _completed.Count >= Targets.Length) return false;
+            _samples.Clear(); _collecting = false;
+            _armed = true;
+            _ignoreUntil = DateTimeOffset.UtcNow.AddMilliseconds(450);
+            return true;
+        }
+    }
+    public bool IsArmed { get { lock (_gate) return _armed; } }
     public bool RetryLastPoint()
     {
         lock (_gate)
@@ -46,6 +59,7 @@ public sealed class CalibrationSession
             if (_completed.Count > 0) _completed.RemoveAt(_completed.Count - 1);
             _collecting = false;
             _samples.Clear();
+            _armed = false;
             _waitingForFreshContact = false;
             _ignoreUntil = DateTimeOffset.UtcNow.AddMilliseconds(450);
             return true;
@@ -56,7 +70,7 @@ public sealed class CalibrationSession
     {
         lock (_gate)
         {
-            if (!_active || _completed.Count >= Targets.Length) return;
+            if (!_active || !_armed || _completed.Count >= Targets.Length) return;
             if (!float.IsFinite(e.AngleDegrees) || !float.IsFinite(e.DistanceMillimeters)
                 || e.DistanceMillimeters <= 0) return;
             var angle = e.AngleDegrees * Math.PI / 180d;
@@ -104,6 +118,7 @@ public sealed class CalibrationSession
                     var angle = (float)((Math.Atan2(y, x) * 180 / Math.PI + 360) % 360);
                     var distance = (float)Math.Sqrt(x * x + y * y);
                     var t = Targets[_completed.Count];
+                    _armed = false;
                     _completed.Add(new CalibrationMeasurement(_completed.Count + 1,
                         t.X * _width, t.Y * _height, angle, distance, _samples.Count));
                 }
@@ -126,7 +141,7 @@ public sealed class CalibrationSession
                 var estimate = mapped is { } pos ? $"({pos.X:0}, {pos.Y:0}) px [{model!.Mode}]" : "még nem számítható";
                 message = $"Pont {_completed.Count + 1}: cél ({Targets[_completed.Count].X * _width:0}, {Targets[_completed.Count].Y * _height:0}) px | LiDAR ({x:0}, {y:0}) mm, {angle:0.0}°, {distance:0} mm | becsült képernyő: {estimate} | minták: {_samples.Count}";
             }
-            else message = completed ? "Mind az öt pont rögzítve." : $"Pont {_completed.Count + 1}/5: érintsd meg a piros pontot, majd engedd el.";
+            else message = completed ? "Mind az öt pont rögzítve." : !_armed ? $"Pont {_completed.Count + 1}/5: kattints a Pont mérésének indítása gombra." : $"Pont {_completed.Count + 1}/5: érintsd meg a piros pontot, majd engedd el.";
             double? centerError = null;
             if (model is not null)
             {
