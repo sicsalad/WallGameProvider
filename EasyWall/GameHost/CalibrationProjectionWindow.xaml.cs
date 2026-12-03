@@ -52,7 +52,7 @@ public partial class CalibrationProjectionWindow : Window
         }
         ProgressText.Text = _snapshot?.Completed == true
             ? "Kalibráció kész – jóváhagyás a vezérlőablakban"
-            : "Érintsd meg a PIROS pontot, tartsd ott, majd engedd el!";
+            : _snapshot?.Ready == true ? "SÁRGA: elegendő minta. Vedd el az ujjad, majd nyomd meg a Rendben gombot!" : "PIROS: várakozik | KÉK: érintés | SÁRGA: elegendő minta";
         if (_snapshot is null) return;
         var width = TargetsCanvas.ActualWidth;
         var height = TargetsCanvas.ActualHeight;
@@ -71,16 +71,16 @@ public partial class CalibrationProjectionWindow : Window
             {
                 Width = point.Done ? 26 : 40,
                 Height = point.Done ? 26 : 40,
-                Fill = point.Done ? Brushes.LimeGreen : _snapshot.Touching ? Brushes.DodgerBlue : Brushes.Red,
+                Fill = point.Done ? Brushes.LimeGreen : _snapshot.Ready ? Brushes.Gold : _snapshot.Touching ? Brushes.DodgerBlue : Brushes.Red,
                 Stroke = Brushes.White,
                 StrokeThickness = 3
             };
             Canvas.SetLeft(dot, offsetX + point.X * targetWidth - dot.Width / 2);
             Canvas.SetTop(dot, offsetY + point.Y * targetHeight - dot.Height / 2);
             TargetsCanvas.Children.Add(dot);
-            var live = !point.Done && point.Number == current?.Number && _snapshot.Touching;
+            var live = !point.Done && point.Number == current?.Number && _snapshot.LiveAngle.HasValue;
             var details = live
-                ? $"\\nLiDAR: {_snapshot.LiveAngle:0.0}° | {_snapshot.LiveDistance:0} mm"
+                ? $"\\nLiDAR: {_snapshot.LiveAngle:0.0}° | {_snapshot.LiveDistance:0} mm | {_snapshot.SampleCount} minta"
                   + (_snapshot.EstimatedX is { } sx && _snapshot.EstimatedY is { } sy ? $"\\nBecsült: {sx:0} × {sy:0} px" : "")
                 : "";
             var label = new TextBlock {
