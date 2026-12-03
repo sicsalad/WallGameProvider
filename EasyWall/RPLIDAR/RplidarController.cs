@@ -190,7 +190,8 @@ public sealed class RplidarController : IRplidarController
         try
         {
             ThrowIfDisposed();
-            if (_port is not null) return;
+            if (_port is { IsOpen: true }) return;
+            if (_port is not null) { _port.Dispose(); _port = null; }
             // COM numbers may change. Resolve the same physical LiDAR by its GET_INFO serial.
             var found = (await new WindowsRplidarDeviceDiscovery().DiscoverAsync(cancellationToken))
                 .FirstOrDefault(d => string.Equals(d.Info?.SerialNumber, _expectedSerial, StringComparison.OrdinalIgnoreCase));
@@ -223,6 +224,8 @@ public sealed class RplidarController : IRplidarController
         try
         {
             ThrowIfDisposed();
+            if (_port is not { IsOpen: true })
+                throw new InvalidOperationException("A LiDAR nincs csatlakoztatva. Előbb csatlakozz az eszközhöz; ha az EasyWall már használja, ne nyiss második COM-kapcsolatot.");
             if (State == RplidarConnectionState.Scanning)
                 throw new InvalidOperationException("Stop scanning before querying health.");
             return await RefreshHealthCoreAsync(cancellationToken);
