@@ -26,7 +26,7 @@ public sealed class LidarTouchDetector
             var y = orderedY[orderedY.Length / 2];
             var angle = (float)((Math.Atan2(y, x) * 180 / Math.PI + 360) % 360);
             var distance = (float)Math.Sqrt(x * x + y * y);
-            if (DateTimeOffset.UtcNow - _lastHit > TimeSpan.FromMilliseconds(130))
+            if (DateTimeOffset.UtcNow - _lastHit > TimeSpan.FromMilliseconds(250))
             {
                 _collecting = false;
                 _samples.Clear();
@@ -42,7 +42,9 @@ public sealed class LidarTouchDetector
             return _pressed ? new PointerEvent("move", angle, distance) : null;
         }
     }
-    private const int MinimumSamples = 3;
+    // One filtered foreground return is sufficient for a test click. The LiDAR
+    // background/box filter already rejects non-foreground scan points.
+    private const int MinimumSamples = 1;
     public void Reset()
     {
         lock (_gate) { _collecting = false; _pressed = false; _samples.Clear(); }
