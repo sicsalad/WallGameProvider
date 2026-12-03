@@ -24,7 +24,6 @@ public partial class GameHostWindow : Window
     private DateTimeOffset _lastLidarDeviationAt;
     private long _lidarDeviationCount;
     private double _sonarDisplayRange = 6000;
-    private bool _sonarRangeLocked;
     private CalibrationProfile? _activeProfile;
     private WebProjectionWindow? _webProjection;
     private bool _webCaptureBusy;
@@ -774,7 +773,6 @@ public partial class GameHostWindow : Window
             _lidar.ClearLearnedDistances();
             _activeCalibration = null;
             _activeProfile = null;
-            _sonarRangeLocked = false;
             _sonarDisplayRange = 6000;
             if (_lidar.Health?.Status == RplidarHealthStatus.Error) throw new InvalidOperationException("LiDAR health hiba.");
             if (!_lidar.IsMotorRunning) await _lidar.StartMotorAsync();
@@ -838,7 +836,6 @@ public partial class GameHostWindow : Window
                 ?? throw new InvalidOperationException("A kalibrációs pontok érvénytelenek.");
             _activeProfile = profile;
             _sonarDisplayRange = Math.Max(1000d, profile.LearnedDistances?.Where(x => x is > 0).Select(x => (double)x!.Value).DefaultIfEmpty(6000d).Max() * 1.08 ?? 6000d);
-            _sonarRangeLocked = true;
             if (profile.LearnedDistances is { Length: 360 })
                 _lidar.LoadLearnedDistances(profile.LearnedDistances);
             _touch.Reset();
@@ -1021,7 +1018,6 @@ public partial class GameHostWindow : Window
                     if (_lidar.MeasuredAngleCount < 30)
                         throw new InvalidOperationException($"Kevés valóban mért háttérszög ({_lidar.MeasuredAngleCount}/360). Ellenőrizd a LiDAR-t és indítsd újra.");
                     _sonarDisplayRange = Math.Max(1000d, _lidar.GetLearnedDistances().Where(x => x is > 0).Select(x => (double)x!.Value).DefaultIfEmpty(6000d).Max() * 1.08);
-                    _sonarRangeLocked = true;
                     lock (_lidarDiagnosticsGate) { _lastLidarDeviation = null; _lidarDeviationCount = 0; }
                     _calibration.Begin(_settings.ProjectionWidth, _settings.ProjectionHeight);
                     CalibrationStatus.Text = "A háttértanulás kész. A pontméréshez nyomd meg a Pont mérésének indítása gombot.";
