@@ -14,6 +14,7 @@ public partial class CalibrationProjectionWindow : Window
     private int _seconds;
     private readonly int _projectionWidth;
     private readonly int _projectionHeight;
+    private double _targetDpiScaleX = 1, _targetDpiScaleY = 1;
     public CalibrationProjectionWindow(DisplayProfile display, int projectionWidth, int projectionHeight, int offsetX = 0, int offsetY = 0)
     {
         if (!display.Online) throw new InvalidOperationException("A kijelző nincs csatlakoztatva.");
@@ -26,8 +27,12 @@ public partial class CalibrationProjectionWindow : Window
         SourceInitialized += (_, _) =>
         {
             var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            var dpi = GetDpiForWindow(hwnd);
+            if (dpi > 0) _targetDpiScaleX = _targetDpiScaleY = dpi / 96d;
             if (!SetWindowPos(hwnd, IntPtr.Zero, rect.X, rect.Y, rect.Width, rect.Height, 0x0004 | 0x0040))
                 throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+            // WPF positions targets in DIPs; actual canvas dimensions are used so
+            // per-monitor scaling is applied once by WPF, not multiplied again.
         };
     }
     public void Update(CalibrationSnapshot? snapshot, bool learning, int seconds = 0)
@@ -37,6 +42,8 @@ public partial class CalibrationProjectionWindow : Window
         _seconds = seconds;
         Draw();
     }
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
     [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
     private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
@@ -51,8 +58,8 @@ public partial class CalibrationProjectionWindow : Window
             return;
         }
         ProgressText.Text = _snapshot?.Completed == true
-            ? "Kalibráció kész – jóváhagyás a vezérlőablakban"
-            : _snapshot?.Ready == true ? "SÁRGA: elegendő minta. Vedd el az ujjad, majd nyomd meg a Rendben gombot!" : "PIROS: várakozik | KÉK: érintés | SÁRGA: elegendő minta";
+            ? $"Kalibráció kész – jóváhagyás a vezérlőablakban | kijelzőméretezés {_targetDpiScaleX * 100:0}%"
+            : _snapshot?.Ready == true ? "SÁRGA: elegendő minta. Vedd el az ujjad, majd nyomd meg a Rendben gombot!" : $"PIROS: várakozik | KÉK: érintés | SÁRGA: elegendő minta | kijelzőméretezés {_targetDpiScaleX * 100:0}%";
         if (_snapshot is null) return;
         var width = TargetsCanvas.ActualWidth;
         var height = TargetsCanvas.ActualHeight;
