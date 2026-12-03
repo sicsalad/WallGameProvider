@@ -117,7 +117,8 @@ addEventListener('resize',()=>{canvas.width=Math.round(innerWidth*Math.min(devic
 function startTurn(){seed=0x5EED1234;turn=Math.max(0,turn);remaining=duration;elapsed=0;spawnIndex=0;balloons=[];particles=[];scenery=[];started=true;paused=false;finished=false;$('menu').classList.add('hide');$('between').classList.add('hide');$('hud').classList.remove('hide');$('pause').textContent='Szünet';updateHud()}
 function start(){players=[...$('players').children].filter(row=>row.querySelector('.participate').checked).map((row,i)=>({name:row.querySelector('input:not([type=checkbox])').value.trim()||'Játékos '+(i+1),color:+row.querySelector('select').value,score:0,hits:0,own:0}));let n=players.length;if(!n){alert('Legalább egy résztvevőt pipálj be!');return}savePreferences();if(new Set(players.map(p=>p.color)).size!==n){alert('Minden játékos különböző lufiszínt válasszon!');return}mode=$('mode').value;duration=+$('duration').value;spawnRate=mode==='versus'&&n>1?Math.ceil(duration*2.4/n)*n/duration:2.4;turn=0;startTurn()}
 $('start').onclick=start;$('next').onclick=()=>{turn++;startTurn()};$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Folytatás':'Szünet'};
-function updateHud(){$('score').textContent=mode==='coop'||players.length===1 ? 'Közös pont: '+players[0].score+' · '+players[0].hits+' lufi' : players.map(p=>p.name+': '+p.score).join('  ·  ');let s=Math.max(0,Math.ceil(remaining));$('timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+let previousScoreText='',previousTimerText='';
+function updateHud(){const score=mode==='coop'||players.length===1 ? 'Közös pont: '+players[0].score+' · '+players[0].hits+' lufi' : players.map(p=>p.name+': '+p.score).join('  ·  ');if(score!==previousScoreText){$('score').textContent=score;previousScoreText=score}let s=Math.max(0,Math.ceil(remaining));const timer=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');if(timer!==previousTimerText){$('timer').textContent=timer;previousTimerText=timer}}
 function spawn(){
  let n=players.length,owner=mode==="coop"||n===1?Math.floor(random()*12):players[spawnIndex%n].color;
  let index=spawnIndex++;let bomb=index>6&&random()<.075;
@@ -324,6 +325,8 @@ function drawBalloon(b){
  ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(-8,b.r*.91);ctx.lineTo(8,b.r*.91);ctx.lineTo(0,b.r+12);ctx.fill();
  ctx.restore();
 }
+const skyGradient=ctx.createLinearGradient(0,0,0,H);
+skyGradient.addColorStop(0,'#1b457c');skyGradient.addColorStop(.7,'#3b85ba');skyGradient.addColorStop(1,'#83cbd2');
 function render(dt){
  // The viewport can be wider than 16:10. Erase *all* physical pixels first,
  // then clip scenery and particles to the logical playfield.
@@ -331,9 +334,7 @@ function render(dt){
  ctx.clearRect(0,0,canvas.width,canvas.height);
  ctx.fillStyle='#102842';ctx.fillRect(0,0,canvas.width,canvas.height);
  ctx.restore();transform();ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();
- let grad=ctx.createLinearGradient(0,0,0,H);
- grad.addColorStop(0,'#1b457c');grad.addColorStop(.7,'#3b85ba');grad.addColorStop(1,'#83cbd2');
- ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle=skyGradient;ctx.fillRect(0,0,W,H);
  if(backgroundArt.complete&&backgroundArt.naturalWidth)ctx.drawImage(backgroundArt,0,0,W,H);
  for(let s of scenery)drawScenery(s);
  if(!backgroundArt.complete||!backgroundArt.naturalWidth){ctx.fillStyle='#75ba8c';ctx.beginPath();ctx.ellipse(600,840,850,120,0,0,7);ctx.fill()}
