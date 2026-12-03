@@ -29,7 +29,7 @@ public sealed class RplidarLearning
     private bool _learning;
     private int _measuredAngleCount;
     private float _thresholdPercent = 5f;
-    private float _leftLimit = -6000, _rightLimit = 6000, _topLimit = -6000, _bottomLimit = 6000;
+    private float _leftLimit = -6000, _rightLimit = 6000, _topLimit = 6000, _bottomLimit = -6000;
     public void SetBoxLimits(float left, float right, float top, float bottom)
     {
         if (new[] { left, right, top, bottom }.Any(v => !float.IsFinite(v) || v < -6000 || v > 6000))
