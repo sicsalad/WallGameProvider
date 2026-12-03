@@ -20,7 +20,7 @@ public sealed record RplidarLearnedProfile(
     string SerialNumber, int AngleDirection, float AngleOffsetDegrees,
     float?[] DistancesMillimeters);
 
-/// <summary>One-degree bins; the minimum valid distance observed during learning is retained.</summary>
+/// <summary>Fresh one-degree background bins with robust far-distance boundaries and circular gap interpolation.</summary>
 public sealed class RplidarLearning
 {
     private readonly object _sync = new();
@@ -67,7 +67,8 @@ public sealed class RplidarLearning
                 var samples = _learningSamples[i];
                 if (samples.Count < 3) continue;
                 samples.Sort();
-                _reference[i] = samples[^1]; // farthest observed boundary for this angle
+                // Ignore isolated long-distance spikes: use a high percentile as a robust maximum.
+                _reference[i] = samples[Math.Min(samples.Count - 1, (int)Math.Floor((samples.Count - 1) * .90))];
                 samples.Clear();
             }
             _measuredAngleCount = _reference.Count(v => v.HasValue);
@@ -121,7 +122,8 @@ public sealed class RplidarLearning
             var difference = point.DistanceMillimeters - baseline;
             var percent = difference / baseline * 100f;
             // A hit is an object closer than the learned minimum, not a farther return.
-            if (percent > -_thresholdPercent) return null;
+            // Require both relative and absolute separation from the wall to reject millimetre-scale scan jitter.
+            if (percent > -_thresholdPercent || -difference < 25f) return null;
             return new RplidarDeviationEventArgs(point.AngleDegrees, point.DistanceMillimeters,
                 baseline, difference, percent);
         }
