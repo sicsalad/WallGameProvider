@@ -32,6 +32,8 @@ public sealed class CalibrationSession
     private bool _active;
     private bool _armed;
     private bool _ready;
+    private DateTimeOffset _lastRawHit;
+    private float _rawAngle, _rawDistance;
     private const int RequiredSamples = 30;
     public bool Active { get { lock (_gate) return _active; } }
     public void Begin(int width, int height)
@@ -106,6 +108,9 @@ public sealed class CalibrationSession
             var x = e.DistanceMillimeters * Math.Cos(angle);
             var y = e.DistanceMillimeters * Math.Sin(angle);
             var now = DateTimeOffset.UtcNow;
+            _lastRawHit = now;
+            _rawAngle = e.AngleDegrees;
+            _rawDistance = e.DistanceMillimeters;
             if (now < _ignoreUntil) return;
             // Do not accept a touch close to any already calibrated point.
             // A new target requires a genuinely different physical LiDAR position.
@@ -191,8 +196,18 @@ public sealed class CalibrationSession
                     estimatedX = pos.X; estimatedY = pos.Y;
                 }
             }
+            var rawTouch = _armed && DateTimeOffset.UtcNow - _lastRawHit < TimeSpan.FromMilliseconds(350);
+            if (rawTouch)
+            {
+                liveAngle = _rawAngle;
+                liveDistance = _rawDistance;
+                if (model?.Transform(_rawAngle, _rawDistance) is { } rawPos)
+                {
+                    estimatedX = rawPos.X; estimatedY = rawPos.Y;
+                }
+            }
             return new CalibrationSnapshot(completed, message, targets, centerError,
-                _collecting && _samples.Count > 0, _ready, _samples.Count, liveAngle, liveDistance, estimatedX, estimatedY, _completed.ToArray());
+                rawTouch, _ready, _samples.Count, liveAngle, liveDistance, estimatedX, estimatedY, _completed.ToArray());
         }
     }
     private static double Median(IEnumerable<double> values)
