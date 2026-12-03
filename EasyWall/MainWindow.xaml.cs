@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using System.Windows.Input;
 using System.Windows.Shapes;
 using EasyWall.RPLIDAR;
+using EasyWall.GameHost;
 
 namespace EasyWall;
 
@@ -29,6 +30,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<string> _hitItems = new();
     private bool _watching, _busy, _closing;
     private bool _allowCloseAfterCleanup;
+    public Func<CalibrationSnapshot?>? HostCalibrationSnapshot { get; set; }
     private float _from, _to;
     private double _maxRange = 6000;
     private float _angleOffset;
@@ -580,6 +582,26 @@ public partial class MainWindow : Window
             Canvas.SetLeft(marker, cx + distance * Math.Cos(angle) - 4);
             Canvas.SetTop(marker, cy - distance * Math.Sin(angle) - 4);
             RadarHitLayer.Children.Add(marker);
+        }
+
+        // Overlay the host's calibration data without opening a second serial connection.
+        if (HostCalibrationOverlayCheck.IsChecked == true && HostCalibrationSnapshot?.Invoke() is { } host)
+        {
+            void Overlay(float angle, float distance, System.Windows.Media.Brush brush, double size)
+            {
+                if (distance <= 0 || distance > _maxRange) return;
+                var rad = angle * Math.PI / 180d;
+                var rr = distance / _maxRange * radius;
+                var dot = new Ellipse { Width = size, Height = size, Fill = brush,
+                    Stroke = Brushes.White, StrokeThickness = 1 };
+                Canvas.SetLeft(dot, cx + rr * Math.Cos(rad) - size / 2);
+                Canvas.SetTop(dot, cy - rr * Math.Sin(rad) - size / 2);
+                RadarHitLayer.Children.Add(dot);
+            }
+            foreach (var point in host.Recorded ?? Array.Empty<CalibrationMeasurement>())
+                Overlay(point.Angle, point.Distance, Brushes.LimeGreen, 12);
+            if (host.LiveAngle is { } angle && host.LiveDistance is { } distance)
+                Overlay(angle, distance, Brushes.DodgerBlue, 14);
         }
 
         // The learned contour is independent of the live map toggle and remains visible.
