@@ -1000,31 +1000,51 @@ public partial class GameHostWindow : Window
         if (CalibrationCanvas is null) return;
         CalibrationCanvas.Children.Clear();
         var w = CalibrationCanvas.ActualWidth; var h = CalibrationCanvas.ActualHeight;
-        if (w < 20 || h < 20) return;
-        if (_lidar?.IsLearning == true)
-        {
-            var learned = _lidar.GetLearnedDistances();
-            var points = _lidar.GetLatestPoints();
-            var max = 6000d; var radius = Math.Min(w, h) * .43;
-            var center = new System.Windows.Point(w / 2, h / 2);
-            foreach (var p in points.Where(x => x.DistanceMillimeters > 0).Take(1000))
-            {
-                var a = p.AngleDegrees * Math.PI / 180;
-                var r = Math.Min(radius, p.DistanceMillimeters / max * radius);
-                var dot = new Ellipse { Width = 2, Height = 2, Fill = Brushes.LightGreen };
-                Canvas.SetLeft(dot, center.X + Math.Cos(a) * r); Canvas.SetTop(dot, center.Y - Math.Sin(a) * r);
-                CalibrationCanvas.Children.Add(dot);
-            }
-            return;
-        }
+        if (w < 20 || h < 20 || _lidar is null) return;
         var snap = _calibration.Snapshot();
-        foreach (var p in snap.Points)
+        var scans = _lidar.GetLatestPoints()
+            .Where(p => p.DistanceMillimeters > 0 && float.IsFinite(p.DistanceMillimeters))
+            .Take(1500).ToArray();
+        // Full 360° sonar footprint always fits the host canvas.
+        var maxDistance = Math.Max(1000d, scans.Length > 0 ? scans.Max(p => (double)p.DistanceMillimeters) : 6000d);
+        var radius = Math.Min(w, h) * .43;
+        var cx = w / 2; var cy = h / 2;
+        void Mark(double angle, double distance, double size, Brush fill)
         {
-            var dot = new Ellipse { Width = 22, Height = 22, Fill = p.Done ? Brushes.LimeGreen : Brushes.Red, Stroke = Brushes.White, StrokeThickness = 2 };
-            Canvas.SetLeft(dot, p.X * w - 11); Canvas.SetTop(dot, p.Y * h - 11); CalibrationCanvas.Children.Add(dot);
-            var text = new TextBlock { Text = p.Label, Foreground = Brushes.White };
-            Canvas.SetLeft(text, p.X * w + 14); Canvas.SetTop(text, p.Y * h - 12); CalibrationCanvas.Children.Add(text);
+            var a = angle * Math.PI / 180d;
+            var rr = Math.Min(radius, distance / maxDistance * radius);
+            var dot = new Ellipse { Width = size, Height = size, Fill = fill };
+            Canvas.SetLeft(dot, cx + Math.Cos(a) * rr - size / 2);
+            Canvas.SetTop(dot, cy - Math.Sin(a) * rr - size / 2);
+            CalibrationCanvas.Children.Add(dot);
         }
+        var ring = new Ellipse { Width = radius * 2, Height = radius * 2,
+            Stroke = Brushes.SlateGray, StrokeThickness = 1 };
+        Canvas.SetLeft(ring, cx - radius); Canvas.SetTop(ring, cy - radius);
+        CalibrationCanvas.Children.Add(ring);
+        foreach (var p in scans) Mark(p.AngleDegrees, p.DistanceMillimeters, 2.5, Brushes.LightGreen);
+        if (snap.Recorded is { } recorded)
+        {
+            foreach (var p in recorded) Mark(p.Angle, p.Distance, 9, Brushes.LimeGreen);
+            if (ProjectionCalibration.TryCreate(recorded) is { } model)
+            {
+                foreach (var target in snap.Points.Where(p => !p.Done))
+                {
+                    var estimate = model.Inverse(target.X * _settings.ProjectionWidth,
+                        target.Y * _settings.ProjectionHeight);
+                    if (estimate is { } lidar) Mark(lidar.Angle, lidar.Distance, 7, Brushes.Red);
+                }
+            }
+        }
+        if (snap.LiveAngle is { } angle && snap.LiveDistance is { } distance)
+            Mark(angle, distance, 11, Brushes.DodgerBlue);
+        var info = new TextBlock {
+            Text = $"LiDAR 360° | 0–{maxDistance:0} mm\\n"
+                + (snap.LiveAngle is { } a && snap.LiveDistance is { } d
+                    ? $"Érintés: {a:0.0}° / {d:0} mm" : "Érintésre vár"),
+            Foreground = Brushes.White, Background = new SolidColorBrush(Color.FromArgb(190, 12, 22, 36)),
+            Padding = new Thickness(4), FontSize = 12 };
+        Canvas.SetLeft(info, 4); Canvas.SetTop(info, 4); CalibrationCanvas.Children.Add(info);
     }
     private void CalibrationCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => DrawCalibration();
     private void AcceptCalibration_Click(object sender, RoutedEventArgs e)
