@@ -772,6 +772,9 @@ public partial class GameHostWindow : Window
             if (_lidar.State == RplidarConnectionState.Disconnected) await _lidar.ConnectAsync();
             // The game host must not silently use the controller's auto-restored baseline.
             _lidar.ClearLearnedDistances();
+            _lidar.DeviationThresholdPercent = (float)LidarThresholdSlider.Value;
+            _lidar.SetBoxLimits((float)LidarLeftLimit.Value, (float)LidarRightLimit.Value,
+                (float)LidarTopLimit.Value, (float)LidarBottomLimit.Value);
             _activeCalibration = null;
             _activeProfile = null;
             _sonarDisplayRange = 6000;
