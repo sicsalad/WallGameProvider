@@ -67,8 +67,9 @@ public sealed class RplidarLearning
                 var samples = _learningSamples[i];
                 if (samples.Count < 3) continue;
                 samples.Sort();
-                // Ignore isolated long-distance spikes: use a high percentile as a robust maximum.
-                _reference[i] = samples[Math.Min(samples.Count - 1, (int)Math.Floor((samples.Count - 1) * .90))];
+                // Stable background: the median rejects both near and far transient reflections.
+                // A maximum/90th percentile can create phantom foreground hits in an empty scene.
+                _reference[i] = samples[samples.Count / 2];
                 samples.Clear();
             }
             _measuredAngleCount = _reference.Count(v => v.HasValue);
