@@ -34,7 +34,15 @@ public sealed class CalibrationSession
     private bool _ready;
     private DateTimeOffset _lastRawHit;
     private float _rawAngle, _rawDistance;
-    private const int RequiredSamples = 30;
+    private int _requiredSamples = 5;
+    public int RequiredSamples { get { lock (_gate) return _requiredSamples; } set { if (value < 1 || value > 100) throw new ArgumentOutOfRangeException(nameof(value)); lock (_gate) { _requiredSamples = value; _ready = CountNearLast() >= _requiredSamples; } } }
+    private int CountNearLast()
+    {
+        if (_samples.Count == 0) return 0;
+        var last = _samples[^1];
+        var allowed = Math.Max(30d, Math.Sqrt(last.X * last.X + last.Y * last.Y) * .10);
+        return _samples.Count(p => (p.X-last.X)*(p.X-last.X)+(p.Y-last.Y)*(p.Y-last.Y) <= allowed*allowed);
+    }
     public bool Active { get { lock (_gate) return _active; } }
     public void Begin(int width, int height)
     {
@@ -61,14 +69,13 @@ public sealed class CalibrationSession
     {
         lock (_gate)
         {
-            if (!_active || !_armed || !_ready || _completed.Count >= Targets.Length || _samples.Count < RequiredSamples || DateTimeOffset.UtcNow - _lastRawHit < TimeSpan.FromMilliseconds(350))
+            if (!_active || !_armed || !_ready || _completed.Count >= Targets.Length || CountNearLast() < _requiredSamples || DateTimeOffset.UtcNow - _lastRawHit < TimeSpan.FromMilliseconds(350))
                 return false;
             // Keep only samples near the LAST accepted observation, not the oldest or the centroid.
             var last = _samples[^1];
-            var nearby = _samples.Where(p =>
-                Math.Abs(p.X - last.X) <= Math.Max(30, Math.Abs(last.X) * .10) &&
-                Math.Abs(p.Y - last.Y) <= Math.Max(30, Math.Abs(last.Y) * .10)).ToArray();
-            if (nearby.Length < RequiredSamples) return false;
+            var allowed = Math.Max(30d, Math.Sqrt(last.X * last.X + last.Y * last.Y) * .10);
+            var nearby = _samples.Where(p => (p.X-last.X)*(p.X-last.X)+(p.Y-last.Y)*(p.Y-last.Y) <= allowed*allowed).ToArray();
+            if (nearby.Length < _requiredSamples) return false;
             var x = Median(nearby.Select(p => p.X));
             var y = Median(nearby.Select(p => p.Y));
             var target = Targets[_completed.Count];
@@ -139,7 +146,7 @@ public sealed class CalibrationSession
             }
             _samples.Add((x, y));
             _contactLastAccepted = now;
-            _ready = _samples.Count >= RequiredSamples;
+            _ready = CountNearLast() >= _requiredSamples;
             _contactStable = _ready;
             if (_samples.Count > 10000) _samples.RemoveRange(0, 1000);
             _lastHit = now;
@@ -165,7 +172,7 @@ public sealed class CalibrationSession
                 var distance = (float)Math.Sqrt(x * x + y * y);
                 var mapped = model?.Transform(angle, distance);
                 var estimate = mapped is { } pos ? $"({pos.X:0}, {pos.Y:0}) px [{model!.Mode}]" : "még nem számítható";
-                message = $"Pont {_completed.Count + 1}: {(_ready ? "KÉSZ – vedd el az ujjad és nyomd meg a Rendben gombot" : "mérés folyamatban")} ({_samples.Count}/{RequiredSamples} gyűjtött minta) | cél ({Targets[_completed.Count].X * _width:0}, {Targets[_completed.Count].Y * _height:0}) px | LiDAR ({x:0}, {y:0}) mm, {angle:0.0}°, {distance:0} mm | becsült képernyő: {estimate} | minták: {_samples.Count}";
+                message = $"Pont {_completed.Count + 1}: {(_ready ? "KÉSZ – vedd el az ujjad és nyomd meg a Rendben gombot" : "mérés folyamatban")} ({CountNearLast()}/{_requiredSamples} gyűjtött minta) | cél ({Targets[_completed.Count].X * _width:0}, {Targets[_completed.Count].Y * _height:0}) px | LiDAR ({x:0}, {y:0}) mm, {angle:0.0}°, {distance:0} mm | becsült képernyő: {estimate} | minták: {_samples.Count}";
             }
             else message = completed ? "Mind az öt pont rögzítve." : !_armed ? $"Pont {_completed.Count + 1}/5: kattints a Pont mérésének indítása gombra." : _ready ? $"Pont {_completed.Count + 1}/5: {_samples.Count} minta kész. Vedd el az ujjad, majd nyomd meg a Rendben gombot." : $"Pont {_completed.Count + 1}/5: {_samples.Count}/{RequiredSamples} minta; érintsd meg a célpontot.";
             double? centerError = null;
@@ -207,7 +214,7 @@ public sealed class CalibrationSession
                 }
             }
             return new CalibrationSnapshot(completed, message, targets, centerError,
-                rawTouch, _ready, _samples.Count, liveAngle, liveDistance, estimatedX, estimatedY, _completed.ToArray());
+                rawTouch, _ready, CountNearLast(), liveAngle, liveDistance, estimatedX, estimatedY, _completed.ToArray());
         }
     }
     private static double Median(IEnumerable<double> values)
