@@ -679,7 +679,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine("LiDAR cleanup: " + ex); }
         // Never call Close synchronously from the original Closing dispatch.
         // Schedule a fresh close after the async cleanup and current WPF close cycle finish.
-        Dispatcher.BeginInvoke(new Action(() =>
+        _ = Dispatcher.BeginInvoke(new Action(() =>
         {
             _allowCloseAfterCleanup = true;
             Close();
