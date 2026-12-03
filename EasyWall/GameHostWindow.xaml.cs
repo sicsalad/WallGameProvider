@@ -32,6 +32,9 @@ public partial class GameHostWindow : Window
     private DateTimeOffset _lastDisplayRefresh;
     private bool _refreshingDisplays;
     private volatile bool _touchEnabled;
+    private DateTimeOffset _lastBallImpactAt;
+    private (double X, double Y)? _lastBallImpactPosition;
+    private const int BallImpactCooldownMs = 180;
     private DateTimeOffset _learningUntil;
     private CalibrationProjectionWindow? _projectionCalibration;
     private bool _ready;
@@ -913,7 +916,72 @@ public partial class GameHostWindow : Window
             while (_recentLidarHits.Count > 80) _recentLidarHits.Dequeue();
         }
         if (_calibration.Active) _calibration.Observe(e);
-        else if (_touchEnabled) _touch.Observe(e);
+        else if (_touchEnabled)
+        {
+            // Fast ball impacts must not wait for the 100 ms UI polling timer.
+            // The serial scanner raises this on a worker thread; dispatch immediately.
+            Dispatcher.BeginInvoke(() => ForwardBallImpact(e));
+        }
+    }
+    private void ForwardBallImpact(RplidarDeviationEventArgs e)
+    {
+        if (!_touchEnabled || _calibration.Active || CalibrationOverlay.Visibility == Visibility.Visible
+            || LidarGameClicksCheck.IsChecked != true || _lidar?.State != RplidarConnectionState.Scanning
+            || _activeCalibration is null || _activeProfile is null) return;
+        var point = _activeCalibration.Transform(e.AngleDegrees, e.DistanceMillimeters);
+        if (point is not { } p)
+        {
+            LidarStatus.Text = "Labdatalálat: nem számítható kalibrált koordináta.";
+            return;
+        }
+        var width = _settings.ProjectionWidth;
+        var height = _settings.ProjectionHeight;
+        if (width <= 0 || height <= 0 || p.X < 0 || p.X >= width || p.Y < 0 || p.Y >= height)
+        {
+            LidarStatus.Text = $"Labdatalálat a vetítési területen kívül: {p.X:0}, {p.Y:0} / {width}×{height}.";
+            return;
+        }
+        var now = DateTimeOffset.UtcNow;
+        if (_lastBallImpactPosition is { } previous
+            && now - _lastBallImpactAt < TimeSpan.FromMilliseconds(BallImpactCooldownMs)
+            && Math.Pow(p.X - previous.X, 2) + Math.Pow(p.Y - previous.Y, 2) < 140 * 140)
+            return; // Several consecutive scan returns from the same bouncing ball.
+        _lastBallImpactAt = now;
+        _lastBallImpactPosition = (p.X, p.Y);
+        if (_webProjection is not null)
+        {
+            if (ProjectionGeometry.TryTargetToSource(p.X / width, p.Y / height,
+                _settings.GameWidth, _settings.GameHeight, width, height,
+                _settings.ProjectionMode, out var sx, out var sy))
+            {
+                LidarStatus.Text = $"Labdatalálat → webes játék: {p.X:0}, {p.Y:0} px";
+                _ = SendWebBallClickAsync(sx, sy);
+            }
+            else LidarStatus.Text = $"Labdatalálat a játék képtartalmán kívül: {p.X:0}, {p.Y:0} px.";
+        }
+        else if (_externalGame.IsRunning)
+        {
+            var nx = p.X / width;
+            var ny = p.Y / height;
+            var down = _externalGame.PointerClient(nx, ny, "down");
+            _externalGame.ReleasePointer();
+            LidarStatus.Text = down ? $"Labdatalálat → Windows-játék: {p.X:0}, {p.Y:0} px"
+                : "A labdatalálat továbbítása a Windows-játéknak sikertelen.";
+        }
+        else LidarStatus.Text = "Labdatalálat, de nincs aktív céljáték.";
+    }
+    private async Task SendWebBallClickAsync(double x, double y)
+    {
+        await _webInputGate.WaitAsync();
+        try
+        {
+            var window = _webProjection;
+            if (window is null) return;
+            await window.PointerAsync(x, y, "down");
+            await window.PointerAsync(x, y, "up");
+        }
+        catch (Exception ex) { LidarStatus.Text = "Labdatalálat továbbítása: " + ex.Message; }
+        finally { _webInputGate.Release(); }
     }
     private void CalibrationSamplesSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
@@ -1044,9 +1112,7 @@ public partial class GameHostWindow : Window
             if (_webProjection is not null) _ = SendWebPointerAsync(.5, .5, "up");
         }
         _touchEnabled = enabledNow;
-        if (_lidar?.State == RplidarConnectionState.Scanning && LidarGameClicksCheck.IsChecked == true
-            && CalibrationOverlay.Visibility != Visibility.Visible && _activeCalibration is not null
-            && _activeProfile is not null)
+        if (false) // Ball-impact mode dispatches clicks immediately from OnDeviation.
         {
             var touch = _touch.PollPointer();
             if (touch is { } hit)
