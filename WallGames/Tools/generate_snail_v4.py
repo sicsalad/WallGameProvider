@@ -1,0 +1,209 @@
+import bpy, math, os, sys
+from mathutils import Vector
+
+# Fantasy snail V3. Generates Blender scene, preview render and FBX.
+# Designed for Blender 5.x. Run via GenerateSnail.ps1.
+args = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
+fbx = os.path.abspath(args[0]) if args else os.path.abspath("FantasySnail.fbx")
+preview = os.path.abspath(args[1]) if len(args)>1 else os.path.join(os.path.dirname(fbx),"FantasySnailPreview.png")
+blend = os.path.splitext(fbx)[0]+".blend"
+bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
+
+def material(name, color, rough=.42, metallic=0, subsurface=0):
+    m=bpy.data.materials.new(name);m.diffuse_color=(*color,1);m.use_nodes=True
+    p=m.node_tree.nodes.get("Principled BSDF")
+    p.inputs["Base Color"].default_value=(*color,1)
+    p.inputs["Roughness"].default_value=rough
+    p.inputs["Metallic"].default_value=metallic
+    p.inputs["Subsurface Weight"].default_value=subsurface
+    return m
+
+lime=material("Skin | pistachio green",(.48,.69,.19),.47,subsurface=.10)
+belly=material("Belly | pale vanilla",(.83,.88,.40),.54)
+darkgreen=material("Freckles | olive",(.24,.41,.09),.65)
+shellmat=material("Shell | warm terracotta",(.58,.22,.085),.39)
+shelllight=material("Shell | amber ridges",(.88,.43,.19),.49)
+shelldark=material("Shell | deep grooves",(.32,.095,.075),.62)
+ivory=material("Eyes | ivory",(.94,.96,.89),.24)
+iris=material("Eyes | hazel green",(.26,.41,.10),.28)
+black=material("Eyes | dark pupils",(.015,.018,.012),.15)
+mouth=material("Mouth | burgundy",(.24,.028,.05),.6)
+tongue=material("Mouth | pink",(.92,.26,.34),.48)
+shine=material("Highlights",(.99,.99,.96),.16)
+
+def mesh_obj(name,verts,faces,mat,parent=None):
+    mesh=bpy.data.meshes.new(name+" mesh");mesh.from_pydata(verts,[],faces);mesh.update()
+    obj=bpy.data.objects.new(name,mesh);bpy.context.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    for poly in mesh.polygons:poly.use_smooth=True
+    if parent:obj.parent=parent
+    return obj
+
+def empty(name,position,parent=None):
+    o=bpy.data.objects.new(name,None);bpy.context.collection.objects.link(o)
+    o.location=position
+    if parent:o.parent=parent
+    return o
+
+def sphere(name,position,scale,mat,parent=None,segments=48,rings=32):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=segments,ring_count=rings,location=position)
+    o=bpy.context.object;o.name=name;o.scale=scale
+    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+    o.data.materials.append(mat)
+    for p in o.data.polygons:p.use_smooth=True
+    if parent:o.parent=parent
+    return o
+
+def tube(name,coords,radii,mat,parent=None,resolution=8):
+    curve=bpy.data.curves.new(name,"CURVE");curve.dimensions="3D"
+    curve.resolution_u=16;curve.bevel_depth=1;curve.bevel_resolution=resolution
+    spline=curve.splines.new("POLY");spline.points.add(len(coords)-1)
+    for p,co,r in zip(spline.points,coords,radii):
+        p.co=(*co,1);p.radius=max(.001,r)
+    o=bpy.data.objects.new(name,curve);bpy.context.collection.objects.link(o)
+    curve.materials.append(mat)
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active=o;o.select_set(True)
+    bpy.ops.object.convert(target="MESH");o.select_set(False)
+    for p in o.data.polygons:p.use_smooth=True
+    if parent:o.parent=parent
+    return o
+
+root=empty("SnailRoot",(0,0,0))
+body=empty("BodyPivot",(0,0,0),root)
+# Y is forward, Z up. Single sculpted surface forms body, neck and head.
+# Ring profile varies continuously rather than joining a sphere onto the body.
+verts=[];faces=[];R=112;S=64
+for i in range(R+1):
+    t=i/R
+    y=-1.52+3.00*t
+    hump=math.exp(-((t-.39)/.27)**2)
+    neck=math.exp(-((t-.83)/.15)**2)
+    width=.12+.48*hump+.24*neck
+    height=.12+.30*hump+.55*neck
+    center=.18+.035*hump+.36*neck
+    taper=max(.08,math.sin(math.pi*(.035+.93*t))**.35)
+    width*=taper
+    for j in range(S):
+        a=2*math.pi*j/S
+        verts.append((width*math.cos(a),y,center+height*math.sin(a)))
+for i in range(R):
+    for j in range(S):
+        a=i*S+j;b=i*S+(j+1)%S
+        faces.append((a,a+S,b+S,b))
+faces.append(tuple(range(S)))
+faces.append(tuple(reversed([R*S+j for j in range(S)])))
+mesh_obj("Continuous sculpted body and neck",verts,faces,lime,body)
+sphere("Soft lower foot",(0,-.08,.12),(.59,1.48,.13),belly,body)
+
+# Merge organic head and neck into the sculpted body with voxel remesh.
+headShape=sphere("Head sculpt",(0,1.10,.75),(.43,.43,.50),lime,body,64,48)
+neckShape=sphere("Neck sculpt",(0,.90,.60),(.34,.38,.55),lime,body,48,32)
+bpy.ops.object.select_all(action="DESELECT")
+skinParts=[bpy.data.objects["Continuous sculpted body and neck"],headShape,neckShape]
+for part in skinParts: part.select_set(True)
+bpy.context.view_layer.objects.active=skinParts[0]
+bpy.ops.object.join()
+joined=bpy.context.object
+joined.name="UnifiedOrganicSkin"
+joined.data.remesh_voxel_size=.035
+bpy.ops.object.voxel_remesh()
+for poly in joined.data.polygons: poly.use_smooth=True
+smoothmod=joined.modifiers.new("Smooth sculpt","SMOOTH")
+smoothmod.factor=1.1
+smoothmod.iterations=5
+bpy.ops.object.modifier_apply(modifier=smoothmod.name)
+head=empty("HeadPivot",(0,0,0),root)
+# Facial features lie on the front of the continuous body, not on a detached head sphere.
+# Eyes stalks start at the upper forward neck.
+for side,sign in [("Left",-1),("Right",1)]:
+    stalk=empty(side+"StalkPivot",(sign*.23,1.12,1.12),head)
+    coords=[(0,0,0),(sign*.03,.02,.22),(sign*.065,.035,.47),(sign*.095,.05,.67)]
+    tube(side+" organic eyestalk",coords,[.085,.079,.070,.075],lime,stalk)
+    sphere(side+"Eyeball",(sign*.095,.075,.75),(.235,.22,.235),ivory,stalk)
+    sphere(side+"Iris",(sign*.095,.277,.75),(.145,.055,.15),iris,stalk)
+    sphere(side+"Pupil",(sign*.095,.318,.75),(.083,.027,.093),black,stalk)
+    sphere(side+"Eye highlight",(sign*.14,.345,.815),(.033,.016,.038),shine,stalk)
+# Smiling open mouth: dark interior, pink tongue, bright lip edge.
+sphere("Open smile",(0,1.498,.72),(.24,.065,.115),mouth,head)
+sphere("Tongue",(0,1.560,.675),(.16,.022,.042),tongue,head)
+smile=[(.24*math.cos(a),1.52,.72+.115*math.sin(a)) for a in [math.pi+i*math.pi/48 for i in range(49)]]
+tube("Smile upper lip",smile,[.025]*len(smile),belly,head)
+for sign in (-1,1):
+    sphere("Cheek spot",(sign*.32,1.37,.71),(.07,.025,.048),belly,head)
+
+# Side-view coiled shell, made of a continuous thickening spiral tube.
+# Spiral winds in the YZ plane; X is the shell axis. Spiral grows outward
+# and tube radius grows with it, yielding a recognizable coiled shell.
+shell=empty("ShellPivot",(0,-.48,.91),root)
+coords=[];radii=[]
+N=520
+for i in range(N):
+    t=i/(N-1)
+    a=2*math.pi*(2.15*t+.15)
+    rad=.08+(.70*t**1.25)
+    coords.append((.04+.04*math.sin(a),rad*math.sin(a),rad*math.cos(a)))
+    radii.append((.050+.32*t)*(1-.98*max(0,(t-.965)/.035)))
+tube("Single continuous conical shell coil",coords,radii,shellmat,shell,resolution=10)
+# Fine grooves follow the outer surface of the coiled tube, rather than floating rings.
+# Short longitudinal accent lines are subtle and do not obscure the shell silhouette.
+for k in range(28):
+    t=.30+.68*k/27
+    a=2*math.pi*(2.15*t+.15)
+    rad=.08+.70*t**1.25
+    radius=.050+.32*t
+    ring=[]
+    for j in range(20):
+        q=2*math.pi*j/19
+        ring.append((.04+radius*math.cos(q),rad*math.sin(a)+radius*math.sin(q)*math.sin(a),
+                     rad*math.cos(a)+radius*math.sin(q)*math.cos(a)))
+    tube("Shell growth ridge %02d"%k,ring,[.008]*len(ring),shelllight,shell,resolution=3)
+# Inner spiral visible on both sides, seated against the coil.
+for sign,mat in [(-1,shelldark),(1,shelllight)]:
+    curve=[]
+    for i in range(260):
+        t=i/259
+        a=2*math.pi*(2.0*t+.13)
+        r=.025+.60*t
+        curve.append((sign*(.34+.055*t),r*math.sin(a),r*math.cos(a)))
+    tube("Shell side spiral %s"%sign,curve,[.017]*len(curve),mat,shell,resolution=4)
+
+# Olive spots on the neck and side of the body.
+for sign in (-1,1):
+    for i in range(16):
+        t=i/15
+        y=.38+.66*t
+        z=.35+.16*math.sin(t*math.pi)
+        x=sign*(.33-.07*t)
+        sphere("Organic freckle", (x,y,z),(.030+.015*(i%3)/2,.019,.028),darkgreen,body,16,12)
+
+# Render-only studio setup. Excluded from FBX.
+def point_at(obj,target):
+    direction=Vector(target)-obj.location
+    obj.rotation_euler=direction.to_track_quat("-Z","Y").to_euler()
+bpy.ops.object.camera_add(location=(4.8,5.6,3.0))
+cam=bpy.context.object;cam.name="PREVIEW Camera";point_at(cam,(0,0,.92))
+cam.data.type="ORTHO";cam.data.ortho_scale=4.4
+bpy.context.scene.camera=cam
+for name,loc,power,size in [("Key",(2,4,6),900,5),("Fill",(-4,1,3),500,4),("Rim",(0,-4,5),1100,3)]:
+    bpy.ops.object.light_add(type="AREA",location=loc)
+    light=bpy.context.object;light.name="PREVIEW "+name;light.data.energy=power
+    light.data.shape="DISK";light.data.size=size;point_at(light,(0,0,.8))
+world=bpy.context.scene.world
+world.color=(.12,.14,.18)
+scene=bpy.context.scene
+scene.render.engine="CYCLES";scene.cycles.samples=48
+scene.render.resolution_x=1100;scene.render.resolution_y=900;scene.render.resolution_percentage=100
+scene.render.image_settings.file_format="PNG";scene.render.filepath=preview
+scene.view_settings.view_transform="AgX"
+os.makedirs(os.path.dirname(fbx),exist_ok=True)
+bpy.ops.wm.save_as_mainfile(filepath=blend)
+bpy.ops.render.render(write_still=True)
+# Export only actual character parts, no studio lights/camera.
+bpy.ops.object.select_all(action="DESELECT")
+for o in bpy.data.objects:
+    if o.type=="MESH" or o.name in ("SnailRoot","BodyPivot","HeadPivot","ShellPivot","LeftStalkPivot","RightStalkPivot"):
+        o.select_set(True)
+bpy.ops.export_scene.fbx(filepath=fbx,use_selection=True,apply_unit_scale=True,
+                          add_leaf_bones=False,bake_anim=False,axis_forward="-Z",axis_up="Y")
+print("BLEND:",blend);print("PREVIEW:",preview);print("FBX:",fbx)
