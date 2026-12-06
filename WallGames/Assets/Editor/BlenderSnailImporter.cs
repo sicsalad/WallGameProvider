@@ -49,6 +49,7 @@ namespace WallGames.EditorTools
             controller.leftPupil = Find(child.transform, "LeftPupil");
             controller.rightPupil = Find(child.transform, "RightPupil");
             ApplyDefaults(controller);
+            RemoveLegacyMouthMeshes(child.transform);
             if (!controller.body || !controller.head || !controller.shell)
             {
                 Debug.LogError("FBX hierarchy is incomplete; inspect exported object names.");
@@ -60,11 +61,12 @@ namespace WallGames.EditorTools
             var saved = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
             Object.DestroyImmediate(root);
             if (!saved) return;
+            Selection.activeObject = null;
             foreach (var old in Object.FindObjectsByType<FantasySnail>(FindObjectsSortMode.None))
                 Object.DestroyImmediate(old.gameObject);
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(saved);
             instance.transform.position = Vector3.zero;
-            Selection.activeGameObject = instance;
+            Selection.activeObject = null;
             var camera = Camera.main;
             if (camera)
             {
@@ -142,6 +144,15 @@ namespace WallGames.EditorTools
             finally
             {
                 PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        private static void RemoveLegacyMouthMeshes(Transform model)
+        {
+            foreach (var name in new[] { "MouthHappy", "MouthSad", "MouthSurprised", "Open smile", "Smile upper lip", "Tongue" })
+            {
+                var old = Find(model, name);
+                if (old) Object.DestroyImmediate(old.gameObject);
             }
         }
 
