@@ -50,6 +50,8 @@ namespace WallGames.EditorTools
             controller.rightPupil = Find(child.transform, "RightPupil");
             ApplyDefaults(controller);
             RemoveLegacyMouthMeshes(child.transform);
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                GameObjectUtility.RemoveMonoBehavioursWithMissingScript(t.gameObject);
             if (!controller.body || !controller.head || !controller.shell)
             {
                 Debug.LogError("FBX hierarchy is incomplete; inspect exported object names.");
