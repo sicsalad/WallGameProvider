@@ -43,6 +43,12 @@ namespace WallGames.EditorTools
             AssetDatabase.Refresh();
             MakeMaterial("SnailSkin.mat", "SnailSkin.png", "SnailSkinNormal.png", .38f);
             MakeMaterial("SnailShell.mat", "SnailShell.png", "SnailShellNormal.png", .45f);
+            for (int i = 0; i < 3; i++)
+            {
+                string name = new[] { "Happy", "Sad", "Surprised" }[i];
+                SaveHeadExpression(name, i);
+                MakeMaterial("SnailHead" + name + ".mat", "SnailHead" + name + ".png", "SnailSkinNormal.png", .38f);
+            }
             AssetDatabase.SaveAssets();
         }
 
@@ -66,10 +72,47 @@ namespace WallGames.EditorTools
                 }
                 var materials = renderer.sharedMaterials;
                 for (int i = 0; i < materials.Length; i++) materials[i] = material;
+                if (renderer.name.Contains("UnifiedOrganicSkin"))
+                {
+                    if (materials.Length < 2) { Debug.LogError("Head material slot missing. Regenerate FBX."); continue; }
+                    materials[1] = AssetDatabase.LoadAssetAtPath<Material>(Folder + "/SnailHeadHappy.mat");
+                }
                 renderer.sharedMaterials = materials;
                 assigned++;
             }
             Debug.Log("Textured snail mesh renderers: " + assigned);
+        }
+
+        private static void SaveHeadExpression(string name, int mode)
+        {
+            var skin = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            skin.LoadImage(File.ReadAllBytes(Folder + "/SnailSkin.png"));
+            var pixels = skin.GetPixels();
+            int size = skin.width;
+            Color ink = new Color(.055f, .025f, .025f, 1f);
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = (x + .5f) / size, v = (y + .5f) / size;
+                float px = (u - .5f) / .205f;
+                float py = (v - .40f) / .14f;
+                float distance;
+                if (mode == 2)
+                    distance = Mathf.Abs(Mathf.Sqrt(px * px / .32f + py * py / .75f) - 1f) * .19f;
+                else
+                {
+                    float curve = (mode == 0 ? 1f : -1f) * (.72f * px * px - .28f);
+                    distance = Mathf.Abs(py - curve);
+                }
+                float alpha = Mathf.Clamp01((.12f - distance) * 22f);
+                if (mode != 2) alpha *= Mathf.Clamp01((1.0f - Mathf.Abs(px)) * 14f);
+                pixels[y * size + x] = Color.Lerp(pixels[y * size + x], ink, alpha);
+            }
+            skin.SetPixels(pixels);
+            skin.Apply();
+            File.WriteAllBytes(Folder + "/SnailHead" + name + ".png", skin.EncodeToPNG());
+            Object.DestroyImmediate(skin);
+            AssetDatabase.ImportAsset(Folder + "/SnailHead" + name + ".png", ImportAssetOptions.ForceUpdate);
         }
 
         private static void MakeMaterial(string name, string png, string normalPng, float smoothness)
