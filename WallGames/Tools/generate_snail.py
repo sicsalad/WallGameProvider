@@ -98,30 +98,29 @@ for sign,side in [(-1,"Left"),(1,"Right")]:
 smile=[(x*.22,.59-.07*(x*x),.10+.07*x*x) for x in [-1+i/30*2 for i in range(31)]]
 tube("Smile",smile,[.018]*len(smile),black,parent=head)
 
-shell=pivot("ShellPivot",(0,-.34,.83),root)
-# True volumetric shell coil; the radius and tube thickness increase smoothly.
-points=[];radii=[]
-for i in range(280):
-    t=i/279
-    angle=math.pi*4.25*t
-    rad=.035+.49*t
-    points.append((.02+.11*math.sin(angle),-.06+rad*math.sin(angle),.13+rad*math.cos(angle)))
-    radii.append(.035+.37*t)
-tube("OrganicShellCoil",points,radii,purple,parent=shell)
-# Raised decorative inlays on each visible side, following a spiral.
+shell=pivot("ShellPivot",(0,-.40,.96),root)
+# Closed, continuous shell silhouette. The side relief is deliberately shallow:
+# no disconnected open-ended coil surfaces or floating spiral rings.
+uv("SolidShell",(0,0,0),(.80,.89,.86),purple,parent=shell,segments=96,rings=64)
 for sign,name,material in [(-1,"LeftGoldenSpiral",gold),(1,"RightTurquoiseSpiral",cyan)]:
-    points=[];r=[]
-    for i in range(210):
-        t=i/209;a=math.pi*3.75*t
-        rad=.03+.52*t
-        points.append((sign*(.39+.05*t),-.06+rad*math.sin(a),.13+rad*math.cos(a)))
-        r.append(.018+.018*t)
-    tube(name,points,r,material,parent=shell)
-# Subtle decorative shell pearls
-for i in range(12):
-    a=2*math.pi*i/12
-    uv("ShellPearl_%02d"%i,(.42,.48*math.sin(a),.13+.48*math.cos(a)),
-       (.025,.025,.025),gold,segments=16,rings=12,parent=shell)
+    points=[]; radii=[]
+    for i in range(260):
+        t=i/259
+        angle=math.pi*4.25*t
+        radius=.015+.60*t
+        y=radius*math.sin(angle)
+        z=radius*math.cos(angle)
+        # Ellipsoid side surface: inlay lies just outside the shell skin.
+        side_x=.80*math.sqrt(max(.02,1-(y/.89)**2-(z/.86)**2))+.016
+        points.append((sign*side_x,y,z))
+        radii.append(.018+.008*t)
+    tube(name,points,radii,material,parent=shell)
+# Tiny decorative spots are attached to the shell surface, not floating.
+for i in range(10):
+    a=2*math.pi*i/10
+    y=.68*math.sin(a); z=.65*math.cos(a)
+    x=.80*math.sqrt(max(.02,1-(y/.89)**2-(z/.86)**2))+.01
+    uv("ShellPearl_%02d"%i,(x,y,z),(.024,.024,.024),gold,segments=16,rings=12,parent=shell)
 
 # Export objects with stable names for Unity animation wiring.
 os.makedirs(os.path.dirname(output),exist_ok=True)
