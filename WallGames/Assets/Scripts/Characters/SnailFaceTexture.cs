@@ -25,7 +25,7 @@ namespace WallGames.Characters
             decal.name = "Textured facial expression";
             Destroy(decal.GetComponent<Collider>());
             decal.transform.SetParent(transform, true);
-            decal.transform.position = snail.head.TransformPoint(new Vector3(0f, .72f, 1.20f));
+            decal.transform.position = transform.position;
             decal.transform.rotation = Quaternion.identity;
             decal.transform.localScale = new Vector3(.56f, .30f, 1f);
             var shader = Shader.Find("Sprites/Default");
@@ -55,10 +55,28 @@ namespace WallGames.Characters
             var camera = Camera.main;
             if (camera)
             {
-                var anchor = snail.head.TransformPoint(new Vector3(0f, .70f, 1.05f));
-                var towardCamera = (camera.transform.position - anchor).normalized;
-                decal.transform.position = anchor + towardCamera * .85f;
-                decal.transform.rotation = Quaternion.LookRotation(-towardCamera, camera.transform.up);
+                // Use rendered world-space bounds, not imported FBX pivot coordinates.
+                // FBX pivots may carry scale/axis conversions and be far from visible geometry.
+                MeshRenderer skin = null;
+                foreach (var renderer in GetComponentsInChildren<MeshRenderer>())
+                {
+                    if (renderer.name.Contains("UnifiedOrganicSkin"))
+                    {
+                        skin = renderer;
+                        break;
+                    }
+                }
+                if (skin)
+                {
+                    var bounds = skin.bounds;
+                    var towardCamera = (camera.transform.position - bounds.center).normalized;
+                    // Place the smile on the front-visible side of the upper body.
+                    var anchor = bounds.center + Vector3.up * (bounds.extents.y * .38f);
+                    decal.transform.position = anchor + towardCamera * (bounds.extents.magnitude * .85f);
+                    decal.transform.rotation = Quaternion.LookRotation(-towardCamera, camera.transform.up);
+                    float faceSize = Mathf.Max(.12f, Mathf.Min(bounds.size.x, bounds.size.y) * .32f);
+                    decal.transform.localScale = new Vector3(faceSize, faceSize * .55f, 1f);
+                }
             }
             if (previous == snail.emotion) return;
             previous = snail.emotion;
