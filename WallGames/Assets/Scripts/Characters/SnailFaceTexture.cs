@@ -7,7 +7,17 @@ namespace WallGames.Characters
     {
         private FantasySnail snail;
         private MeshRenderer skinRenderer;
+        [SerializeField] private Material happyMaterial;
+        [SerializeField] private Material sadMaterial;
+        [SerializeField] private Material surprisedMaterial;
         private Material[] expressions;
+
+        public void SetExpressionMaterials(Material happy, Material sad, Material surprised)
+        {
+            happyMaterial = happy;
+            sadMaterial = sad;
+            surprisedMaterial = surprised;
+        }
         private SnailEmotion previous = (SnailEmotion)(-1);
 
         private void Start()
@@ -22,17 +32,10 @@ namespace WallGames.Characters
                 enabled = false;
                 return;
             }
-            expressions = new[]
-            {
-                Resources.Load<Material>("FantasySnail/HeadHappy"),
-                Resources.Load<Material>("FantasySnail/HeadSad"),
-                Resources.Load<Material>("FantasySnail/HeadSurprised")
-            };
-            // The importer assigns the happy material. Other variants are loaded
-            // from persistent material assets via the editor-generated Resources copies.
+            expressions = new[] { happyMaterial, sadMaterial, surprisedMaterial };
             if (!expressions[0] || !expressions[1] || !expressions[2])
             {
-                Debug.LogError("[SnailFaceTexture] Expression materials missing from Resources/FantasySnail.");
+                Debug.LogError("[SnailFaceTexture] Expression materials not assigned to prefab. Run Setup Imported Blender Model.");
                 enabled = false;
             }
         }
