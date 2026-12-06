@@ -2,6 +2,8 @@ using UnityEngine;
 
 namespace WallGames.Characters
 {
+    public enum SnailEmotion { Happy, Sad, Surprised }
+
     public sealed class FantasySnail : MonoBehaviour
     {
         public Transform body, head, leftStalk, rightStalk, shell, leftPupil, rightPupil;
@@ -12,6 +14,18 @@ namespace WallGames.Characters
         [Range(0f, .05f)] public float stretchAmount = .018f;
         [Range(0f, 5f)] public float eyeSwayDegrees = 2f;
 
+        [Header("Expressions")]
+        public SnailEmotion emotion = SnailEmotion.Happy;
+        public bool demoExpressions = true;
+        [Min(1f)] public float expressionInterval = 5f;
+        [Range(.5f, 10f)] public float expressionTransitionSpeed = 4f;
+        [Header("Locomotion preview")]
+        public bool demoCrawlInPlace = true;
+
+        private Transform mouthShape, lipShape, tongueShape;
+        private Vector3 mouthScale, lipScale, tongueScale;
+        private Quaternion lipRotation;
+        private float mouthBlend, surpriseBlend;
         private Mesh animatedMesh;
         private Vector3[] originalVertices, vertices;
         private int forwardAxis;
@@ -22,6 +36,12 @@ namespace WallGames.Characters
 
         private void Awake()
         {
+            mouthShape = FindDeep(transform, "Open smile");
+            lipShape = FindDeep(transform, "Smile upper lip");
+            tongueShape = FindDeep(transform, "Tongue");
+            if (mouthShape) mouthScale = mouthShape.localScale;
+            if (lipShape) { lipScale = lipShape.localScale; lipRotation = lipShape.localRotation; }
+            if (tongueShape) tongueScale = tongueShape.localScale;
             if (leftStalk) leftRest = leftStalk.localRotation;
             if (rightStalk) rightRest = rightStalk.localRotation;
             if (!body) return;
@@ -50,10 +70,57 @@ namespace WallGames.Characters
         public void OnHit() => retreating = true;
         public void OnRelease() => retreating = false;
         public void SetMoving(bool moving) => moveForward = moving;
+        public void SetEmotion(SnailEmotion value)
+        {
+            demoExpressions = false;
+            emotion = value;
+        }
+
+        public void SetHappy() => SetEmotion(SnailEmotion.Happy);
+        public void SetSad() => SetEmotion(SnailEmotion.Sad);
+        public void SetSurprised() => SetEmotion(SnailEmotion.Surprised);
+
+        private static Transform FindDeep(Transform parent, string target)
+        {
+            if (parent.name == target) return parent;
+            foreach (Transform child in parent)
+            {
+                var found = FindDeep(child, target);
+                if (found) return found;
+            }
+            return null;
+        }
 
         private void Update()
         {
             clock += Time.deltaTime * animationSpeed;
+            if (demoExpressions)
+            {
+                int index = Mathf.FloorToInt(clock / Mathf.Max(1f, expressionInterval)) % 3;
+                emotion = (SnailEmotion)index;
+            }
+            float targetSad = emotion == SnailEmotion.Sad ? 1f : 0f;
+            float targetSurprise = emotion == SnailEmotion.Surprised ? 1f : 0f;
+            mouthBlend = Mathf.MoveTowards(mouthBlend, targetSad, Time.deltaTime * expressionTransitionSpeed);
+            surpriseBlend = Mathf.MoveTowards(surpriseBlend, targetSurprise, Time.deltaTime * expressionTransitionSpeed);
+            // Change the whole mouth, not just its color. The lip rotates to
+            // an inverted arc for sadness; surprise forms a round O mouth.
+            if (mouthShape)
+            {
+                Vector3 target = Vector3.Scale(mouthScale,
+                    new Vector3(Mathf.Lerp(1f, .55f, surpriseBlend),
+                                1f,
+                                Mathf.Lerp(1f - .35f * mouthBlend, 1.65f, surpriseBlend)));
+                mouthShape.localScale = Vector3.Lerp(mouthShape.localScale, target, Time.deltaTime * 8f);
+            }
+            if (lipShape)
+            {
+                lipShape.localRotation = lipRotation * Quaternion.Euler(0f, mouthBlend * 180f, 0f);
+                lipShape.localScale = Vector3.Scale(lipScale, new Vector3(1f - surpriseBlend * .65f, 1f, 1f));
+            }
+            if (tongueShape)
+                tongueShape.localScale = Vector3.Scale(tongueScale,
+                    new Vector3(1f - surpriseBlend * .4f, 1f, 1f - mouthBlend * .6f));
             if (animatedMesh != null)
             {
                 float span = Mathf.Max(.001f, axisMax - axisMin);
