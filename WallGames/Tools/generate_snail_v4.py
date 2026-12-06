@@ -306,6 +306,7 @@ def save_face_uv(mesh,destination,resolution=1024):
         img.save()
     finally:bpy.data.images.remove(img)
     print("FACE UV LAYOUT:",destination)
+face_mesh=bpy.data.objects["UnifiedOrganicSkin"]
 save_face_uv(face_mesh.data,os.path.join(os.path.dirname(preview),"FantasySnailFaceUV.png"))
 # Diagnostic render: paint ONLY material-index-1 face polygons bright magenta.
 # Render after UV/material assignment (the normal preview is rendered earlier).
