@@ -47,7 +47,16 @@ namespace WallGames.EditorTools
             {
                 string name = new[] { "Happy", "Sad", "Surprised" }[i];
                 SaveHeadExpression(name, i);
-                MakeMaterial("SnailHead" + name + ".mat", "SnailHead" + name + ".png", "SnailSkinNormal.png", .38f);
+                MakeMaterial("SnailHead" + name + ".mat", "SnailHead" + name + ".png", "SnailSkinNormal.png", .38f); 
+                if (!AssetDatabase.IsValidFolder("Assets/Resources"))
+                    AssetDatabase.CreateFolder("Assets", "Resources");
+                if (!AssetDatabase.IsValidFolder("Assets/Resources/FantasySnail"))
+                    AssetDatabase.CreateFolder("Assets/Resources", "FantasySnail");
+                string target = "Assets/Resources/FantasySnail/Head" + name + ".mat";
+                var source = AssetDatabase.LoadAssetAtPath<Material>(Folder + "/SnailHead" + name + ".mat");
+                var existing = AssetDatabase.LoadAssetAtPath<Material>(target);
+                if (!existing) AssetDatabase.CopyAsset(Folder + "/SnailHead" + name + ".mat", target);
+                else EditorUtility.CopySerialized(source, existing);
             }
             AssetDatabase.SaveAssets();
         }
