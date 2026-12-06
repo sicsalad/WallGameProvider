@@ -19,8 +19,6 @@ namespace WallGames.Characters
         public bool demoExpressions = true;
         [Min(1f)] public float expressionInterval = 5f;
         [Range(.5f, 10f)] public float expressionTransitionSpeed = 4f;
-        [Header("Locomotion preview")]
-        public bool demoCrawlInPlace = true;
 
         private Transform mouthShape, lipShape, tongueShape;
         private Vector3 mouthScale, lipScale, tongueScale;
@@ -115,7 +113,7 @@ namespace WallGames.Characters
             }
             if (lipShape)
             {
-                lipShape.localRotation = lipRotation * Quaternion.Euler(0f, mouthBlend * 180f, 0f);
+                lipShape.localRotation = lipRotation * Quaternion.Euler(mouthBlend * 180f, 0f, 0f);
                 lipShape.localScale = Vector3.Scale(lipScale, new Vector3(1f - surpriseBlend * .65f, 1f, 1f));
             }
             if (tongueShape)
