@@ -6,3 +6,51 @@
 # .NET build outputs
 **/bin/
 **/obj/
+
+# Unity generated folders (works for Unity projects in subdirectories)
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+**/[Ll]ibrary/
+**/[Tt]emp/
+**/[Oo]bj/
+**/[Bb]uild/
+**/[Bb]uilds/
+**/[Ll]ogs/
+**/[Uu]ser[Ss]ettings/
+
+# Unity generated files
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.apk
+*.aab
+*.unitypackage
+*.app
+
+# Unity crash and profiling files
+sysinfo.txt
+*.stackdump
+*.snap
+
+# Rider / JetBrains
+.idea/
+*.DotSettings.user
+
+# Unity Asset Store tools
+**/Assets/AssetStoreTools*
+
+# Keep Unity project source, settings and .meta files tracked
+# Assets/, Packages/, ProjectSettings/ and *.meta are intentionally NOT ignored.
