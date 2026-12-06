@@ -1,5 +1,6 @@
 using UnityEngine;
 using WallGames.Core.Events;
+using WallGames.Core.Services;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -28,11 +29,11 @@ namespace WallGames.Characters
         private void Update()
         {
             if (!enableKeyboard || !snail) return;
-            if (Pressed(KeyCode.Alpha1)) { snail.SetHappy(); AppEvents.Publish(AppEventType.SnailEmotionChanged, new AppEventArg(SnailEmotion.Happy)); }
-            if (Pressed(KeyCode.Alpha2)) { snail.SetSad(); AppEvents.Publish(AppEventType.SnailEmotionChanged, new AppEventArg(SnailEmotion.Sad)); }
-            if (Pressed(KeyCode.Alpha3)) { snail.SetSurprised(); AppEvents.Publish(AppEventType.SnailEmotionChanged, new AppEventArg(SnailEmotion.Surprised)); }
+            if (Pressed(KeyCode.Alpha1)) { SetEmotion(SnailEmotion.Happy); }
+            if (Pressed(KeyCode.Alpha2)) { SetEmotion(SnailEmotion.Sad); }
+            if (Pressed(KeyCode.Alpha3)) { SetEmotion(SnailEmotion.Surprised); }
             if (Pressed(KeyCode.Alpha4)) snail.demoExpressions = true;
-            if (Pressed(KeyCode.Space)) { snail.animateCrawling = !snail.animateCrawling; AppEvents.Publish(AppEventType.SnailCrawlToggle, new AppEventArg(snail.animateCrawling)); }
+            if (Pressed(KeyCode.Space)) { SetCrawling(!snail.animateCrawling); }
             if (Pressed(KeyCode.R))
             {
                 transform.SetPositionAndRotation(startPosition, startRotation);
@@ -43,10 +44,31 @@ namespace WallGames.Characters
                        - (Held(KeyCode.A) || Held(KeyCode.LeftArrow) ? 1f : 0f);
             float advance = (Held(KeyCode.W) || Held(KeyCode.UpArrow) ? 1f : 0f)
                           - (Held(KeyCode.S) || Held(KeyCode.DownArrow) ? 1f : 0f);
-            transform.Rotate(0f, turn * turnDegreesPerSecond * Time.deltaTime, 0f, Space.Self);
+            Turn(turn * turnDegreesPerSecond * Time.deltaTime);
             // Disable the older automatic forward motion while manually steering.
             snail.moveForward = false;
-            transform.Translate(Vector3.forward * (advance * movementSpeed * Time.deltaTime), Space.Self);
+            Move(advance * movementSpeed * Time.deltaTime);
+        }
+
+        private void SetEmotion(SnailEmotion value)
+        {
+            if (ServiceHost.TryGet<ISnailControlService>(out var service)) service.SetEmotion(value);
+            else snail.SetEmotion(value);
+        }
+        private void SetCrawling(bool enabled)
+        {
+            if (ServiceHost.TryGet<ISnailControlService>(out var service)) service.SetCrawling(enabled);
+            else snail.animateCrawling = enabled;
+        }
+        private void Turn(float degrees)
+        {
+            if (ServiceHost.TryGet<ISnailControlService>(out var service)) service.Turn(degrees);
+            else transform.Rotate(Vector3.up, degrees, Space.Self);
+        }
+        private void Move(float distance)
+        {
+            if (ServiceHost.TryGet<ISnailControlService>(out var service)) service.Move(distance);
+            else transform.Translate(Vector3.forward * distance, Space.Self);
         }
 
         private static bool Pressed(KeyCode key)
