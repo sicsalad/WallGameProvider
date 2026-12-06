@@ -25,12 +25,13 @@ namespace WallGames.Characters
             decal.name = "Textured facial expression";
             Destroy(decal.GetComponent<Collider>());
             decal.transform.SetParent(snail.head, false);
-            decal.transform.localPosition = new Vector3(0f, 1.72f, .72f);
-            decal.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+            decal.transform.localPosition = new Vector3(0f, 1.82f, .72f);
+            decal.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             decal.transform.localScale = new Vector3(.56f, .30f, 1f);
-            var shader = Shader.Find("Universal Render Pipeline/Unlit");
-            if (!shader) shader = Shader.Find("Unlit/Transparent");
+            var shader = Shader.Find("Unlit/Transparent");
+            if (!shader) shader = Shader.Find("Universal Render Pipeline/Unlit");
             material = new Material(shader);
+            if (!shader) { Debug.LogError("[SnailFaceTexture] No transparent shader available."); return; }
             material.SetOverrideTag("RenderType", "Transparent");
             if (material.HasProperty("_Cull")) material.SetFloat("_Cull", 0f);
             material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
