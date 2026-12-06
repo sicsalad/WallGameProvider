@@ -8,8 +8,8 @@ namespace WallGames.Characters
     public sealed class SnailKeyboardController : MonoBehaviour
     {
         public bool enableKeyboard = true;
-        [Min(0f)] public float turnDegreesPerSecond = 95f;
-        [Min(0f)] public float movementSpeed = .35f;
+        [Min(0f)] public float turnDegreesPerSecond = 130f;
+        [Min(0f)] public float movementSpeed = 1.2f;
         private FantasySnail snail;
         private Vector3 startPosition;
         private Quaternion startRotation;
@@ -44,7 +44,7 @@ namespace WallGames.Characters
             service = null;
             return enableKeyboard && snail && ServiceHost.TryGet(out service);
         }
-        private void Happy() { if (TryService(out var s)) s.SetEmotion(SnailEmotion.Happy); }
+        private void Happy() { if (TryService(out var s)) { s.SetEmotion(SnailEmotion.Happy); Debug.Log("[SnailInput] 1: Happy"); } }
         private void Sad() { if (TryService(out var s)) s.SetEmotion(SnailEmotion.Sad); }
         private void Surprised() { if (TryService(out var s)) s.SetEmotion(SnailEmotion.Surprised); }
         private void Auto() { if (enableKeyboard && snail) snail.demoExpressions = true; }
