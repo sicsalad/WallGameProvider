@@ -11,6 +11,11 @@ namespace WallGames.EditorTools
         private const string ModelPath = "Assets/Characters/FantasySnail/Models/FantasySnail.fbx";
         private const string PrefabPath = "Assets/Characters/FantasySnail/FantasySnailBlender.prefab";
 
+        private const float AnimationSpeed = 1f;
+        private const float CrawlSpeed = 0.15f;
+        private const float StretchAmount = 0.018f;
+        private const float EyeSwayDegrees = 2f;
+
         [MenuItem("WallGames/Fantasy Snail/Setup Imported Blender Model")]
         public static void Setup()
         {
@@ -33,6 +38,7 @@ namespace WallGames.EditorTools
             controller.rightStalk = Find(child.transform, "RightStalkPivot");
             controller.leftPupil = Find(child.transform, "LeftPupil");
             controller.rightPupil = Find(child.transform, "RightPupil");
+            ApplyDefaults(controller);
             if (!controller.body || !controller.head || !controller.shell)
             {
                 Debug.LogError("FBX hierarchy is incomplete; inspect exported object names.");
@@ -56,6 +62,47 @@ namespace WallGames.EditorTools
             EditorSceneManager.MarkSceneDirty(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
             AssetDatabase.SaveAssets();
             Debug.Log("Blender snail prefab saved. Save the scene with Ctrl+S.");
+        }
+
+        private static void ApplyDefaults(FantasySnail controller)
+        {
+            controller.animationSpeed = AnimationSpeed;
+            controller.crawlSpeed = CrawlSpeed;
+            controller.moveForward = false;
+            controller.animateCrawling = true;
+            controller.stretchAmount = StretchAmount;
+            controller.eyeSwayDegrees = EyeSwayDegrees;
+            EditorUtility.SetDirty(controller);
+        }
+
+        [MenuItem("WallGames/Fantasy Snail/Apply Animation Defaults to Prefab")]
+        public static void ApplyDefaultsToExistingPrefab()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+            if (!prefab)
+            {
+                EditorUtility.DisplayDialog("Fantasy Snail", "Prefab not found. Run Setup Imported Blender Model first.", "OK");
+                return;
+            }
+
+            var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+            try
+            {
+                var controller = root.GetComponent<FantasySnail>();
+                if (!controller)
+                {
+                    Debug.LogError("FantasySnail component missing from Prefab.");
+                    return;
+                }
+                ApplyDefaults(controller);
+                PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+                AssetDatabase.SaveAssets();
+                Debug.Log("Animation settings saved to FantasySnailBlender.prefab.");
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
         }
 
         private static Transform Find(Transform parent, string name)
