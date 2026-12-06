@@ -74,6 +74,10 @@ namespace WallGames.EditorTools
             controller.animateCrawling = true;
             controller.stretchAmount = StretchAmount;
             controller.eyeSwayDegrees = EyeSwayDegrees;
+            controller.emotion = SnailEmotion.Happy;
+            controller.demoExpressions = true;
+            controller.expressionInterval = 5f;
+            controller.expressionTransitionSpeed = 4f;
             EditorUtility.SetDirty(controller);
         }
 
