@@ -95,8 +95,8 @@ namespace WallGames.EditorTools
             for (int x = 0; x < size; x++)
             {
                 float u = (x + .5f) / size, v = (y + .5f) / size;
-                float px = (u - .5f) / .205f;
-                float py = (v - .40f) / .14f;
+                float px = (u - .43f) / .175f;
+                float py = (v - .48f) / .12f;
                 float distance;
                 if (mode == 2)
                     distance = Mathf.Abs(Mathf.Sqrt(px * px / .32f + py * py / .75f) - 1f) * .19f;
