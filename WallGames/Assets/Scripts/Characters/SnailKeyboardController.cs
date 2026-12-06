@@ -1,4 +1,5 @@
 using UnityEngine;
+using WallGames.Core.Events;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -27,11 +28,11 @@ namespace WallGames.Characters
         private void Update()
         {
             if (!enableKeyboard || !snail) return;
-            if (Pressed(KeyCode.Alpha1)) snail.SetHappy();
-            if (Pressed(KeyCode.Alpha2)) snail.SetSad();
-            if (Pressed(KeyCode.Alpha3)) snail.SetSurprised();
+            if (Pressed(KeyCode.Alpha1)) { snail.SetHappy(); AppEvents.Publish(AppEventType.SnailEmotionChanged, new AppEventArg(SnailEmotion.Happy)); }
+            if (Pressed(KeyCode.Alpha2)) { snail.SetSad(); AppEvents.Publish(AppEventType.SnailEmotionChanged, new AppEventArg(SnailEmotion.Sad)); }
+            if (Pressed(KeyCode.Alpha3)) { snail.SetSurprised(); AppEvents.Publish(AppEventType.SnailEmotionChanged, new AppEventArg(SnailEmotion.Surprised)); }
             if (Pressed(KeyCode.Alpha4)) snail.demoExpressions = true;
-            if (Pressed(KeyCode.Space)) snail.animateCrawling = !snail.animateCrawling;
+            if (Pressed(KeyCode.Space)) { snail.animateCrawling = !snail.animateCrawling; AppEvents.Publish(AppEventType.SnailCrawlToggle, new AppEventArg(snail.animateCrawling)); }
             if (Pressed(KeyCode.R))
             {
                 transform.SetPositionAndRotation(startPosition, startRotation);
