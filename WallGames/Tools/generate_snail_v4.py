@@ -336,13 +336,13 @@ finally:
 # Real mouth UV preview on the 3D head (not the magenta mask).
 # Blender builds a temporary preview image using the same normalized smile
 # coordinates as SnailTextureBuilder.SaveHeadExpression.
-face_preview_material=bpy.data.materials.new("TEMP_HEAD_SMILE_PREVIEW")
-face_preview_material.use_nodes=True
+# Reuse the exact body shader so the facial material has no visible color seam.
+face_preview_material=lime.copy()
+face_preview_material.name="TEMP_HEAD_SMILE_PREVIEW"
 nodes=face_preview_material.node_tree.nodes
-nodes.clear()
-out=nodes.new("ShaderNodeOutputMaterial")
-bsdf=nodes.new("ShaderNodeBsdfPrincipled")
-face_preview_material.node_tree.links.new(bsdf.outputs["BSDF"],out.inputs["Surface"])
+links=face_preview_material.node_tree.links
+bsdf=nodes.get("Principled BSDF")
+existing_color=bsdf.inputs["Base Color"].links[0].from_socket
 texnode=nodes.new("ShaderNodeTexImage")
 preview_size=512
 smile_pixels=[0.0]*(preview_size*preview_size*4)
@@ -350,21 +350,23 @@ for iy in range(preview_size):
     v=(iy+.5)/preview_size
     for ix in range(preview_size):
         u=(ix+.5)/preview_size
-        px=(u-.5)/.205
-        py=(v-.40)/.14
+        px=(u-.43)/.175
+        py=(v-.48)/.12
         curve=.72*px*px-.28
         dist=abs(py-curve)
         alpha=max(0.0,min(1.0,(.12-dist)*22.0))
         alpha*=max(0.0,min(1.0,(1.0-abs(px))*14.0))
         off=(iy*preview_size+ix)*4
-        smile_pixels[off:off+4]=(
-            .48*(1-alpha)+.055*alpha,
-            .69*(1-alpha)+.025*alpha,
-            .19*(1-alpha)+.025*alpha,1.0)
+        smile_pixels[off:off+4]=(.055,.025,.025,alpha)
 smile_image=bpy.data.images.new("TEMP HeadHappy Preview",width=preview_size,height=preview_size,alpha=True)
 smile_image.pixels.foreach_set(smile_pixels)
 texnode.image=smile_image
-face_preview_material.node_tree.links.new(texnode.outputs["Color"],bsdf.inputs["Base Color"])
+mix=nodes.new("ShaderNodeMixRGB")
+mix.blend_type="MIX"
+links.new(existing_color,mix.inputs[1])
+links.new(texnode.outputs["Color"],mix.inputs[2])
+links.new(texnode.outputs["Alpha"],mix.inputs[0])
+links.new(mix.outputs["Color"],bsdf.inputs["Base Color"])
 try:
     face_mesh.data.materials[1]=face_preview_material
     actual_preview=os.path.join(os.path.dirname(preview),"FantasySnailSmileOnHeadPreview.png")
