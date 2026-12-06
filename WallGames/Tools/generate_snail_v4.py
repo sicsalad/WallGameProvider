@@ -239,6 +239,45 @@ for target_name in ("UnifiedOrganicSkin", "Single continuous conical shell coil"
         print("FACE MATERIAL POLYGONS:",face_count)
         if face_count < 20:
             raise RuntimeError("Head face UV selection failed: too few polygons")
+# Export an exact UV wireframe of the full continuous skin mesh.
+# Green lines = body/neck, magenta lines = the facial material region.
+# This is a diagnostic map, not a texture used by Unity.
+def save_uv_layout(mesh, destination, resolution=1024):
+    pixels=[0.075,0.085,0.10,1.0]*(resolution*resolution)
+    def draw_line(u0,v0,u1,v1,color):
+        x0=round(max(0,min(1,u0))*(resolution-1))
+        y0=round(max(0,min(1,v0))*(resolution-1))
+        x1=round(max(0,min(1,u1))*(resolution-1))
+        y1=round(max(0,min(1,v1))*(resolution-1))
+        steps=max(abs(x1-x0),abs(y1-y0),1)
+        for k in range(steps+1):
+            x=round(x0+(x1-x0)*k/steps)
+            y=round(y0+(y1-y0)*k/steps)
+            offset=4*(y*resolution+x)
+            pixels[offset:offset+4]=color
+    uv_data=mesh.uv_layers.active.data
+    for polygon in mesh.polygons:
+        loops=list(polygon.loop_indices)
+        color=(1.0,.22,.85,1.0) if polygon.material_index==1 else (.32,.80,.43,1.0)
+        for i,loop_index in enumerate(loops):
+            next_index=loops[(i+1)%len(loops)]
+            a=uv_data[loop_index].uv
+            b=uv_data[next_index].uv
+            draw_line(a.x,a.y,b.x,b.y,color)
+    img=bpy.data.images.new("Snail full body UV layout",width=resolution,height=resolution,alpha=True)
+    try:
+        img.pixels.foreach_set(pixels)
+        img.filepath_raw=destination
+        img.file_format="PNG"
+        img.save()
+    finally:
+        bpy.data.images.remove(img)
+    print("FULL BODY UV LAYOUT:",destination)
+
+save_uv_layout(
+    bpy.data.objects["UnifiedOrganicSkin"].data,
+    os.path.join(os.path.dirname(preview),"FantasySnailFullBodyUV.png")
+)
 # Diagnostic render: paint ONLY material-index-1 face polygons bright magenta.
 # Render after UV/material assignment (the normal preview is rendered earlier).
 # Restore the original material before FBX export, so diagnostic color never enters Unity.
