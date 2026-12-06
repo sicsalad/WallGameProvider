@@ -25,8 +25,8 @@ namespace WallGames.Characters
             decal.name = "Textured facial expression";
             Destroy(decal.GetComponent<Collider>());
             decal.transform.SetParent(snail.head, false);
-            decal.transform.localPosition = new Vector3(0f, 1.82f, .72f);
-            decal.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            decal.transform.localPosition = new Vector3(0f, .72f, 1.64f);
+            decal.transform.localRotation = Quaternion.identity;
             decal.transform.localScale = new Vector3(.56f, .30f, 1f);
             var shader = Shader.Find("Unlit/Transparent");
             if (!shader) shader = Shader.Find("Universal Render Pipeline/Unlit");
@@ -45,7 +45,7 @@ namespace WallGames.Characters
                 material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
             }
             decal.GetComponent<MeshRenderer>().sharedMaterial = material;
-            Debug.Log("[SnailFaceTexture] Mouth decal created in front of face.");
+            Debug.Log("[SnailFaceTexture] Mouth decal positioned on Unity +Z front: " + decal.transform.localPosition);
             textures = new[] { MakeTexture(0), MakeTexture(1), MakeTexture(2) };
         }
 
