@@ -25,11 +25,11 @@ namespace WallGames.Characters
             decal.name = "Textured facial expression";
             Destroy(decal.GetComponent<Collider>());
             decal.transform.SetParent(snail.head, false);
-            decal.transform.localPosition = new Vector3(0f, .72f, 1.64f);
+            decal.transform.localPosition = new Vector3(0f, .73f, 1.92f);
             decal.transform.localRotation = Quaternion.identity;
             decal.transform.localScale = new Vector3(.56f, .30f, 1f);
-            var shader = Shader.Find("Unlit/Transparent");
-            if (!shader) shader = Shader.Find("Universal Render Pipeline/Unlit");
+            var shader = Shader.Find("Sprites/Default");
+            if (!shader) shader = Shader.Find("Unlit/Transparent");
             material = new Material(shader);
             if (!shader) { Debug.LogError("[SnailFaceTexture] No transparent shader available."); return; }
             material.SetOverrideTag("RenderType", "Transparent");
@@ -56,6 +56,7 @@ namespace WallGames.Characters
             var tex = textures[Mathf.Clamp((int)previous, 0, 2)];
             if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", tex);
             if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", tex);
+            if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", tex);
         }
 
         private static Texture2D MakeTexture(int mode)
