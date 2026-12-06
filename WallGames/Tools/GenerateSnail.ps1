@@ -3,7 +3,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$script = Join-Path $PSScriptRoot 'generate_snail_v3.py'
+$script = Join-Path $PSScriptRoot 'generate_snail_v4.py'
 $target = Join-Path $root 'Assets\Characters\FantasySnail\Models\FantasySnail.fbx'
 $preview = Join-Path $root 'Tools\FantasySnailPreview.png'
 $exe = Get-ChildItem -LiteralPath $BlenderFolder -Filter blender.exe -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
