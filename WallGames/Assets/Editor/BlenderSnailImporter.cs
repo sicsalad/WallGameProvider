@@ -1,4 +1,4 @@
-using WallGames.Core.Services;
+using Walusing WallGames.Core.Services;
 #if UNITY_EDITOR
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -21,6 +21,12 @@ namespace WallGames.EditorTools
         public static void Setup()
         {
             AssetDatabase.Refresh();
+            var importer = AssetImporter.GetAtPath(ModelPath) as ModelImporter;
+            if (importer != null && !importer.isReadable)
+            {
+                importer.isReadable = true;
+                importer.SaveAndReimport();
+            }
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
             if (!model)
             {
