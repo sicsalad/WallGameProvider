@@ -68,6 +68,8 @@ namespace WallGames.EditorTools
                 Object.DestroyImmediate(old.gameObject);
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(saved);
             instance.transform.position = Vector3.zero;
+            foreach (var t in instance.GetComponentsInChildren<Transform>(true))
+                GameObjectUtility.RemoveMonoBehavioursWithMissingScript(t.gameObject);
             Selection.activeObject = null;
             var camera = Camera.main;
             if (camera)
