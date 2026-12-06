@@ -1,0 +1,14 @@
+<ui>
+  <config id="UiConfig" rebuildOnOrientationChange="false" />
+  <menu id="SnailMenu" anchor="top-right" x="-16" y="-16" buttonWidth="64" buttonHeight="64" menuWidth="300" buttonColor="#00000000" menuColor="#15283DDE">
+    <item id="Happy" text="1 - Vidam" event="snail.ui.happy" />
+    <item id="Sad" text="2 - Szomoru" event="snail.ui.sad" />
+    <item id="Surprised" text="3 - Meglepett" event="snail.ui.surprised" />
+    <item id="Auto" text="4 - Automatikus" event="snail.ui.auto" />
+    <item id="Crawl" text="Space - Maszas ki/be" event="snail.ui.crawl" />
+    <item id="Reset" text="R - Visszaallitas" event="snail.ui.reset" />
+  </menu>
+  <panel id="SnailInfoPanel" anchor="top-left" widthPercent="0.38" height="115" x="12" y="-12" background="#15283DBB">
+    <text id="SnailInfoText" fullScreen="true" value="Fantasy Snail\n1/2/3: arc  4: auto  Space: maszas\nWASD / nyilak: mozgas  R: reset" align="upper-left" color="#FFFFFFFF" fontSize="18" />
+  </panel>
+</ui>
