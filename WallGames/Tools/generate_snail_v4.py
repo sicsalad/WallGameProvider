@@ -152,11 +152,24 @@ for side,sign in [("Left",-1),("Right",1)]:
     sphere(side+"Iris",(sign*.095,.277,.75),(.145,.055,.15),iris,stalk)
     sphere(side+"Pupil",(sign*.095,.318,.75),(.083,.027,.093),black,stalk)
     sphere(side+"Eye highlight",(sign*.14,.345,.815),(.033,.016,.038),shine,stalk)
-# Smiling open mouth: dark interior, pink tongue, bright lip edge.
-sphere("Open smile",(0,1.498,.72),(.24,.065,.115),mouth,head)
-sphere("Tongue",(0,1.560,.675),(.16,.022,.042),tongue,head)
-smile=[(.24*math.cos(a),1.52,.72+.115*math.sin(a)) for a in [math.pi+i*math.pi/48 for i in range(49)]]
-tube("Smile upper lip",smile,[.025]*len(smile),belly,head)
+# Three clean expressive dark mouth strokes, independently switchable in Unity.
+# Curves lie on the forward face of the sculpt (Blender +Y).
+for label,shape in [
+    ("MouthHappy", "happy"),
+    ("MouthSad", "sad"),
+    ("MouthSurprised", "surprised")]:
+    coords=[]
+    for i in range(49):
+        t=i/48
+        if shape=="surprised":
+            angle=2*math.pi*t
+            x=.105*math.cos(angle)
+            z=.715+.115*math.sin(angle)
+        else:
+            x=(t-.5)*.45
+            z=.70 + ((t-.5)**2*4-.5)*(.14 if shape=="happy" else -.14)
+        coords.append((x,1.535,z))
+    tube(label,coords,[.027]*len(coords),black,head,resolution=8)
 for sign in (-1,1):
     sphere("Cheek spot",(sign*.32,1.37,.71),(.07,.025,.048),belly,head)
 
