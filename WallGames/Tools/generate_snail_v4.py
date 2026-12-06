@@ -332,6 +332,49 @@ finally:
     face_mesh.data.materials[1]=original_face_material
     scene.render.filepath=preview
     bpy.data.materials.remove(diagnostic_material)
+# Real mouth UV preview on the 3D head (not the magenta mask).
+# Blender builds a temporary preview image using the same normalized smile
+# coordinates as SnailTextureBuilder.SaveHeadExpression.
+face_preview_material=bpy.data.materials.new("TEMP_HEAD_SMILE_PREVIEW")
+face_preview_material.use_nodes=True
+nodes=face_preview_material.node_tree.nodes
+nodes.clear()
+out=nodes.new("ShaderNodeOutputMaterial")
+bsdf=nodes.new("ShaderNodeBsdfPrincipled")
+face_preview_material.node_tree.links.new(bsdf.outputs["BSDF"],out.inputs["Surface"])
+texnode=nodes.new("ShaderNodeTexImage")
+preview_size=512
+smile_pixels=[0.0]*(preview_size*preview_size*4)
+for iy in range(preview_size):
+    v=(iy+.5)/preview_size
+    for ix in range(preview_size):
+        u=(ix+.5)/preview_size
+        px=(u-.5)/.205
+        py=(v-.40)/.14
+        curve=.72*px*px-.28
+        dist=abs(py-curve)
+        alpha=max(0.0,min(1.0,(.12-dist)*22.0))
+        alpha*=max(0.0,min(1.0,(1.0-abs(px))*14.0))
+        off=(iy*preview_size+ix)*4
+        smile_pixels[off:off+4]=(
+            .48*(1-alpha)+.055*alpha,
+            .69*(1-alpha)+.025*alpha,
+            .19*(1-alpha)+.025*alpha,1.0)
+smile_image=bpy.data.images.new("TEMP HeadHappy Preview",width=preview_size,height=preview_size,alpha=True)
+smile_image.pixels.foreach_set(smile_pixels)
+texnode.image=smile_image
+face_preview_material.node_tree.links.new(texnode.outputs["Color"],bsdf.inputs["Base Color"])
+try:
+    face_mesh.data.materials[1]=face_preview_material
+    actual_preview=os.path.join(os.path.dirname(preview),"FantasySnailSmileOnHeadPreview.png")
+    scene.render.filepath=actual_preview
+    bpy.ops.render.render(write_still=True)
+    print("SMILE ON HEAD PREVIEW:",actual_preview)
+finally:
+    face_mesh.data.materials[1]=original_face_material
+    scene.render.filepath=preview
+    bpy.data.materials.remove(face_preview_material)
+    bpy.data.images.remove(smile_image)
 # Export only actual character parts, no studio lights/camera.
 bpy.ops.object.select_all(action="DESELECT")
 for o in bpy.data.objects:
