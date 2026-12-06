@@ -133,6 +133,42 @@ namespace WallGames.EditorTools
             Object.DestroyImmediate(texture);
         }
 
+        private static void SaveNormal(string name, bool shell)
+        {
+            var tex = new Texture2D(Size, Size, TextureFormat.RGBA32, false);
+            var pixels = new Color[Size * Size];
+            float step = 1f / Size;
+            for (int y = 0; y < Size; y++)
+            for (int x = 0; x < Size; x++)
+            {
+                float u = (float)x / Size, v = (float)y / Size;
+                float dx = Relief(u + step, v, shell) - Relief(u - step, v, shell);
+                float dy = Relief(u, v + step, shell) - Relief(u, v - step, shell);
+                Vector3 n = new Vector3(-dx * 10f, -dy * 10f, 1f).normalized;
+                pixels[y * Size + x] = new Color(n.x * .5f + .5f, n.y * .5f + .5f, n.z * .5f + .5f, 1f);
+            }
+            tex.SetPixels(pixels);
+            tex.Apply();
+            File.WriteAllBytes(Folder + "/" + name, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(Folder + "/" + name, ImportAssetOptions.ForceUpdate);
+            var importer = AssetImporter.GetAtPath(Folder + "/" + name) as TextureImporter;
+            if (importer != null)
+            {
+                importer.textureType = TextureImporterType.NormalMap;
+                importer.sRGBTexture = false;
+                importer.SaveAndReimport();
+            }
+        }
+
+        private static float Relief(float u, float v, bool shell)
+        {
+            float grain = Fractal(u * 80f, v * 80f, 3) - .5f;
+            if (!shell) return grain * .22f + (Fractal(u * 20f, v * 20f, 3) - .5f) * .16f;
+            float drift = (Fractal(u * 4f, v * 4f, 3) - .5f) * .10f;
+            return .22f * Mathf.Sin((u * 30f + drift) * Mathf.PI * 2f) + .12f * grain;
+        }
+
         private static float Fractal(float x, float y, int octaves)
         {
             float sum = 0, amp = .5f, total = 0;
