@@ -31,6 +31,8 @@ namespace WallGames.Characters
         private float axisMin, axisMax;
         private Quaternion leftRest, rightRest;
         private Vector3 leftPupilRest, rightPupilRest;
+        private Vector3 shellRestScale;
+        private Quaternion shellRestRotation;
         private float clock;
         private bool retreating;
 
@@ -45,6 +47,7 @@ namespace WallGames.Characters
             if (mouthShape) mouthScale = mouthShape.localScale;
             if (lipShape) { lipScale = lipShape.localScale; lipRotation = lipShape.localRotation; }
             if (tongueShape) tongueScale = tongueShape.localScale;
+            if (shell) { shellRestScale = shell.localScale; shellRestRotation = shell.localRotation; }
             if (leftPupil) leftPupilRest = leftPupil.localScale;
             if (rightPupil) rightPupilRest = rightPupil.localScale;
             if (leftStalk) leftRest = leftStalk.localRotation;
@@ -135,6 +138,11 @@ namespace WallGames.Characters
             if (rightStalk)
                 rightStalk.localRotation = rightRest * Quaternion.Euler(0, 0,
                     Mathf.Sin(clock * 1.07f + 1.2f) * eyeSwayDegrees);
+            if (shell)
+            {
+                shell.localRotation = shellRestRotation * Quaternion.Euler(0f, 0f, Mathf.Sin(clock * .9f) * .8f);
+                shell.localScale = shellRestScale * (1f + .012f * Mathf.Sin(clock * 1.3f));
+            }
             if (leftPupil) leftPupil.localScale = leftPupilRest * (1f + .035f * Mathf.Sin(clock * .83f));
             if (rightPupil) rightPupil.localScale = rightPupilRest * (1f + .035f * Mathf.Sin(clock * .87f + .8f));
             if (moveForward && !retreating)
