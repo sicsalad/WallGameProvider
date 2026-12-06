@@ -65,7 +65,7 @@ namespace WallGames.EditorTools
             controller.shell = shell;
             // A real volumetric coiled tube with increasing radius, rather than a sphere.
             var coil = MeshObject(shell, "VolumetricCoiledShell", ShellMesh(), plum);
-            coil.localRotation = Quaternion.Euler(0, 0, 90);
+            coil.localRotation = Quaternion.Euler(0, 90, 0);
             // Gold edging follows the visible outer coil.
             var edge = new Vector3[150];
             for (int i = 0; i < edge.Length; i++)
