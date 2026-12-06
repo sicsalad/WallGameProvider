@@ -151,7 +151,6 @@ for side,sign in [("Left",-1),("Right",1)]:
     sphere(side+"Eyeball",(sign*.095,.075,.75),(.235,.22,.235),ivory,stalk)
     sphere(side+"Iris",(sign*.095,.277,.75),(.145,.055,.15),iris,stalk)
     sphere(side+"Pupil",(sign*.095,.318,.75),(.083,.027,.093),black,stalk)
-    sphere(side+"Eye highlight",(sign*.14,.345,.815),(.033,.016,.038),shine,stalk)
 # Three clean expressive dark mouth strokes, independently switchable in Unity.
 # Curves lie on the forward face of the sculpt (Blender +Y).
 for label,shape in [
@@ -170,13 +169,12 @@ for label,shape in [
             z=.70 + ((t-.5)**2*4-.5)*(.14 if shape=="happy" else -.14)
         coords.append((x,1.535,z))
     tube(label,coords,[.027]*len(coords),black,head,resolution=8)
-for sign in (-1,1):
-    sphere("Cheek spot",(sign*.32,1.37,.71),(.07,.025,.048),belly,head)
 
 # Side-view coiled shell, made of a continuous thickening spiral tube.
 # Spiral winds in the YZ plane; X is the shell axis. Spiral grows outward
 # and tube radius grows with it, yielding a recognizable coiled shell.
 shell=empty("ShellPivot",(0,-.48,.91),root)
+shell.scale=(1.12,1.12,1.12)
 coords=[];radii=[]
 N=520
 for i in range(N):
