@@ -60,6 +60,7 @@ namespace WallGames.EditorTools
             }
             SnailTextureBuilder.GenerateTextures();
             SnailTextureBuilder.ApplyTo(root);
+            AssignFaceMaterials(root);
             var saved = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
             Object.DestroyImmediate(root);
             if (!saved) return;
@@ -80,6 +81,23 @@ namespace WallGames.EditorTools
             EditorSceneManager.MarkSceneDirty(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
             AssetDatabase.SaveAssets();
             Debug.Log("Blender snail prefab saved. Save the scene with Ctrl+S.");
+        }
+
+        private static void AssignFaceMaterials(GameObject root)
+        {
+            var face = root.GetComponent<SnailFaceTexture>();
+            if (!face) face = root.AddComponent<SnailFaceTexture>();
+            const string folder = "Assets/Characters/FantasySnail/Textures/";
+            var happy = AssetDatabase.LoadAssetAtPath<Material>(folder + "SnailHeadHappy.mat");
+            var sad = AssetDatabase.LoadAssetAtPath<Material>(folder + "SnailHeadSad.mat");
+            var surprised = AssetDatabase.LoadAssetAtPath<Material>(folder + "SnailHeadSurprised.mat");
+            if (!happy || !sad || !surprised)
+            {
+                Debug.LogError("[SnailFaceTexture] Missing generated head materials.");
+                return;
+            }
+            face.SetExpressionMaterials(happy, sad, surprised);
+            EditorUtility.SetDirty(face);
         }
 
         private static void ApplyDefaults(FantasySnail controller)
