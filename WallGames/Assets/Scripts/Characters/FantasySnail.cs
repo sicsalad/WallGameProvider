@@ -17,6 +17,7 @@ namespace WallGames.Characters
         private Vector3 headRest;
         private Vector3 bodyRest;
         private Vector3 shellRest;
+        private Vector3 leftPupilRest, rightPupilRest;
         private float clock;
         private float retreat;
         private bool isRetreating;
@@ -26,6 +27,8 @@ namespace WallGames.Characters
             if (head) headRest = head.localPosition;
             if (body) bodyRest = body.localScale;
             if (shell) shellRest = shell.localPosition;
+            if (leftPupil) leftPupilRest = leftPupil.localPosition;
+            if (rightPupil) rightPupilRest = rightPupil.localPosition;
         }
 
         public void SetRetreat(bool value) => isRetreating = value;
@@ -48,7 +51,7 @@ namespace WallGames.Characters
             if (shell) shell.localPosition = shellRest + new Vector3(0, Mathf.Sin(clock * 2f) * .014f, 0);
             if (leftStalk) leftStalk.localRotation = Quaternion.Euler(Mathf.Sin(clock * 2f) * 5f, 0, Mathf.Sin(clock * 1.8f) * 8f);
             if (rightStalk) rightStalk.localRotation = Quaternion.Euler(Mathf.Sin(clock * 2.2f) * 5f, 0, -Mathf.Sin(clock * 1.9f) * 8f);
-            if (leftPupil) leftPupil.localPosition = new Vector3(Mathf.Sin(clock * .9f) * .025f, .78f, .34f);
+            if (leftPupil) leftPupil.localPosition = leftPupilRest + new Vector3(Mathf.Sin(clock * .9f) * .025f, 0, 0);
             if (rightPupil) rightPupil.localPosition = new Vector3(Mathf.Sin(clock * .9f) * .025f, 0, .185f);
         }
     }
