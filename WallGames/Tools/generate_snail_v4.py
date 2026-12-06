@@ -122,7 +122,7 @@ for i in range(R):
 faces.append(tuple(range(S)))
 faces.append(tuple(reversed([R*S+j for j in range(S)])))
 mesh_obj("Continuous sculpted body and neck",verts,faces,lime,body)
-sphere("Soft lower foot",(0,-.08,.12),(.59,1.48,.13),belly,body)
+sphere("Soft lower foot",(0,-.08,.12),(.57,1.44,.095),belly,body)
 
 # Merge organic head and neck into the sculpted body with voxel remesh.
 headShape=sphere("Head sculpt",(0,1.10,.75),(.43,.43,.50),lime,body,64,48)
@@ -146,7 +146,7 @@ head=empty("HeadPivot",(0,0,0),root)
 # Eyes stalks start at the upper forward neck.
 for side,sign in [("Left",-1),("Right",1)]:
     stalk=empty(side+"StalkPivot",(sign*.23,1.12,1.12),head)
-    coords=[(0,0,0),(sign*.03,.02,.22),(sign*.065,.035,.47),(sign*.095,.05,.67)]
+    coords=[(0,0,0),(sign*.015,.02,.20),(sign*.065,.035,.43),(sign*.115,.05,.67)]
     tube(side+" organic eyestalk",coords,[.085,.079,.070,.075],lime,stalk)
     sphere(side+"Eyeball",(sign*.095,.075,.75),(.235,.22,.235),ivory,stalk)
     sphere(side+"Iris",(sign*.095,.277,.75),(.145,.055,.15),iris,stalk)
