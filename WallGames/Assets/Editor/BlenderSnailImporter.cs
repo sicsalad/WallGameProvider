@@ -38,6 +38,7 @@ namespace WallGames.EditorTools
             var child = (GameObject)PrefabUtility.InstantiatePrefab(model);
             child.transform.SetParent(root.transform, false);
             var controller = root.AddComponent<FantasySnail>();
+            root.AddComponent<SnailFaceTexture>();
             root.AddComponent<SnailServiceRegistration>();
             root.AddComponent<SnailKeyboardController>();
             controller.body = Find(child.transform, "BodyPivot");
@@ -101,6 +102,8 @@ namespace WallGames.EditorTools
             var root = PrefabUtility.LoadPrefabContents(PrefabPath);
             try
             {
+                if (!root.GetComponent<SnailFaceTexture>())
+                    root.AddComponent<SnailFaceTexture>();
                 if (!root.GetComponent<SnailServiceRegistration>())
                     root.AddComponent<SnailServiceRegistration>();
                 if (!root.GetComponent<SnailKeyboardController>())
