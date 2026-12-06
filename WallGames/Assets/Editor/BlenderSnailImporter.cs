@@ -31,6 +31,7 @@ namespace WallGames.EditorTools
             var child = (GameObject)PrefabUtility.InstantiatePrefab(model);
             child.transform.SetParent(root.transform, false);
             var controller = root.AddComponent<FantasySnail>();
+            root.AddComponent<SnailKeyboardController>();
             controller.body = Find(child.transform, "BodyPivot");
             controller.head = Find(child.transform, "HeadPivot");
             controller.shell = Find(child.transform, "ShellPivot");
@@ -79,6 +80,26 @@ namespace WallGames.EditorTools
             controller.expressionInterval = 5f;
             controller.expressionTransitionSpeed = 4f;
             EditorUtility.SetDirty(controller);
+        }
+
+        [MenuItem("WallGames/Fantasy Snail/Enable Keyboard Controls on Prefab")]
+        public static void EnableKeyboardControls()
+        {
+            if (!AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath))
+            {
+                EditorUtility.DisplayDialog("Fantasy Snail", "Prefab not found. Run Setup Imported Blender Model first.", "OK");
+                return;
+            }
+            var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+            try
+            {
+                if (!root.GetComponent<SnailKeyboardController>())
+                    root.AddComponent<SnailKeyboardController>();
+                PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+                AssetDatabase.SaveAssets();
+                Debug.Log("Snail keyboard controller saved to prefab.");
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
         }
 
         [MenuItem("WallGames/Fantasy Snail/Apply Animation Defaults to Prefab")]
