@@ -42,7 +42,9 @@ namespace WallGames.Characters
         private bool TryService(out ISnailControlService service)
         {
             service = null;
-            return enableKeyboard && snail && ServiceHost.TryGet(out service);
+            if (!enableKeyboard || !snail) return false;
+            if (!ServiceHost.TryGet(out service)) service = new SnailControlService(snail);
+            return true;
         }
         private void Happy() { if (TryService(out var s)) { s.SetEmotion(SnailEmotion.Happy); Debug.Log("[SnailInput] 1: Happy"); } }
         private void Sad() { if (TryService(out var s)) s.SetEmotion(SnailEmotion.Sad); }
