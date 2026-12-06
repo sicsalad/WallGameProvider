@@ -24,9 +24,9 @@ namespace WallGames.Characters
             decal = GameObject.CreatePrimitive(PrimitiveType.Quad);
             decal.name = "Textured facial expression";
             Destroy(decal.GetComponent<Collider>());
-            decal.transform.SetParent(snail.head, false);
-            decal.transform.localPosition = new Vector3(0f, .73f, 1.92f);
-            decal.transform.localRotation = Quaternion.identity;
+            decal.transform.SetParent(transform, true);
+            decal.transform.position = snail.head.TransformPoint(new Vector3(0f, .72f, 1.20f));
+            decal.transform.rotation = Quaternion.identity;
             decal.transform.localScale = new Vector3(.56f, .30f, 1f);
             var shader = Shader.Find("Sprites/Default");
             if (!shader) shader = Shader.Find("Unlit/Transparent");
@@ -45,13 +45,22 @@ namespace WallGames.Characters
                 material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
             }
             decal.GetComponent<MeshRenderer>().sharedMaterial = material;
-            Debug.Log("[SnailFaceTexture] Mouth decal positioned on Unity +Z front: " + decal.transform.localPosition);
+            Debug.Log("[SnailFaceTexture] Camera-facing diagnostic mouth decal initialized.");
             textures = new[] { MakeTexture(0), MakeTexture(1), MakeTexture(2) };
         }
 
         private void LateUpdate()
         {
-            if (!decal || !snail || previous == snail.emotion) return;
+            if (!decal || !snail) return;
+            var camera = Camera.main;
+            if (camera)
+            {
+                var anchor = snail.head.TransformPoint(new Vector3(0f, .70f, 1.05f));
+                var towardCamera = (camera.transform.position - anchor).normalized;
+                decal.transform.position = anchor + towardCamera * .85f;
+                decal.transform.rotation = Quaternion.LookRotation(-towardCamera, camera.transform.up);
+            }
+            if (previous == snail.emotion) return;
             previous = snail.emotion;
             var tex = textures[Mathf.Clamp((int)previous, 0, 2)];
             if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", tex);
