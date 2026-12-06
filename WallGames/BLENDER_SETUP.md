@@ -1,18 +1,20 @@
-# Blender snail generation
+# Fantasy snail V3 — Blender-first visual review
 
-From the repository root, run in PowerShell:
+Run from the repository root:
 
 ```powershell
 git pull origin main
 powershell -ExecutionPolicy Bypass -File .\WallGames\Tools\GenerateSnail.ps1
 ```
 
-The script searches recursively for `blender.exe` under `D:\Blender 5.3` and exports the FBX to `WallGames/Assets/Characters/FantasySnail/Models/FantasySnail.fbx`.
+The Blender generator is `WallGames/Tools/generate_snail_v3.py`. It searches under `D:\Blender 5.3` and creates:
 
-In Unity open `Assets/Scenes/SampleScene.unity`, choose **WallGames > Fantasy Snail > Setup Imported Blender Model**, save with **Ctrl+S**, then press Play.
+- `WallGames/Tools/FantasySnailPreview.png` — first inspect this picture.
+- `WallGames/Assets/Characters/FantasySnail/Models/FantasySnail.blend` — editable Blender scene.
+- `WallGames/Assets/Characters/FantasySnail/Models/FantasySnail.fbx` — exported Unity model.
 
-The FBX and `FantasySnailBlender.prefab` should be committed to Git together with the scene and their generated `.meta` files.
+**Do not run the Unity setup menu until the Blender preview has been reviewed and accepted.**
 
-The previous Unity-generated snail menu is retained for comparison; use **Setup Imported Blender Model** for this pipeline.
+After approval, in Unity open `SampleScene` and choose **WallGames > Fantasy Snail > Setup Imported Blender Model**, then save the scene. The importer creates the persistent `FantasySnailBlender.prefab`. Commit the prefab, scene, FBX and all .meta files to Git; future Unity runs do not regenerate geometry.
 
-This is a first Blender-generated stylized mesh iteration, not a verified final production sculpt. The pipeline has not been run or visually checked in the user's Blender/Unity installations. Report errors with the Blender console output or Unity Console.
+This is a new procedural modeling approach, not a manually sculpted character. Preview and mesh still require visual testing and possible refinements. The old Unity-only generator is retained for comparison.
