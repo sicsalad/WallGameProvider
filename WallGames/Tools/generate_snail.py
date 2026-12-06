@@ -47,6 +47,7 @@ def tube(name, points, radii, material, sides=16, parent=None):
         p.co=(*co,1);p.radius=r
     o=bpy.data.objects.new(name,c);bpy.context.collection.objects.link(o)
     c.materials.append(material)
+    bpy.ops.object.select_all(action="DESELECT")
     bpy.context.view_layer.objects.active=o;o.select_set(True)
     bpy.ops.object.convert(target="MESH");o.select_set(False)
     smooth(o)
