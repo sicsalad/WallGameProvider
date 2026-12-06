@@ -134,6 +134,8 @@ bpy.context.view_layer.objects.active=skinParts[0]
 bpy.ops.object.join()
 joined=bpy.context.object
 joined.name="UnifiedOrganicSkin"
+joined.data.materials.append(lime.copy())
+joined.data.materials[1].name="HeadExpressionMaterial"
 joined.data.remesh_voxel_size=.035
 bpy.ops.object.voxel_remesh()
 for poly in joined.data.polygons: poly.use_smooth=True
@@ -228,6 +230,18 @@ for target_name in ("UnifiedOrganicSkin", "Single continuous conical shell coil"
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(island_margin=.025)
     bpy.ops.object.mode_set(mode="OBJECT")
+    if target_name=="UnifiedOrganicSkin":
+        # Separate material on the forward-facing head; retain the continuous skin mesh.
+        # Planar UV coordinates are shared by all three expression textures.
+        uv=target.data.uv_layers.active.data
+        for poly in target.data.polygons:
+            center=poly.center
+            front_head=(center.y > 1.18 and center.z > .43)
+            if front_head:
+                poly.material_index=1
+                for loop_idx in poly.loop_indices:
+                    co=target.data.vertices[target.data.loops[loop_idx].vertex_index].co
+                    uv[loop_idx].uv=((co.x+.55)/1.10,(co.z-.30)/1.00)
 # Export only actual character parts, no studio lights/camera.
 bpy.ops.object.select_all(action="DESELECT")
 for o in bpy.data.objects:
