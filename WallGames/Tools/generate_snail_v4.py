@@ -214,17 +214,31 @@ for target_name in ("UnifiedOrganicSkin", "Single continuous conical shell coil"
     bpy.ops.uv.smart_project(island_margin=.025)
     bpy.ops.object.mode_set(mode="OBJECT")
     if target_name=="UnifiedOrganicSkin":
-        # Separate material on the forward-facing head; retain the continuous skin mesh.
-        # Planar UV coordinates are shared by all three expression textures.
-        uv=target.data.uv_layers.active.data
-        for poly in target.data.polygons:
+        # Select only the outward-facing front of the sculpted head.
+        # The shell-side and lower body must retain the ordinary skin material.
+        # Blender coordinates: +Y forward, +Z up. UV: U follows X, V follows Z.
+        mesh=target.data
+        uv=mesh.uv_layers.active.data
+        for poly in mesh.polygons:
             center=poly.center
-            front_head=(center.y > 1.18 and center.z > .43)
-            if front_head:
-                poly.material_index=1
+            normal=poly.normal
+            is_face=(center.y > 1.31
+                     and 0.48 < center.z < 1.04
+                     and abs(center.x) < 0.39
+                     and normal.y > 0.38)
+            poly.material_index=1 if is_face else 0
+            if is_face:
                 for loop_idx in poly.loop_indices:
-                    co=target.data.vertices[target.data.loops[loop_idx].vertex_index].co
-                    uv[loop_idx].uv=((co.x+.55)/1.10,(co.z-.30)/1.00)
+                    co=mesh.vertices[mesh.loops[loop_idx].vertex_index].co
+                    # Texture mouth center (u=.5,v=.40) -> head (x=0,z=.67).
+                    uv[loop_idx].uv=(
+                        max(0.001,min(.999,(co.x+.45)/.90)),
+                        max(0.001,min(.999,(co.z-.35)/.80))
+                    )
+        face_count=sum(1 for poly in mesh.polygons if poly.material_index==1)
+        print("FACE MATERIAL POLYGONS:",face_count)
+        if face_count < 20:
+            raise RuntimeError("Head face UV selection failed: too few polygons")
 # Export only actual character parts, no studio lights/camera.
 bpy.ops.object.select_all(action="DESELECT")
 for o in bpy.data.objects:
