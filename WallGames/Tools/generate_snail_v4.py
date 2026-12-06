@@ -239,6 +239,31 @@ for target_name in ("UnifiedOrganicSkin", "Single continuous conical shell coil"
         print("FACE MATERIAL POLYGONS:",face_count)
         if face_count < 20:
             raise RuntimeError("Head face UV selection failed: too few polygons")
+# Diagnostic render: paint ONLY material-index-1 face polygons bright magenta.
+# Render after UV/material assignment (the normal preview is rendered earlier).
+# Restore the original material before FBX export, so diagnostic color never enters Unity.
+face_mesh=bpy.data.objects["UnifiedOrganicSkin"]
+original_face_material=face_mesh.data.materials[1]
+diagnostic_material=bpy.data.materials.new("DIAGNOSTIC_FACE_MAGENTA")
+diagnostic_material.diffuse_color=(1.0,0.0,0.8,1.0)
+diagnostic_material.use_nodes=True
+diagnostic_nodes=diagnostic_material.node_tree.nodes
+diagnostic_nodes.clear()
+diagnostic_output=diagnostic_nodes.new("ShaderNodeOutputMaterial")
+diagnostic_emission=diagnostic_nodes.new("ShaderNodeEmission")
+diagnostic_emission.inputs["Color"].default_value=(1.0,0.0,0.8,1.0)
+diagnostic_emission.inputs["Strength"].default_value=1.0
+diagnostic_material.node_tree.links.new(diagnostic_emission.outputs["Emission"],diagnostic_output.inputs["Surface"])
+diagnostic_path=os.path.join(os.path.dirname(preview),"FantasySnailFaceMaskPreview.png")
+try:
+    face_mesh.data.materials[1]=diagnostic_material
+    scene.render.filepath=diagnostic_path
+    bpy.ops.render.render(write_still=True)
+    print("FACE MASK PREVIEW:",diagnostic_path)
+finally:
+    face_mesh.data.materials[1]=original_face_material
+    scene.render.filepath=preview
+    bpy.data.materials.remove(diagnostic_material)
 # Export only actual character parts, no studio lights/camera.
 bpy.ops.object.select_all(action="DESELECT")
 for o in bpy.data.objects:
