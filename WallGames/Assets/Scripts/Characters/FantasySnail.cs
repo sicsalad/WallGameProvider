@@ -109,34 +109,6 @@ namespace WallGames.Characters
                 int index = Mathf.FloorToInt(clock / Mathf.Max(1f, expressionInterval)) % 3;
                 emotion = (SnailEmotion)index;
             }
-            if (happyMouth && sadMouth && surprisedMouth)
-            {
-                happyMouth.gameObject.SetActive(emotion == SnailEmotion.Happy);
-                sadMouth.gameObject.SetActive(emotion == SnailEmotion.Sad);
-                surprisedMouth.gameObject.SetActive(emotion == SnailEmotion.Surprised);
-            }
-            float targetSad = emotion == SnailEmotion.Sad ? 1f : 0f;
-            float targetSurprise = emotion == SnailEmotion.Surprised ? 1f : 0f;
-            mouthBlend = Mathf.MoveTowards(mouthBlend, targetSad, Time.deltaTime * expressionTransitionSpeed);
-            surpriseBlend = Mathf.MoveTowards(surpriseBlend, targetSurprise, Time.deltaTime * expressionTransitionSpeed);
-            // Change the whole mouth, not just its color. The lip rotates to
-            // an inverted arc for sadness; surprise forms a round O mouth.
-            if (mouthShape)
-            {
-                Vector3 target = Vector3.Scale(mouthScale,
-                    new Vector3(Mathf.Lerp(1f, .55f, surpriseBlend),
-                                1f,
-                                Mathf.Lerp(1f - .35f * mouthBlend, 1.65f, surpriseBlend)));
-                mouthShape.localScale = Vector3.Lerp(mouthShape.localScale, target, Time.deltaTime * 8f);
-            }
-            if (lipShape)
-            {
-                lipShape.localRotation = lipRotation * Quaternion.Euler(mouthBlend * 180f, 0f, 0f);
-                lipShape.localScale = Vector3.Scale(lipScale, new Vector3(1f - surpriseBlend * .65f, 1f, 1f));
-            }
-            if (tongueShape)
-                tongueShape.localScale = Vector3.Scale(tongueScale,
-                    new Vector3(1f - surpriseBlend * .4f, 1f, 1f - mouthBlend * .6f));
             if (animatedMesh != null && animatedMesh.isReadable && originalVertices != null)
             {
                 float span = Mathf.Max(.001f, axisMax - axisMin);
