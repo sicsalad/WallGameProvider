@@ -160,7 +160,12 @@ namespace WallGames.Characters
         private void Update()
         {
             timeAlive += Time.deltaTime;
+            #if ENABLE_INPUT_SYSTEM
+            if (UnityEngine.InputSystem.Keyboard.current != null &&
+                UnityEngine.InputSystem.Keyboard.current.spaceKey.wasPressedThisFrame) retreating = !retreating;
+#elif ENABLE_LEGACY_INPUT_MANAGER
             if (Input.GetKeyDown(KeyCode.Space)) retreating = !retreating;
+#endif
             if (body == null) return;
             float wave = Mathf.Sin(timeAlive * 3f);
             body.localScale = new Vector3(1.25f + wave * .025f, .55f, 2.15f - wave * .045f);
