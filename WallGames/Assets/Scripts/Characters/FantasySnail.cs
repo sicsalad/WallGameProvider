@@ -21,6 +21,7 @@ namespace WallGames.Characters
         [Range(.5f, 10f)] public float expressionTransitionSpeed = 4f;
 
         private Transform mouthShape, lipShape, tongueShape;
+        private Transform happyMouth, sadMouth, surprisedMouth;
         private Vector3 mouthScale, lipScale, tongueScale;
         private Quaternion lipRotation;
         private float mouthBlend, surpriseBlend;
@@ -34,6 +35,9 @@ namespace WallGames.Characters
 
         private void Awake()
         {
+            happyMouth = FindDeep(transform, "MouthHappy");
+            sadMouth = FindDeep(transform, "MouthSad");
+            surprisedMouth = FindDeep(transform, "MouthSurprised");
             mouthShape = FindDeep(transform, "Open smile");
             lipShape = FindDeep(transform, "Smile upper lip");
             tongueShape = FindDeep(transform, "Tongue");
@@ -96,6 +100,12 @@ namespace WallGames.Characters
             {
                 int index = Mathf.FloorToInt(clock / Mathf.Max(1f, expressionInterval)) % 3;
                 emotion = (SnailEmotion)index;
+            }
+            if (happyMouth && sadMouth && surprisedMouth)
+            {
+                happyMouth.gameObject.SetActive(emotion == SnailEmotion.Happy);
+                sadMouth.gameObject.SetActive(emotion == SnailEmotion.Sad);
+                surprisedMouth.gameObject.SetActive(emotion == SnailEmotion.Surprised);
             }
             float targetSad = emotion == SnailEmotion.Sad ? 1f : 0f;
             float targetSurprise = emotion == SnailEmotion.Surprised ? 1f : 0f;
