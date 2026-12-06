@@ -45,6 +45,8 @@ namespace WallGames.EditorTools
                 Object.DestroyImmediate(root);
                 return;
             }
+            SnailTextureBuilder.GenerateTextures();
+            SnailTextureBuilder.ApplyTo(root);
             var saved = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
             Object.DestroyImmediate(root);
             if (!saved) return;
