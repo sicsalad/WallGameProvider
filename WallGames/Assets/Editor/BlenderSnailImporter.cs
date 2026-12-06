@@ -14,7 +14,7 @@ namespace WallGames.EditorTools
 
         private const float AnimationSpeed = 1f;
         private const float CrawlSpeed = 0.15f;
-        private const float StretchAmount = 0.018f;
+        private const float StretchAmount = 0.045f;
         private const float EyeSwayDegrees = 2f;
 
         [MenuItem("WallGames/Fantasy Snail/Setup Imported Blender Model")]
