@@ -10,7 +10,7 @@ namespace WallGames.EditorTools
     {
         private const string Folder = "Assets/Characters/FantasySnail/Textures";
         private const string PrefabPath = "Assets/Characters/FantasySnail/FantasySnailBlender.prefab";
-        private const int Size = 512;
+        private const int Size = 1024;
 
         [MenuItem("WallGames/Fantasy Snail/Generate and Apply Textures")]
         public static void GenerateAndApply()
@@ -38,9 +38,11 @@ namespace WallGames.EditorTools
             Directory.CreateDirectory(Folder);
             SaveTexture("SnailSkin.png", false);
             SaveTexture("SnailShell.png", true);
+            SaveNormal("SnailSkinNormal.png", false);
+            SaveNormal("SnailShellNormal.png", true);
             AssetDatabase.Refresh();
-            MakeMaterial("SnailSkin.mat", "SnailSkin.png", .57f);
-            MakeMaterial("SnailShell.mat", "SnailShell.png", .40f);
+            MakeMaterial("SnailSkin.mat", "SnailSkin.png", "SnailSkinNormal.png", .38f);
+            MakeMaterial("SnailShell.mat", "SnailShell.png", "SnailShellNormal.png", .45f);
             AssetDatabase.SaveAssets();
         }
 
@@ -70,7 +72,7 @@ namespace WallGames.EditorTools
             Debug.Log("Textured snail mesh renderers: " + assigned);
         }
 
-        private static void MakeMaterial(string name, string png, float smoothness)
+        private static void MakeMaterial(string name, string png, string normalPng, float smoothness)
         {
             string path = Folder + "/" + name;
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -83,6 +85,13 @@ namespace WallGames.EditorTools
                 AssetDatabase.CreateAsset(material, path);
             }
             var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "/" + png);
+            var normal = AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "/" + normalPng);
+            if (material.HasProperty("_BumpMap"))
+            {
+                material.SetTexture("_BumpMap", normal);
+                material.SetFloat("_BumpScale", .35f);
+                material.EnableKeyword("_NORMALMAP");
+            }
             if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", texture);
             if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", texture);
             if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", Color.white);
@@ -105,15 +114,15 @@ namespace WallGames.EditorTools
                 Color color;
                 if (isShell)
                 {
-                    float streaks = Mathf.Sin((u * 43f + v * 17f + coarse * 2.4f) * 6.283185f);
-                    float bands = Mathf.Sin((u * 8f - v * 4f + coarse * .8f) * 6.283185f);
-                    float mix = Mathf.Clamp01(.49f + .22f * streaks + .18f * bands + .19f * (fine - .5f));
+                    float streaks = Mathf.Sin((u * 30f + coarse * .15f) * 6.283185f);
+                    float bands = Mathf.Sin((u * 4f + coarse * .12f) * 6.283185f);
+                    float mix = Mathf.Clamp01(.49f + .08f * streaks + .12f * bands + .14f * (fine - .5f));
                     color = Color.Lerp(new Color(.29f,.075f,.038f), new Color(.90f,.44f,.18f), mix);
                 }
                 else
                 {
-                    float spots = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(coarse - .44f) * 4.5f), 5f);
-                    float mix = Mathf.Clamp01(.48f + .40f * (fine - .5f) - .38f * spots);
+                    float spots = Mathf.Pow(Mathf.Clamp01(Fractal(u * 23f, v * 23f, 3) - .52f) * 4f, 2.4f);
+                    float mix = Mathf.Clamp01(.70f + .16f * (fine - .5f) - .42f * spots);
                     color = Color.Lerp(new Color(.20f,.38f,.065f), new Color(.75f,.86f,.36f), mix);
                 }
                 pixels[y * Size + x] = color;
