@@ -76,12 +76,33 @@ namespace WallGames.EditorTools
                 if (renderer.name.Contains("UnifiedOrganicSkin"))
                 {
                     if (materials.Length < 2) { Debug.LogError("Head material slot missing. Regenerate FBX."); continue; }
-                    materials[1] = AssetDatabase.LoadAssetAtPath<Material>(Folder + "/SnailHeadHappy.mat");
+                    int faceSlot = FindFaceSubmesh(meshFilter.sharedMesh);
+                    materials[faceSlot] = AssetDatabase.LoadAssetAtPath<Material>(Folder + "/SnailHeadHappy.mat");
+                    Debug.Log("[SnailUV] Face submesh=" + faceSlot + ", triangles=" + (meshFilter.sharedMesh.GetTriangles(faceSlot).Length / 3));
                 }
                 renderer.sharedMaterials = materials;
                 assigned++;
             }
             Debug.Log("Textured snail mesh renderers: " + assigned);
+        }
+
+        public static int FindFaceSubmesh(Mesh mesh)
+        {
+            // Blender selects roughly 607 face polygons, while the rest of the
+            // continuous body is much larger. FBX may reorder material slots.
+            // Never assume the face is material slot 1 after Unity import.
+            int best = -1;
+            int smallest = int.MaxValue;
+            for (int i = 0; i < mesh.subMeshCount; i++)
+            {
+                int count = mesh.GetTriangles(i).Length;
+                if (count > 0 && count < smallest)
+                {
+                    smallest = count;
+                    best = i;
+                }
+            }
+            return Mathf.Max(0, best);
         }
 
         private static void SaveHeadExpression(string name, int mode)
