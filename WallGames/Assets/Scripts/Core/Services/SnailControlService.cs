@@ -32,7 +32,14 @@ namespace WallGames.Core.Services
         public void Move(float distance)
         {
             if (!snail) return;
-            snail.transform.Translate(Vector3.forward * distance, Space.Self);
+            var direction = snail.transform.forward;
+            if (snail.head && snail.shell)
+            {
+                direction = snail.head.position - snail.shell.position;
+                direction.y = 0f;
+                if (direction.sqrMagnitude < .0001f) direction = snail.transform.forward;
+            }
+            snail.transform.position += direction.normalized * distance;
             AppEvents.Publish(AppEventType.SnailMove, new AppEventArg(distance));
         }
         public void Turn(float degrees)
