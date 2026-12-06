@@ -153,24 +153,7 @@ for side,sign in [("Left",-1),("Right",1)]:
     sphere(side+"Eyeball",(sign*.095,.075,.75),(.235,.22,.235),ivory,stalk)
     sphere(side+"Iris",(sign*.095,.277,.75),(.145,.055,.15),iris,stalk)
     sphere(side+"Pupil",(sign*.095,.318,.75),(.083,.027,.093),black,stalk)
-# Three clean expressive dark mouth strokes, independently switchable in Unity.
-# Curves lie on the forward face of the sculpt (Blender +Y).
-for label,shape in [
-    ("MouthHappy", "happy"),
-    ("MouthSad", "sad"),
-    ("MouthSurprised", "surprised")]:
-    coords=[]
-    for i in range(49):
-        t=i/48
-        if shape=="surprised":
-            angle=2*math.pi*t
-            x=.105*math.cos(angle)
-            z=.715+.115*math.sin(angle)
-        else:
-            x=(t-.5)*.45
-            z=.70 + ((t-.5)**2*4-.5)*(.14 if shape=="happy" else -.14)
-        coords.append((x,1.535,z))
-    tube(label,coords,[.027]*len(coords),black,head,resolution=8)
+# Facial expressions are painted into the dedicated head texture in Unity.
 
 # Side-view coiled shell, made of a continuous thickening spiral tube.
 # Spiral winds in the YZ plane; X is the shell axis. Spiral grows outward
