@@ -30,6 +30,7 @@ namespace WallGames.Characters
         private int forwardAxis;
         private float axisMin, axisMax;
         private Quaternion leftRest, rightRest;
+        private Vector3 leftPupilRest, rightPupilRest;
         private float clock;
         private bool retreating;
 
@@ -44,6 +45,8 @@ namespace WallGames.Characters
             if (mouthShape) mouthScale = mouthShape.localScale;
             if (lipShape) { lipScale = lipShape.localScale; lipRotation = lipShape.localRotation; }
             if (tongueShape) tongueScale = tongueShape.localScale;
+            if (leftPupil) leftPupilRest = leftPupil.localScale;
+            if (rightPupil) rightPupilRest = rightPupil.localScale;
             if (leftStalk) leftRest = leftStalk.localRotation;
             if (rightStalk) rightRest = rightStalk.localRotation;
             if (!body) return;
@@ -51,6 +54,11 @@ namespace WallGames.Characters
             foreach (var candidate in body.GetComponentsInChildren<MeshFilter>())
                 if (candidate.name == "UnifiedOrganicSkin") { filter = candidate; break; }
             if (!filter || !filter.sharedMesh) return;
+            if (!filter.sharedMesh.isReadable)
+            {
+                Debug.LogWarning("[FantasySnail] Body mesh is not readable. Re-run Setup Imported Blender Model to enable Read/Write.");
+                return;
+            }
             animatedMesh = Instantiate(filter.sharedMesh);
             animatedMesh.name = "Crawling organic skin (instance)";
             filter.mesh = animatedMesh;
@@ -129,7 +137,7 @@ namespace WallGames.Characters
             if (tongueShape)
                 tongueShape.localScale = Vector3.Scale(tongueScale,
                     new Vector3(1f - surpriseBlend * .4f, 1f, 1f - mouthBlend * .6f));
-            if (animatedMesh != null)
+            if (animatedMesh != null && animatedMesh.isReadable && originalVertices != null)
             {
                 float span = Mathf.Max(.001f, axisMax - axisMin);
                 for (int i = 0; i < originalVertices.Length; i++)
@@ -155,6 +163,8 @@ namespace WallGames.Characters
             if (rightStalk)
                 rightStalk.localRotation = rightRest * Quaternion.Euler(0, 0,
                     Mathf.Sin(clock * 1.07f + 1.2f) * eyeSwayDegrees);
+            if (leftPupil) leftPupil.localScale = leftPupilRest * (1f + .035f * Mathf.Sin(clock * .83f));
+            if (rightPupil) rightPupil.localScale = rightPupilRest * (1f + .035f * Mathf.Sin(clock * .87f + .8f));
             if (moveForward && !retreating)
                 transform.Translate(Vector3.forward * (crawlSpeed * Time.deltaTime), Space.Self);
         }
