@@ -24,6 +24,34 @@ darkgreen=material("Freckles | olive",(.24,.41,.09),.65)
 shellmat=material("Shell | warm terracotta",(.58,.22,.085),.39)
 shelllight=material("Shell | amber ridges",(.88,.43,.19),.49)
 shelldark=material("Shell | deep grooves",(.32,.095,.075),.62)
+def organic_surface(mat, base, dark, light, scale, detail, bump_strength):
+    """Blender procedural surface texture; preview in Blender.
+    FBX cannot faithfully carry shader nodes: Unity requires texture baking later."""
+    nodes=mat.node_tree.nodes
+    links=mat.node_tree.links
+    bsdf=nodes.get("Principled BSDF")
+    tex=nodes.new("ShaderNodeTexNoise")
+    tex.inputs["Scale"].default_value=scale
+    tex.inputs["Detail"].default_value=detail
+    tex.inputs["Roughness"].default_value=.68
+    ramp=nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position=.23
+    ramp.color_ramp.elements[0].color=(*dark,1)
+    ramp.color_ramp.elements[1].position=.76
+    ramp.color_ramp.elements[1].color=(*light,1)
+    mid=ramp.color_ramp.elements.new(.50)
+    mid.color=(*base,1)
+    links.new(tex.outputs["Fac"],ramp.inputs["Fac"])
+    links.new(ramp.outputs["Color"],bsdf.inputs["Base Color"])
+    bump=nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value=bump_strength
+    bump.inputs["Distance"].default_value=.025
+    links.new(tex.outputs["Fac"],bump.inputs["Height"])
+    links.new(bump.outputs["Normal"],bsdf.inputs["Normal"])
+
+organic_surface(lime,(.48,.69,.19),(.23,.43,.09),(.70,.82,.29),7.5,4,.10)
+organic_surface(shellmat,(.58,.22,.085),(.27,.075,.035),(.85,.42,.18),17,3,.18)
+
 ivory=material("Eyes | ivory",(.94,.96,.89),.24)
 iris=material("Eyes | hazel green",(.26,.41,.10),.28)
 black=material("Eyes | dark pupils",(.015,.018,.012),.15)
@@ -145,29 +173,8 @@ for i in range(N):
     coords.append((.04+.04*math.sin(a),rad*math.sin(a),rad*math.cos(a)))
     radii.append((.050+.32*t)*(1-.98*max(0,(t-.965)/.035)))
 tube("Single continuous conical shell coil",coords,radii,shellmat,shell,resolution=10)
-# Fine grooves follow the outer surface of the coiled tube, rather than floating rings.
-# Short longitudinal accent lines are subtle and do not obscure the shell silhouette.
-for k in range(28):
-    t=.30+.68*k/27
-    a=2*math.pi*(2.15*t+.15)
-    rad=.08+.70*t**1.25
-    radius=.050+.32*t
-    ring=[]
-    for j in range(20):
-        q=2*math.pi*j/19
-        ring.append((.04+radius*math.cos(q),rad*math.sin(a)+radius*math.sin(q)*math.sin(a),
-                     rad*math.cos(a)+radius*math.sin(q)*math.cos(a)))
-    tube("Shell growth ridge %02d"%k,ring,[.008]*len(ring),shelllight,shell,resolution=3)
-# Inner spiral visible on both sides, seated against the coil.
-for sign,mat in [(-1,shelldark),(1,shelllight)]:
-    curve=[]
-    for i in range(260):
-        t=i/259
-        a=2*math.pi*(2.0*t+.13)
-        r=.025+.60*t
-        curve.append((sign*(.34+.055*t),r*math.sin(a),r*math.cos(a)))
-    tube("Shell side spiral %s"%sign,curve,[.017]*len(curve),mat,shell,resolution=4)
-
+# The coiled shell itself provides the spiral; no detached side wires or lattice.
+# Fine growth lines are provided by the procedural surface shader.
 # Olive spots on the neck and side of the body.
 for sign in (-1,1):
     for i in range(16):
