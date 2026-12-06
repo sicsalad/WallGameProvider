@@ -214,31 +214,32 @@ for target_name in ("UnifiedOrganicSkin", "Single continuous conical shell coil"
     bpy.ops.uv.smart_project(island_margin=.025)
     bpy.ops.object.mode_set(mode="OBJECT")
     if target_name=="UnifiedOrganicSkin":
-        # Select only the outward-facing front of the sculpted head.
-        # The shell-side and lower body must retain the ordinary skin material.
-        # Blender coordinates: +Y forward, +Z up. UV: U follows X, V follows Z.
+        # Body retains Smart UV islands; face has its own UV space because
+        # material index 1 uses a different texture from the body material.
         mesh=target.data
         uv=mesh.uv_layers.active.data
+        # Polygon.center is mesh-local. Face forward is Blender +Y.
         for poly in mesh.polygons:
-            center=poly.center
-            normal=poly.normal
-            is_face=(center.y > 1.31
-                     and 0.48 < center.z < 1.04
-                     and abs(center.x) < 0.39
-                     and normal.y > 0.38)
+            p=poly.center
+            n=poly.normal
+            is_face=(p.y > 1.31 and .48 < p.z < 1.04
+                     and abs(p.x) < .39 and n.y > .38)
             poly.material_index=1 if is_face else 0
             if is_face:
                 for loop_idx in poly.loop_indices:
-                    co=mesh.vertices[mesh.loops[loop_idx].vertex_index].co
-                    # Texture mouth center (u=.5,v=.40) -> head (x=0,z=.67).
-                    uv[loop_idx].uv=(
-                        max(0.001,min(.999,(co.x+.45)/.90)),
-                        max(0.001,min(.999,(co.z-.35)/.80))
-                    )
+                    vertex=mesh.vertices[mesh.loops[loop_idx].vertex_index].co
+                    # Dedicated face texture: x=0 -> U=.5, z=.67 -> V=.40.
+                    # No UV clamping: preserve topology and detect bad bounds.
+                    uv[loop_idx].uv=((vertex.x+.45)/.90,
+                                     (vertex.z-.35)/.80)
         face_count=sum(1 for poly in mesh.polygons if poly.material_index==1)
         print("FACE MATERIAL POLYGONS:",face_count)
         if face_count < 20:
             raise RuntimeError("Head face UV selection failed: too few polygons")
+        # Save a separate face-only UV image: the full-body diagnostic
+        # deliberately overlaps because body and face have separate materials.
+        face_uv_path=os.path.join(os.path.dirname(preview),"FantasySnailFaceUV.png")
+        print("FACE UV LAYOUT WILL BE:",face_uv_path)
 # Export an exact UV wireframe of the full continuous skin mesh.
 # Green lines = body/neck, magenta lines = the facial material region.
 # This is a diagnostic map, not a texture used by Unity.
@@ -278,6 +279,34 @@ save_uv_layout(
     bpy.data.objects["UnifiedOrganicSkin"].data,
     os.path.join(os.path.dirname(preview),"FantasySnailFullBodyUV.png")
 )
+# Render face-only UV layout with exact same coordinate space as HeadHappy.png.
+def save_face_uv(mesh,destination,resolution=1024):
+    pixels=[.075,.085,.10,1.0]*(resolution*resolution)
+    def line(a,b):
+        x0=round(a.x*(resolution-1));y0=round(a.y*(resolution-1))
+        x1=round(b.x*(resolution-1));y1=round(b.y*(resolution-1))
+        steps=max(abs(x1-x0),abs(y1-y0),1)
+        for t in range(steps+1):
+            x=round(x0+(x1-x0)*t/steps)
+            y=round(y0+(y1-y0)*t/steps)
+            if 0<=x<resolution and 0<=y<resolution:
+                off=4*(y*resolution+x)
+                pixels[off:off+4]=[1,.22,.85,1]
+    uv=mesh.uv_layers.active.data
+    for polygon in mesh.polygons:
+        if polygon.material_index!=1:continue
+        loops=list(polygon.loop_indices)
+        for k,idx in enumerate(loops):
+            line(uv[idx].uv,uv[loops[(k+1)%len(loops)]].uv)
+    img=bpy.data.images.new("Snail face UV",width=resolution,height=resolution,alpha=True)
+    try:
+        img.pixels.foreach_set(pixels)
+        img.filepath_raw=destination
+        img.file_format="PNG"
+        img.save()
+    finally:bpy.data.images.remove(img)
+    print("FACE UV LAYOUT:",destination)
+save_face_uv(face_mesh.data,os.path.join(os.path.dirname(preview),"FantasySnailFaceUV.png"))
 # Diagnostic render: paint ONLY material-index-1 face polygons bright magenta.
 # Render after UV/material assignment (the normal preview is rendered earlier).
 # Restore the original material before FBX export, so diagnostic color never enters Unity.
