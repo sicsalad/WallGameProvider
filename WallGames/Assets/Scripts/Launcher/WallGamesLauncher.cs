@@ -27,7 +27,7 @@ namespace WallGames.Launcher
         private InputField teamInput;
         private InputField playerInput;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        // Disabled: launcher is now driven by dedicated authored scenes.
         private static void StartLauncher()
         {
             if (FindFirstObjectByType<WallGamesLauncher>() != null) return;

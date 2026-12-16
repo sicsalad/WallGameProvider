@@ -1,0 +1,178 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace WallGames.Launcher
+{
+    // Attached to each authored Scene. The UI objects themselves are saved in .unity files.
+    public sealed class LauncherScreen : MonoBehaviour
+    {
+        private const string FolderKey = "WallGames.TeamsFolder";
+        private const string TeamKey = "WallGames.ActiveTeam";
+        [Serializable] private sealed class TeamData { public string name; public string[] players; public string[] activePlayers; }
+        private string folder;
+        private string team;
+        private TeamData data;
+        private string page;
+        private Text status;
+
+        private void Start()
+        {
+            page = SceneManager.GetActiveScene().name;
+            folder = PlayerPrefs.GetString(FolderKey, Path.Combine(Application.persistentDataPath, "Teams"));
+            team = PlayerPrefs.GetString(TeamKey, "");
+            LoadTeam();
+            foreach (var button in GetComponentsInChildren<Button>(true))
+            {
+                var id = button.gameObject.name;
+                if (id.StartsWith("go:", StringComparison.Ordinal))
+                {
+                    var target = id.Substring(3);
+                    button.onClick.AddListener(() => SceneManager.LoadScene(target));
+                }
+                else if (id == "save-folder") button.onClick.AddListener(SaveFolder);
+                else if (id == "select-team") button.onClick.AddListener(SelectTeam);
+                else if (id == "add-player") button.onClick.AddListener(AddPlayer);
+                else if (id == "toggle-player") button.onClick.AddListener(TogglePlayer);
+            }
+            status = FindText("Status");
+            Refresh();
+        }
+
+        private Text FindText(string id)
+        {
+            foreach (var t in GetComponentsInChildren<Text>(true))
+                if (t.gameObject.name == id) return t;
+            return null;
+        }
+        private InputField FindInput(string id)
+        {
+            foreach (var f in GetComponentsInChildren<InputField>(true))
+                if (f.gameObject.name == id) return f;
+            return null;
+        }
+        private string FileName(string value)
+        {
+            foreach (char c in Path.GetInvalidFileNameChars()) value = value.Replace(c, '_');
+            return Path.Combine(folder, value + ".json");
+        }
+        private void LoadTeam()
+        {
+            data = new TeamData { name = team, players = Array.Empty<string>(), activePlayers = Array.Empty<string>() };
+            if (string.IsNullOrWhiteSpace(team)) return;
+            try
+            {
+                var path = FileName(team);
+                if (File.Exists(path))
+                {
+                    var loaded = JsonUtility.FromJson<TeamData>(File.ReadAllText(path));
+                    if (loaded != null) data = loaded;
+                }
+                if (data.players == null) data.players = Array.Empty<string>();
+                if (data.activePlayers == null) data.activePlayers = Array.Empty<string>();
+            }
+            catch (Exception ex) { Debug.LogWarning("[WallGames] " + ex.Message); }
+        }
+        private void SaveTeam()
+        {
+            if (string.IsNullOrWhiteSpace(team)) return;
+            try
+            {
+                Directory.CreateDirectory(folder);
+                data.name = team;
+                File.WriteAllText(FileName(team), JsonUtility.ToJson(data, true));
+                PlayerPrefs.SetString(TeamKey, team);
+                PlayerPrefs.Save();
+            }
+            catch (Exception ex) { SetStatus("Mentési hiba: " + ex.Message); }
+        }
+        private void SetStatus(string value)
+        {
+            if (status != null) status.text = value;
+            Debug.Log("[WallGames] " + value);
+        }
+        private void Refresh()
+        {
+            if (page == "MainMenu")
+            {
+                var title = FindText("ActiveTeam");
+                if (title != null) title.text = string.IsNullOrWhiteSpace(team) ? "Nincs aktív csapat" : team;
+                var count = FindText("PlayerCount");
+                if (count != null) count.text = data.players.Length + " játékos • " + data.activePlayers.Length + " aktív";
+            }
+            if (page == "Settings")
+            {
+                var input = FindInput("FolderInput");
+                if (input != null) input.text = folder;
+            }
+            if (page == "TeamSelection")
+            {
+                var input = FindInput("TeamInput");
+                if (input != null) input.text = team;
+                SetStatus("Írj be egy csapatnevet, majd válaszd ki.");
+            }
+            if (page == "TeamEditor")
+            {
+                var title = FindText("TeamTitle");
+                if (title != null) title.text = string.IsNullOrWhiteSpace(team) ? "Nincs csapat kiválasztva" : "Csapat: " + team;
+                var list = FindText("PlayerList");
+                if (list != null)
+                {
+                    var lines = new List<string>();
+                    for (int i = 0; i < data.players.Length; i++)
+                        lines.Add((Array.IndexOf(data.activePlayers, data.players[i]) >= 0 ? "● " : "○ ") + data.players[i]);
+                    list.text = lines.Count == 0 ? "Még nincs játékos." : string.Join("\n", lines);
+                }
+            }
+        }
+        private void SaveFolder()
+        {
+            var input = FindInput("FolderInput");
+            if (input == null || string.IsNullOrWhiteSpace(input.text)) return;
+            folder = input.text.Trim();
+            PlayerPrefs.SetString(FolderKey, folder);
+            PlayerPrefs.Save();
+            LoadTeam();
+            SetStatus("Mappa mentve.");
+        }
+        private void SelectTeam()
+        {
+            var input = FindInput("TeamInput");
+            if (input == null || string.IsNullOrWhiteSpace(input.text)) return;
+            team = input.text.Trim();
+            LoadTeam();
+            SaveTeam();
+            SceneManager.LoadScene("TeamEditor");
+        }
+        private void AddPlayer()
+        {
+            var input = FindInput("PlayerInput");
+            if (input == null) return;
+            var name = input.text.Trim();
+            if (name.Length == 0 || Array.IndexOf(data.players, name) >= 0) return;
+            var names = new List<string>(data.players) { name };
+            var active = new List<string>(data.activePlayers) { name };
+            data.players = names.ToArray();
+            data.activePlayers = active.ToArray();
+            SaveTeam();
+            input.text = "";
+            Refresh();
+        }
+        private void TogglePlayer()
+        {
+            var input = FindInput("PlayerInput");
+            if (input == null) return;
+            var name = input.text.Trim();
+            if (Array.IndexOf(data.players, name) < 0) { SetStatus("Írd be egy meglévő játékos nevét."); return; }
+            var active = new List<string>(data.activePlayers);
+            if (active.Contains(name)) active.Remove(name); else active.Add(name);
+            data.activePlayers = active.ToArray();
+            SaveTeam();
+            Refresh();
+            SetStatus(name + ": " + (active.Contains(name) ? "aktív" : "inaktív"));
+        }
+    }
+}

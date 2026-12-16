@@ -6,110 +6,69 @@ using UnityEngine;
 
 namespace WallGames.EditorTools
 {
-    /// <summary>
-    /// Single permanent entry point for one-time, versioned project migrations.
-    /// New changes are added to BuildChanges, not to the Unity menu.
-    /// </summary>
     public static class WallGamesChanges
     {
         private const string Registry = "ProjectSettings/WallGamesAppliedChanges.json";
-
-        [Serializable]
-        private sealed class RegistryData
-        {
-            public List<string> applied = new List<string>();
-        }
-
+        [Serializable] private sealed class RegistryData { public List<string> applied = new List<string>(); }
         private sealed class Change
         {
-            public readonly string Id;
-            public readonly string Description;
-            public readonly Action Apply;
-            public Change(string id, string description, Action apply)
-            {
-                Id = id;
-                Description = description;
-                Apply = apply;
-            }
+            public string Id; public string Description; public Action Apply;
+            public Change(string id,string description,Action apply) { Id=id;Description=description;Apply=apply; }
         }
-
-        [MenuItem("WallGames/01 - Változtatások érvényesítése", false, 1)]
+        [MenuItem("WallGames/01 - Változtatások érvényesítése",false,1)]
         public static void ApplyPending()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
             {
-                EditorUtility.DisplayDialog("WallGames", "Lépj ki a Play módból a változtatások alkalmazásához.", "OK");
-                return;
+                EditorUtility.DisplayDialog("WallGames","Lépj ki a Play módból!","OK"); return;
             }
-
-            var registry = ReadRegistry();
-            var applied = new HashSet<string>(registry.applied, StringComparer.Ordinal);
-            var pending = 0;
-            var completed = 0;
-
+            var registry=ReadRegistry();
+            var applied=new HashSet<string>(registry.applied,StringComparer.Ordinal);
+            int done=0,skipped=0;
             foreach (var change in BuildChanges())
             {
-                if (applied.Contains(change.Id))
-                    continue;
-
-                pending++;
+                if (applied.Contains(change.Id)) { skipped++; continue; }
                 try
                 {
-                    Debug.Log("[WallGames] Applying " + change.Id + ": " + change.Description);
+                    Debug.Log("[WallGames] Applying "+change.Id+": "+change.Description);
                     change.Apply();
                     AssetDatabase.SaveAssets();
                     AssetDatabase.Refresh();
                     registry.applied.Add(change.Id);
-                    applied.Add(change.Id);
                     WriteRegistry(registry);
-                    completed++;
-                    Debug.Log("[WallGames] Completed: " + change.Id);
+                    applied.Add(change.Id);
+                    done++;
                 }
-                catch (Exception ex)
+                catch(Exception e)
                 {
-                    Debug.LogError("[WallGames] Change failed: " + change.Id + "\n" + ex);
-                    EditorUtility.DisplayDialog("WallGames", "A módosítás megszakadt: " + change.Id + "\n" + ex.Message + "\nA sikeres korábbi lépések megmaradtak.", "OK");
+                    Debug.LogError("[WallGames] Failed "+change.Id+"\n"+e);
+                    EditorUtility.DisplayDialog("WallGames","Hiba: "+change.Id+"\n"+e.Message,"OK");
                     return;
                 }
             }
-
-            EditorUtility.DisplayDialog("WallGames",
-                pending == 0 ? "Minden változtatás már érvényesítve van. Nem történt módosítás." :
-                "Sikeresen érvényesítve: " + completed + " módosítás.",
-                "OK");
+            EditorUtility.DisplayDialog("WallGames",done==0?
+                "Nincs új módosítás. Korábban végrehajtva: "+skipped:
+                "Új módosítások: "+done+"\nKorábban végrehajtva: "+skipped,"OK");
         }
-
         private static IEnumerable<Change> BuildChanges()
         {
-            // Future releases register immutable migration IDs here.
-            // Example:
-            // yield return new Change("2026-12-launcher-scenes-v1",
-            //     "Create separate launcher scenes", LauncherSceneMigration.Apply);
-            yield break;
+            yield return new Change("2026-12-launcher-scenes-v1",
+                "Create six editable scenes, generated background and build order",LauncherSceneMigration.Apply);
         }
-
         private static RegistryData ReadRegistry()
         {
             if (!File.Exists(Registry)) return new RegistryData();
-            try
-            {
-                var data = JsonUtility.FromJson<RegistryData>(File.ReadAllText(Registry));
-                return data != null && data.applied != null ? data : new RegistryData();
-            }
-            catch (Exception ex)
-            {
-                throw new InvalidDataException("A WallGames változásnapló nem olvasható: " + Registry, ex);
-            }
+            var data=JsonUtility.FromJson<RegistryData>(File.ReadAllText(Registry));
+            if (data==null || data.applied==null) throw new InvalidDataException("Invalid registry: "+Registry);
+            return data;
         }
-
         private static void WriteRegistry(RegistryData data)
         {
-            var directory = Path.GetDirectoryName(Registry);
-            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-            var temporary = Registry + ".tmp";
-            File.WriteAllText(temporary, JsonUtility.ToJson(data, true));
+            Directory.CreateDirectory("ProjectSettings");
+            var temp=Registry+".tmp";
+            File.WriteAllText(temp,JsonUtility.ToJson(data,true));
             if (File.Exists(Registry)) File.Delete(Registry);
-            File.Move(temporary, Registry);
+            File.Move(temp,Registry);
         }
     }
 }
