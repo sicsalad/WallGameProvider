@@ -56,6 +56,8 @@ namespace WallGames.EditorTools
                 "Create six editable scenes, generated background and build order",LauncherSceneMigration.Apply);
             yield return new Change("2026-12-launcher-input-camera-v1",
                 "Repair Input System UI module and add cameras to launcher scenes",LauncherSceneMigration.RepairInputAndCamera);
+            yield return new Change("2026-12-launcher-visual-design-v1",
+                "Add neon artwork and upgrade the existing editable scene UI",LauncherSceneMigration.ApplyVisualDesign);
         }
         private static RegistryData ReadRegistry()
         {

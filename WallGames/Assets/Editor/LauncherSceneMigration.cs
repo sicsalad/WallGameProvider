@@ -96,6 +96,134 @@ namespace WallGames.EditorTools
             camera.orthographic = true;
         }
 
+
+        // Versioned visual upgrade: works on saved, user-editable scenes.
+        public static void ApplyVisualDesign()
+        {
+            GenerateVisualAssets();
+            AssetDatabase.Refresh();
+            var scenes = new [] {
+                SceneRoot + "/MainMenu.unity", SceneRoot + "/Settings.unity",
+                SceneRoot + "/TeamSelection.unity", SceneRoot + "/TeamEditor.unity",
+                GameRoot + "/GameSelection.unity", GameRoot + "/BalloonPop/BalloonMenu.unity"
+            };
+            var previous = SceneManager.GetActiveScene().path;
+            foreach (var path in scenes)
+            {
+                if (!File.Exists(path)) throw new FileNotFoundException("Missing scene", path);
+                var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                foreach (var image in UnityEngine.Object.FindObjectsByType<Image>(FindObjectsSortMode.None))
+                {
+                    if (image.gameObject.name == "Background")
+                    {
+                        var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(ArtRoot + "/neon-background.png");
+                        if (tex != null) image.sprite = Sprite.Create(tex,new Rect(0,0,tex.width,tex.height),new Vector2(.5f,.5f));
+                        image.color = Color.white;
+                        image.raycastTarget = false;
+                    }
+                    else if (image.gameObject.name.EndsWith("Card",StringComparison.Ordinal) ||
+                             image.gameObject.name.EndsWith("panel",StringComparison.OrdinalIgnoreCase))
+                    {
+                        image.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(ArtRoot + "/neon-panel.png");
+                        image.type = Image.Type.Sliced;
+                        image.color = new Color(.84f,.95f,1f,.96f);
+                    }
+                    else if (image.GetComponent<Button>() != null)
+                    {
+                        var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(ArtRoot + "/neon-button.png");
+                        if (sprite != null) { image.sprite = sprite; image.type = Image.Type.Sliced; }
+                        image.color = Color.white;
+                    }
+                }
+                foreach (var text in UnityEngine.Object.FindObjectsByType<Text>(FindObjectsSortMode.None))
+                {
+                    if (text.gameObject.name == "Logo")
+                    {
+                        text.color = new Color(1f,.77f,.23f);
+                        text.fontStyle = FontStyle.Bold;
+                        text.fontSize = 91;
+                        text.resizeTextMaxSize = 91;
+                    }
+                    else if (text.gameObject.name == "Heading" || text.gameObject.name == "GamesHeading" ||
+                             text.gameObject.name == "TeamLabel")
+                        text.fontStyle = FontStyle.Bold;
+                }
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+            }
+            if (!string.IsNullOrEmpty(previous) && File.Exists(previous))
+                EditorSceneManager.OpenScene(previous, OpenSceneMode.Single);
+        }
+
+        private static void GenerateVisualAssets()
+        {
+            Directory.CreateDirectory(ArtRoot);
+            var bgPath = ArtRoot + "/neon-background.png";
+            if (!File.Exists(bgPath))
+            {
+                const int w=1280,h=720;
+                var tex=new Texture2D(w,h,TextureFormat.RGBA32,false);
+                var pixels=new Color[w*h];
+                for(int y=0;y<h;y++)
+                for(int x=0;x<w;x++)
+                {
+                    float u=(float)x/w,v=(float)y/h;
+                    float left=Mathf.Exp(-Mathf.Pow((u-.04f)/.22f,2));
+                    float right=Mathf.Exp(-Mathf.Pow((u-.96f)/.23f,2));
+                    float top=Mathf.Exp(-Mathf.Pow((v-.93f)/.17f,2));
+                    float floor=Mathf.Exp(-Mathf.Pow((v-.06f)/.19f,2));
+                    float beam=Mathf.Pow(Mathf.Max(0,Mathf.Sin(u*34+v*5)),18)*floor;
+                    float sparkle=Mathf.Pow(Mathf.Max(0,Mathf.Sin(u*157+v*73)*Mathf.Sin(u*71-v*111)),70)*.45f;
+                    pixels[y*w+x]=new Color(
+                        .018f+.25f*right*top+.12f*left*floor+.14f*beam+sparkle,
+                        .025f+.2f*left*top+.09f*right*floor+.11f*beam+sparkle,
+                        .13f+.32f*right*top+.32f*left*top+.2f*floor+.18f*beam+sparkle,1f);
+                }
+                tex.SetPixels(pixels);tex.Apply();
+                File.WriteAllBytes(bgPath,tex.EncodeToPNG());
+                UnityEngine.Object.DestroyImmediate(tex);
+            }
+            WriteNineSlice(ArtRoot + "/neon-panel.png",false);
+            WriteNineSlice(ArtRoot + "/neon-button.png",true);
+            AssetDatabase.Refresh();
+            foreach(var path in new[]{ArtRoot+"/neon-panel.png",ArtRoot+"/neon-button.png"})
+            {
+                var importer=AssetImporter.GetAtPath(path) as TextureImporter;
+                if(importer==null) continue;
+                importer.textureType=TextureImporterType.Sprite;
+                importer.spriteImportMode=SpriteImportMode.Single;
+                importer.spriteBorder=new Vector4(30,30,30,30);
+                importer.alphaIsTransparency=true;
+                importer.SaveAndReimport();
+            }
+        }
+
+        private static void WriteNineSlice(string path,bool button)
+        {
+            if(File.Exists(path)) return;
+            const int s=128;
+            var tex=new Texture2D(s,s,TextureFormat.RGBA32,false);
+            var pixels=new Color[s*s];
+            for(int y=0;y<s;y++)
+            for(int x=0;x<s;x++)
+            {
+                float dx=Mathf.Max(Mathf.Abs(x-63.5f)-48f,0f);
+                float dy=Mathf.Max(Mathf.Abs(y-63.5f)-48f,0f);
+                float distance=Mathf.Sqrt(dx*dx+dy*dy);
+                float edge=Mathf.Max(0f,1f-Mathf.Abs(distance-11f)/3.2f);
+                float glow=Mathf.Max(0f,1f-Mathf.Abs(distance-11f)/16f);
+                float interior=distance<11f?1f:0f;
+                var baseColor=button?new Color(.12f,.25f,.62f,.95f):new Color(.035f,.09f,.25f,.94f);
+                var border=button?new Color(.22f,.83f,1f):new Color(.13f,.72f,1f);
+                var c=Color.Lerp(baseColor,border,edge*.88f+glow*.24f);
+                c.a=Mathf.Clamp01(interior*baseColor.a+edge*.9f+glow*.25f);
+                pixels[y*s+x]=c;
+            }
+            tex.SetPixels(pixels);tex.Apply();
+            File.WriteAllBytes(path,tex.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(tex);
+        }
+
         private static void Create(string name, string path, Action content)
         {
             // Existing scenes are user-editable. Never overwrite them on a rerun.
