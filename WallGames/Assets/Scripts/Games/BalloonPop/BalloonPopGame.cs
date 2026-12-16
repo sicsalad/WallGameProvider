@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using UnityEngine.InputSystem;
 
 namespace WallGames.Games.BalloonPop
 {
@@ -48,6 +49,12 @@ namespace WallGames.Games.BalloonPop
         private Slider sizeSlider,shapeSlider,burstSlider;
         private Toggle testToggle;
         private bool started,paused,coop;
+        private Text pauseLabel;
+        private Text sizeValue,shapeValue,burstValue;
+        private ParticleSystem burstParticles;
+        private readonly Dictionary<Sprite, bool[]> alphaMasks = new Dictionary<Sprite, bool[]>();
+        private float hudRefresh;
+        private readonly List<Balloon> affectedBuffer=new List<Balloon>();
         private float duration=60,remaining,elapsed,spawnRate=2.4f;
         private int spawnIndex;
         private uint seed;
@@ -68,6 +75,12 @@ namespace WallGames.Games.BalloonPop
             canvas=GetComponentInChildren<Canvas>();
             if(canvas==null) { Debug.LogError("BalloonPop needs a Canvas"); enabled=false; return; }
             var root=canvas.transform as RectTransform;
+            var scaler=canvas.GetComponent<CanvasScaler>();
+            if(scaler==null)scaler=canvas.gameObject.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution=new Vector2(1280,800);
+            scaler.screenMatchMode=CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight=.5f;
             // Hide the original placeholder elements; leave the scene and Back button intact.
             foreach(var child in new List<Transform>(Children(root)))
             {
@@ -83,13 +96,15 @@ namespace WallGames.Games.BalloonPop
             var fit=bg.gameObject.AddComponent<AspectRatioFitter>();
             fit.aspectMode=AspectRatioFitter.AspectMode.FitInParent;
             fit.aspectRatio=W/H;
-            bg.anchorMin=Vector2.zero;bg.anchorMax=Vector2.one;bg.offsetMin=Vector2.zero;bg.offsetMax=Vector2.zero;
+            bg.anchorMin=new Vector2(.5f,.5f);bg.anchorMax=new Vector2(.5f,.5f);
+            bg.sizeDelta=new Vector2(1280,800);
             // Use an overlay that catches pointer events, but not balloon image events.
             var trigger=bg.gameObject.AddComponent<BalloonHitTarget>();
             trigger.game=this;
             menu=Rect(root,"Balloon Menu",0,0,1100,790,new Color(.07f,.16f,.31f,.97f)).gameObject;
             results=Rect(root,"Results",0,0,1100,720,new Color(.07f,.16f,.31f,.97f)).gameObject;
             hud=Rect(root,"HUD",0,0,1500,800,Color.clear,false).gameObject;
+            BuildBurstParticles();
             BuildMenu();
             BuildResults();
             BuildHud();
@@ -180,10 +195,15 @@ namespace WallGames.Games.BalloonPop
             var s=rt.gameObject.AddComponent<Slider>();
             s.minValue=min;s.maxValue=max;s.wholeNumbers=true;s.value=value;
             var fill=Rect(rt,"Fill",0,0,260,18,new Color(1f,.78f,.33f));
+            fill.GetComponent<Image>().raycastTarget=false;
             fill.anchorMin=new Vector2(0,0);fill.anchorMax=new Vector2(1,1);fill.offsetMin=fill.offsetMax=Vector2.zero;
             s.fillRect=fill;
             var handle=Rect(rt,"Handle",0,0,25,30,Color.white);
+            handle.GetComponent<Image>().raycastTarget=false;
+            handle.anchorMin=new Vector2(0,.5f);handle.anchorMax=new Vector2(1,.5f);
+            handle.offsetMin=new Vector2(0,-15);handle.offsetMax=new Vector2(0,15);
             s.handleRect=handle;
+            s.direction=Slider.Direction.LeftToRight;
             s.targetGraphic=handle.GetComponent<Image>();
             return s;
         }
@@ -212,9 +232,15 @@ namespace WallGames.Games.BalloonPop
             modeDropdown=Dropdown(p,new[]{"Verseny – legkevesebb találat nyer","Kooperatív – közös pontgyűjtés"},0,-120,125,470,48);
             Label(p,"Időtartam",270,128,170,34,21,Color.white);
             durationDropdown=Dropdown(p,new[]{"1 perc","2 perc","5 perc","10 perc"},0,375,125,180,48);
-            sizeSlider=Slider(p,"Lufiméret: 120%",50,500,120,-310,34);
-            shapeSlider=Slider(p,"Lufi alakja: 90%",65,115,90,0,34);
-            burstSlider=Slider(p,"Robbanás mérete: 65%",25,140,65,310,34);
+            sizeSlider=Slider(p,"Lufiméret",50,500,120,-310,34);
+            shapeSlider=Slider(p,"Lufi alakja",65,115,90,0,34);
+            burstSlider=Slider(p,"Robbanás mérete",25,140,65,310,34);
+            sizeValue=Label(p,"120%",-310,-2,130,28,18,new Color(1f,.82f,.42f));
+            shapeValue=Label(p,"90%",0,-2,130,28,18,new Color(1f,.82f,.42f));
+            burstValue=Label(p,"65%",310,-2,130,28,18,new Color(1f,.82f,.42f));
+            sizeSlider.onValueChanged.AddListener(v=>sizeValue.text=v.ToString("0")+"%");
+            shapeSlider.onValueChanged.AddListener(v=>shapeValue.text=v.ToString("0")+"%");
+            burstSlider.onValueChanged.AddListener(v=>burstValue.text=v.ToString("0")+"%");
             roster=Rect(p,"Roster",0,-160,990,285,new Color(.03f,.12f,.25f,.75f));
             rosterCount=Label(p,"",0,-314,450,30,18,Color.white);
             Button(p,"Játék indítása",0,-358,330,60,StartGame);
@@ -288,7 +314,8 @@ namespace WallGames.Games.BalloonPop
             var p=hud.transform;
             scoreText=Label(p,"", -350,352,780,66,28,Color.white);
             timerText=Label(p,"1:00",400,352,220,66,35,Color.white);
-            Button(p,"Szünet",630,352,170,58,()=>{paused=!paused;});
+            var pauseButton=Button(p,"Szünet",560,345,150,58,TogglePause);
+            pauseLabel=pauseButton.GetComponentInChildren<Text>();
         }
         private void BuildResults()
         {
@@ -313,9 +340,10 @@ namespace WallGames.Games.BalloonPop
             spawnRate=!coop&&players.Count>1?Mathf.Ceil(duration*2.4f/players.Count)*players.Count/duration:2.4f;
             seed=0x5EED1234;remaining=duration;elapsed=0;spawnIndex=0;
             foreach(var b in balloons)if(b.rect!=null)Destroy(b.rect.gameObject);
-            foreach(var p in particles)if(p.rect!=null)Destroy(p.rect.gameObject);
+            if(burstParticles!=null)burstParticles.Clear();
             balloons.Clear();particles.Clear();
             started=true;paused=false;
+            if(pauseLabel!=null)pauseLabel.text="Szünet";
             menu.SetActive(false);results.SetActive(false);hud.SetActive(true);
             UpdateHud();
         }
@@ -331,7 +359,7 @@ namespace WallGames.Games.BalloonPop
             float x=85+Random01()*1110;
             var b=new Balloon{owner=owner,bomb=bomb,small=small,fast=fast,r=radius,speed=speed,x=x,y=H+70,
                 wobble=Random01()*6.28f,rotation=Random01()*6.28f,spin=(Random01()<.5f?-1:1)*(.35f+Random01()*.65f)};
-            var rt=Rect(playfield,"Balloon",0,0,radius*2.45f,radius*2.65f*shape,Color.white);
+            var rt=Rect(playfield,"Balloon",0,0,radius*2.45f*playfield.rect.width/W,radius*2.65f*shape*playfield.rect.height/H,Color.white);
             rt.anchorMin=rt.anchorMax=new Vector2(.5f,.5f);
             var img=rt.GetComponent<Image>();
             string sprite=bomb?"special_bomb":Sprites[owner%8];
@@ -343,6 +371,12 @@ namespace WallGames.Games.BalloonPop
         }
         private void Update()
         {
+            var keyboard=Keyboard.current;
+            if(keyboard!=null)
+            {
+                if(keyboard.escapeKey.wasPressedThisFrame){ExitToMenu();return;}
+                if(started&&keyboard.spaceKey.wasPressedThisFrame)TogglePause();
+            }
             if(!started||paused)return;
             float dt=Mathf.Min(Time.deltaTime,.05f);
             elapsed+=dt;remaining-=dt;
@@ -351,18 +385,12 @@ namespace WallGames.Games.BalloonPop
             {
                 var b=balloons[i];
                 b.y-=b.speed*dt;
-                b.rect.anchoredPosition=new Vector2(b.x+Mathf.Sin(elapsed*1.6f+b.wobble)*9,H*.5f-b.y);
+                b.rect.anchoredPosition=LogicalToLocal(b.x+Mathf.Sin(elapsed*1.6f+b.wobble)*9,b.y);
                 b.rect.localEulerAngles=new Vector3(0,0,Mathf.Sin(elapsed*b.spin+b.rotation)*9.74f);
                 if(b.y< -100){Destroy(b.rect.gameObject);balloons.RemoveAt(i);}
             }
-            for(int i=particles.Count-1;i>=0;i--)
-            {
-                var p=particles[i];p.life-=dt;
-                if(p.life<=0){Destroy(p.rect.gameObject);particles.RemoveAt(i);continue;}
-                p.rect.anchoredPosition+=(Vector2)p.velocity*dt;
-                p.velocity.y-=280*dt;
-            }
-            UpdateHud();
+            hudRefresh+=dt;
+            if(hudRefresh>=.1f){hudRefresh=0;UpdateHud();}
             if(remaining<=0)Finish();
         }
         private void UpdateHud()
@@ -379,55 +407,116 @@ namespace WallGames.Games.BalloonPop
         {
             if(!started||paused)return;
             if(!RectTransformUtility.ScreenPointToLocalPointInRectangle(playfield,eventData.position,eventData.pressEventCamera,out var local))return;
-            float x=local.x+W*.5f,y=H*.5f-local.y;
+            float x=(local.x/playfield.rect.width+.5f)*W;
+            float y=(.5f-local.y/playfield.rect.height)*H;
             for(int i=balloons.Count-1;i>=0;i--)
             {
                 var b=balloons[i];
                 float bx=b.x+Mathf.Sin(elapsed*1.6f+b.wobble)*9;
-                float dx=x-bx,dy=y-b.y;
+                float dx=(x-bx)*playfield.rect.width/W,dy=(y-b.y)*playfield.rect.height/H;
                 float angle=-b.rect.localEulerAngles.z*Mathf.Deg2Rad;
                 float sx=dx*Mathf.Cos(angle)-dy*Mathf.Sin(angle);
                 float sy=dx*Mathf.Sin(angle)+dy*Mathf.Cos(angle);
-                float halfW=b.rect.sizeDelta.x*.5f,halfH=b.rect.sizeDelta.y*.5f;
+                float halfW=b.rect.rect.width*.5f,halfH=b.rect.rect.height*.5f;
                 if(Mathf.Abs(sx)>halfW||Mathf.Abs(sy)>halfH)continue;
                 // Sprite alpha is tested when the imported texture is readable.
                 var sprite=b.image.sprite;
-                if(sprite!=null && sprite.texture.isReadable)
-                {
-                    var rect=sprite.textureRect;
-                    int tx=Mathf.Clamp(Mathf.FloorToInt(rect.x+(sx/halfW*.5f+.5f)*rect.width),0,sprite.texture.width-1);
-                    int ty=Mathf.Clamp(Mathf.FloorToInt(rect.y+(-sy/halfH*.5f+.5f)*rect.height),0,sprite.texture.height-1);
-                    if(sprite.texture.GetPixel(tx,ty).a<=.01f)continue;
-                }
+                if(sprite!=null && !SpriteContains(sprite,sx/halfW*.5f+.5f,sy/halfH*.5f+.5f))continue;
                 Pop(b);break;
             }
         }
         private void Pop(Balloon b)
         {
-            var affected=new List<Balloon>();
+            affectedBuffer.Clear();
             if(b.bomb)
                 foreach(var other in balloons)
-                    if(other!=b&&!other.bomb&&Vector2.Distance(new Vector2(other.x,other.y),new Vector2(b.x,b.y))<240)affected.Add(other);
+                    if(other!=b&&!other.bomb&&Vector2.Distance(new Vector2(other.x,other.y),new Vector2(b.x,b.y))<240)affectedBuffer.Add(other);
             Burst(b);
-            foreach(var other in affected)Burst(other);
+            foreach(var other in affectedBuffer)Burst(other);
             UpdateHud();
         }
         private void Burst(Balloon b)
         {
             if(!balloons.Remove(b))return;
             Destroy(b.rect.gameObject);
-            for(int j=0;j<Mathf.RoundToInt(17*burstSize);j++)
+            if(burstParticles!=null)
             {
-                float a=Random01()*Mathf.PI*2,v=(60+Random01()*155)*burstSize;
-                var rt=Rect(playfield,"Particle",b.x-W*.5f,H*.5f-b.y,9,9,
-                    b.bomb?new Color(1f,.8f,.3f):Color.HSVToRGB((b.owner*.1375f)%1,.8f,1f));
-                rt.GetComponent<Image>().raycastTarget=false;
-                particles.Add(new Particle{rect=rt,velocity=new Vector2(Mathf.Cos(a)*v,Mathf.Sin(a)*v),life=(.25f+Random01()*.38f)*burstSize});
+                var emit=new ParticleSystem.EmitParams();
+                emit.position=LogicalToLocal(b.x,b.y);
+                emit.startColor=b.bomb?new Color(1f,.8f,.3f):Color.HSVToRGB((b.owner*.1375f)%1,.8f,1f);
+                burstParticles.Emit(emit,Mathf.Max(1,Mathf.RoundToInt(17*burstSize)));
             }
             if(b.bomb)return;
             int value=(b.small?3:1)+(b.fast?2:0);
             var owner=coop||players.Count==1?players[0]:players.Find(p=>p.color==b.owner);
             if(owner!=null){owner.score+=value;owner.hits++;}
+        }
+        private Vector2 LogicalToLocal(float x,float y)
+        {
+            return new Vector2((x/W-.5f)*playfield.rect.width,(.5f-y/H)*playfield.rect.height);
+        }
+        private bool SpriteContains(Sprite sprite,float u,float v)
+        {
+            if(u<0||u>=1||v<0||v>=1)return false;
+            if(!alphaMasks.TryGetValue(sprite,out var mask))
+            {
+                var rect=sprite.textureRect;
+                int width=Mathf.Max(1,Mathf.RoundToInt(rect.width));
+                int height=Mathf.Max(1,Mathf.RoundToInt(rect.height));
+                mask=new bool[width*height];
+                if(sprite.texture.isReadable)
+                {
+                    var pixels=sprite.texture.GetPixels((int)rect.x,(int)rect.y,width,height);
+                    for(int i=0;i<mask.Length;i++)mask[i]=pixels[i].a>.05f;
+                }
+                else
+                {
+                    // No per-hit GPU readback; use the ellipse if the texture is not readable.
+                    for(int y=0;y<height;y++)for(int x=0;x<width;x++)
+                    {
+                        float dx=(x+.5f)/width-.5f,dy=(y+.5f)/height-.5f;
+                        mask[y*width+x]=dx*dx/.22f+dy*dy/.24f<1;
+                    }
+                }
+                alphaMasks.Add(sprite,mask);
+            }
+            int w=Mathf.Max(1,Mathf.RoundToInt(sprite.textureRect.width));
+            int h=Mathf.Max(1,Mathf.RoundToInt(sprite.textureRect.height));
+            return mask[Mathf.Min(h-1,(int)(v*h))*w+Mathf.Min(w-1,(int)(u*w))];
+        }
+        private void TogglePause()
+        {
+            if(!started)return;
+            paused=!paused;
+            if(pauseLabel!=null)pauseLabel.text=paused?"Folytatás":"Szünet";
+        }
+        private void ExitToMenu()
+        {
+            started=false;paused=false;
+            SceneManager.LoadScene("MainMenu");
+        }
+        private void BuildBurstParticles()
+        {
+            var go=new GameObject("Native Burst Particles");
+            go.transform.SetParent(playfield,false);
+            var rt=go.AddComponent<RectTransform>();
+            rt.anchorMin=rt.anchorMax=new Vector2(.5f,.5f);
+            rt.anchoredPosition=Vector2.zero;
+            burstParticles=go.AddComponent<ParticleSystem>();
+            var main=burstParticles.main;
+            main.playOnAwake=false;
+            main.simulationSpace=ParticleSystemSimulationSpace.Local;
+            main.startLifetime=new ParticleSystem.MinMaxCurve(.25f,.6f);
+            main.startSpeed=new ParticleSystem.MinMaxCurve(60,200);
+            main.startSize=new ParticleSystem.MinMaxCurve(5,12);
+            main.maxParticles=1500;
+            var emission=burstParticles.emission;emission.enabled=false;
+            var shapeModule=burstParticles.shape;shapeModule.enabled=true;shapeModule.shapeType=ParticleSystemShapeType.Circle;shapeModule.radius=2;
+            var renderer=go.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode=ParticleSystemRenderMode.Billboard;
+            var shader=Shader.Find("Sprites/Default");
+            if(shader!=null)renderer.sharedMaterial=new Material(shader);
+            burstParticles.Play();
         }
         private void Finish()
         {
