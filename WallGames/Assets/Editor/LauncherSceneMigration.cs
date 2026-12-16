@@ -5,6 +5,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using WallGames.Launcher;
@@ -54,6 +55,47 @@ namespace WallGames.EditorTools
             AssetDatabase.Refresh();
         }
 
+
+        // Repairs existing generated scenes without recreating or overwriting their UI.
+        public static void RepairInputAndCamera()
+        {
+            var paths = new [] {
+                SceneRoot + "/MainMenu.unity", SceneRoot + "/Settings.unity",
+                SceneRoot + "/TeamSelection.unity", SceneRoot + "/TeamEditor.unity",
+                GameRoot + "/GameSelection.unity", GameRoot + "/BalloonPop/BalloonMenu.unity"
+            };
+            var previous = SceneManager.GetActiveScene().path;
+            foreach (var path in paths)
+            {
+                if (!File.Exists(path)) throw new FileNotFoundException("Missing launcher scene", path);
+                var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                var eventSystem = UnityEngine.Object.FindFirstObjectByType<EventSystem>();
+                if (eventSystem == null)
+                    eventSystem = new GameObject("EventSystem", typeof(EventSystem)).GetComponent<EventSystem>();
+                foreach (var old in eventSystem.GetComponents<StandaloneInputModule>())
+                    UnityEngine.Object.DestroyImmediate(old);
+                if (eventSystem.GetComponent<InputSystemUIInputModule>() == null)
+                    eventSystem.gameObject.AddComponent<InputSystemUIInputModule>();
+                if (UnityEngine.Object.FindFirstObjectByType<Camera>() == null)
+                    AddCamera();
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+            }
+            if (!string.IsNullOrEmpty(previous) && File.Exists(previous))
+                EditorSceneManager.OpenScene(previous, OpenSceneMode.Single);
+        }
+
+        private static void AddCamera()
+        {
+            var cameraObject = new GameObject("Main Camera", typeof(Camera));
+            cameraObject.tag = "MainCamera";
+            cameraObject.transform.position = new Vector3(0, 0, -10);
+            var camera = cameraObject.GetComponent<Camera>();
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Navy;
+            camera.orthographic = true;
+        }
+
         private static void Create(string name, string path, Action content)
         {
             // Existing scenes are user-editable. Never overwrite them on a rerun.
@@ -61,7 +103,8 @@ namespace WallGames.EditorTools
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var root = new GameObject("ScreenController");
             root.AddComponent<LauncherScreen>();
-            var eventSystem = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
+            var eventSystem = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+            AddCamera();
             var go = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             var c = go.GetComponent<Canvas>();
             c.renderMode = RenderMode.ScreenSpaceOverlay;
