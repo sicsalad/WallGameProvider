@@ -59,7 +59,6 @@ namespace WallGames.EditorTools
             // Existing scenes are user-editable. Never overwrite them on a rerun.
             if (File.Exists(path)) return;
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            scene.name = name;
             var root = new GameObject("ScreenController");
             root.AddComponent<LauncherScreen>();
             var eventSystem = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
