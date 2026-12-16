@@ -31,9 +31,9 @@ namespace WallGames.EditorTools
                 var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
                 foreach (var image in UnityEngine.Object.FindObjectsByType<Image>(FindObjectsSortMode.None))
                 {
-                    if (image.GetComponent<Button>() == null) continue;
+                    if (image == null || image.GetComponent<Button>() == null) continue;
                     var caption = image.GetComponentInChildren<Text>(true);
-                    if (caption == null) continue;
+                    if (caption == null || caption.gameObject == null) continue;
                     var label = caption.text;
                     if (!(label.Contains("Lufipukkasztó") || label.Contains("Buborékpukkasztó") ||
                           label.Contains("Gyümölcsszeletelő") || label.Contains("Vakondos"))) continue;
@@ -44,7 +44,7 @@ namespace WallGames.EditorTools
                     caption.alignment = TextAnchor.MiddleCenter;
                     caption.resizeTextMaxSize = label.Contains("Lufipukkasztó") ? 31 : 29;
                     foreach (var effect in caption.GetComponents<Shadow>())
-                        UnityEngine.Object.DestroyImmediate(effect);
+                        if (effect != null) UnityEngine.Object.DestroyImmediate(effect);
                     var plate = image.transform.Find("CaptionPlate");
                     if (plate != null) UnityEngine.Object.DestroyImmediate(plate.gameObject);
                 }
