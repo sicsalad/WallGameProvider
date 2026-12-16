@@ -58,6 +58,8 @@ namespace WallGames.EditorTools
                 "Repair Input System UI module and add cameras to launcher scenes",LauncherSceneMigration.RepairInputAndCamera);
             yield return new Change("2026-12-launcher-visual-design-v1",
                 "Add neon artwork and upgrade the existing editable scene UI",LauncherSceneMigration.ApplyVisualDesign);
+            yield return new Change("2026-12-launcher-illustrations-v1",
+                "Generate colorful game illustrations and decorate the six launcher scenes",LauncherIllustrations.Apply);
         }
         private static RegistryData ReadRegistry()
         {
