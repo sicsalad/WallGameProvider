@@ -113,7 +113,11 @@ namespace WallGames.EditorTools
                         image.preserveAspect=true;
                         image.raycastTarget=false;
                     }
-                    logoText.SetActive(false);
+                    logoText.SetActive(true);
+                    var logoLabel = logoText.GetComponent<Text>();
+                    if (logoLabel != null) { logoLabel.fontStyle = FontStyle.Bold; logoLabel.color = new Color(1f,.77f,.23f); }
+                    var backdrop = GameObject.Find("WallGamesLogoArt");
+                    if (backdrop != null) backdrop.transform.SetSiblingIndex(Mathf.Max(0,logoText.transform.GetSiblingIndex()));
                 }
                 if (scene.name == "MainMenu")
                     AddAvatars();
