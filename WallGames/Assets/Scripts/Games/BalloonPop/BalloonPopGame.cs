@@ -203,7 +203,7 @@ namespace WallGames.Games.BalloonPop
             handle.anchorMin=new Vector2(0,.5f);handle.anchorMax=new Vector2(1,.5f);
             handle.offsetMin=new Vector2(0,-15);handle.offsetMax=new Vector2(0,15);
             s.handleRect=handle;
-            s.direction=Slider.Direction.LeftToRight;
+            s.direction=UnityEngine.UI.Slider.Direction.LeftToRight;
             s.targetGraphic=handle.GetComponent<Image>();
             return s;
         }
