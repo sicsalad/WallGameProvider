@@ -67,6 +67,7 @@ public partial class GameHostWindow : Window
         UpdateFullDisplayProjectionFields();
         _externalGame.MouseMode = _settings.MouseMode;
         ExternalMouseModeCombo.SelectedIndex = (int)_settings.MouseMode;
+        ActiveInputModeText.Text = "Kiválasztott kommunikáció: " + InputModeLabel(_settings.MouseMode);
         ApplyPreviewStretch();
         PreviewMode.SelectedIndex = (int)_settings.PreviewMode;
         ProjectionMode.SelectedIndex = (int)_settings.ProjectionMode;
@@ -182,15 +183,14 @@ public partial class GameHostWindow : Window
     private void ExternalMouseModeChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_ready) return;
-        var mode = (ExternalMouseMode)Math.Clamp(ExternalMouseModeCombo.SelectedIndex, 0, 1);
-        _externalGame.MouseMode = mode;
+        var mode = (ExternalMouseMode)Math.Clamp(ExternalMouseModeCombo.SelectedIndex, 0, 2);
+        _externalGame.MouseMode = mode == ExternalMouseMode.NamedPipe ? ExternalMouseMode.Background : mode;
         _settings.MouseMode = mode;
+        ActiveInputModeText.Text = "Kiválasztott kommunikáció: " + InputModeLabel(mode);
         try
         {
             _settings.Save();
-            GameStatus.Text = mode == ExternalMouseMode.Background
-                ? "Háttérkattintás bekapcsolva: a rendszerkurzor nem mozog. Egyes játékok nem fogadják a WM_MOUSE üzeneteket."
-                : "Windows-egér bekapcsolva: a rendszerkurzor a játékhoz mozoghat.";
+            GameStatus.Text = "Kommunikáció kiválasztva: " + InputModeLabel(mode);
         }
         catch (Exception ex) { GameStatus.Text = "Egérmód mentése: " + ex.Message; }
     }
@@ -209,8 +209,8 @@ public partial class GameHostWindow : Window
                 throw new ArgumentException("Érvénytelen vetítési X/Y eltolás.");
             _settings.ProjectionOffsetX = ox; _settings.ProjectionOffsetY = oy;
             // Same-aspect resolution changes preserve calibration after rescaling.
-            _settings.MouseMode = (ExternalMouseMode)Math.Clamp(ExternalMouseModeCombo.SelectedIndex, 0, 1);
-            _externalGame.MouseMode = _settings.MouseMode;
+            _settings.MouseMode = (ExternalMouseMode)Math.Clamp(ExternalMouseModeCombo.SelectedIndex, 0, 2);
+            _externalGame.MouseMode = _settings.MouseMode == ExternalMouseMode.NamedPipe ? ExternalMouseMode.Background : _settings.MouseMode;
             _settings.PreviewMode = (ImageFitMode)Math.Max(0, PreviewMode.SelectedIndex);
             _settings.ProjectionMode = (ImageFitMode)Math.Max(0, ProjectionMode.SelectedIndex);
             _settings.Url = UrlCombo.Text;
@@ -397,6 +397,14 @@ public partial class GameHostWindow : Window
         GameStatus.Text = "Leválasztva. A külső játék tovább fut, változatlan helyen.";
     }
 
+    private static string InputModeLabel(ExternalMouseMode mode) => mode switch
+    {
+        ExternalMouseMode.NamedPipe => "Named Pipe (Unity)",
+        ExternalMouseMode.WindowsMouse => "Windows-egér",
+        _ => "Háttérkattintás"
+    };
+    private ExternalMouseMode SelectedInputMode => (ExternalMouseMode)Math.Clamp(ExternalMouseModeCombo.SelectedIndex, 0, 2);
+    private void ReportInputMode(string description) => ActiveInputModeText.Text = "Aktív kommunikáció: " + description;
     private async void TestExternalClick_Click(object sender, RoutedEventArgs e)
     {
         if (!_externalGame.IsRunning)
@@ -406,9 +414,10 @@ public partial class GameHostWindow : Window
         }
         try
         {
-            bool unity = IsUnityExternalGame();
-            bool sent = unity && await TrySendUnityHitAsync(.5, .5);
-            var result = sent ? "Unity teszt: középső találat elküldve a LiDAR Named Pipe csatornáján (a játék reakcióját ellenőrizd)."
+            bool pipe = SelectedInputMode == ExternalMouseMode.NamedPipe;
+            bool sent = pipe && await TrySendUnityHitAsync(.5, .5);
+            ReportInputMode(pipe ? (sent ? "Named Pipe – elküldve" : "Named Pipe – sikertelen") : InputModeLabel(SelectedInputMode));
+            var result = pipe ? (sent ? "Named Pipe: teszttalálat elküldve (feldolgozás nem igazolt)." : "Named Pipe nem érhető el.")
                 : _externalGame.TestClick(.5, .5);
             InputTestStatus.Text = result;
             GameStatus.Text = result;
@@ -626,12 +635,21 @@ public partial class GameHostWindow : Window
             e.GetPosition(ExternalPreviewPanel), out var x, out var y)) return;
         // A Unity preview click is a discrete hit, exactly like a calibrated LiDAR impact.
         // Do not also synthesize a Windows mouse click, or the balloon could be hit twice.
-        if (IsUnityExternalGame() && await TrySendUnityHitAsync(x, y))
+        if (SelectedInputMode == ExternalMouseMode.NamedPipe)
+        {
+            bool sent = await TrySendUnityHitAsync(x, y);
+            ReportInputMode(sent ? "Named Pipe – elküldve" : "Named Pipe – sikertelen");
+            InputTestStatus.Text = sent ? "Előnézeti találat elküldve a Unitynek." : "Named Pipe nem érhető el; nem küldtem másik típusú kattintást.";
+            e.Handled = true;
+            return;
+        }
+        if (false)
         {
             InputTestStatus.Text = $"Előnézeti találat → Unity (LiDAR csatorna): {x:0.000}, {y:0.000}";
             e.Handled = true;
             return;
         }
+        ReportInputMode(InputModeLabel(SelectedInputMode));
         _externalPreviewDragging = _externalGame.PointerClient(x, y, "down");
         if (_externalPreviewDragging) ExternalPreviewPanel.CaptureMouse();
         e.Handled = _externalPreviewDragging;
@@ -1013,18 +1031,21 @@ public partial class GameHostWindow : Window
             var ny = p.Y / height;
             // Unity's Input System does not reliably accept background WM_LBUTTONDOWN messages.
             // Prefer a calibrated, normalized hit over a local named pipe for Unity games.
-            bool delivered = IsUnityExternalGame() && await TrySendUnityHitAsync(nx, ny);
+            bool usePipe = SelectedInputMode == ExternalMouseMode.NamedPipe;
+            bool delivered = usePipe && await TrySendUnityHitAsync(nx, ny);
+            ReportInputMode(usePipe ? (delivered ? "Named Pipe – elküldve" : "Named Pipe – sikertelen") : InputModeLabel(SelectedInputMode));
             if (delivered)
             {
                 LidarStatus.Text = $"LiDAR → Unity: {p.X:0}, {p.Y:0} px";
             }
-            else
+            else if (!usePipe)
             {
                 var down = _externalGame.PointerClient(nx, ny, "down");
                 _externalGame.ReleasePointer();
                 LidarStatus.Text = down ? $"Labdatalálat → Windows-játék: {p.X:0}, {p.Y:0} px"
                     : "A labdatalálat továbbítása a Windows-játéknak sikertelen.";
             }
+            else LidarStatus.Text = "Named Pipe kapcsolat sikertelen – nincs automatikus egér-fallback.";
         }
         else LidarStatus.Text = "Labdatalálat, de nincs aktív céljáték.";
     }
