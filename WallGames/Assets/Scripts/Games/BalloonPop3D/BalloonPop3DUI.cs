@@ -22,6 +22,49 @@ namespace WallGames.Games.BalloonPop3D
         private readonly List<GameObject> _rows=new List<GameObject>();
         private readonly List<UnityEngine.UI.Text> _scores=new List<UnityEngine.UI.Text>();
         private BalloonPlayer _colorPlayer;
+        // Presentation-only toggles: gameplay, scoring and LiDAR hit handling stay active.
+        private bool _showControls = true, _showScores = true, _showHud = true;
+        private GameObject _pauseButton, _exitButton, _scorePanel;
+        private void Update()
+        {
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard == null) return;
+            if (keyboard.f1Key.wasPressedThisFrame) { _showControls = !_showControls; ApplyHudVisibility(); }
+            if (keyboard.f2Key.wasPressedThisFrame) { _showScores = !_showScores; ApplyHudVisibility(); }
+            if (keyboard.f3Key.wasPressedThisFrame) { _showHud = !_showHud; ApplyHudVisibility(); }
+        }
+        private void ResolveHudParts()
+        {
+            if (_hud == null || _hudContent == null) return;
+            if (_pauseButton == null || _exitButton == null)
+            {
+                foreach (var button in _hud.GetComponentsInChildren<UnityEngine.UI.Button>(true))
+                {
+                    if (button.name == "Pause") _pauseButton = button.gameObject;
+                    else if (button.name == "Exit") _exitButton = button.gameObject;
+                }
+            }
+            if (_scorePanel == null) _scorePanel = _hudContent.parent.parent.gameObject;
+            // The score display is information only, not a clickable overlay.
+            // Disable its UI raycast targets so mouse/touch and LiDAR hits pass through to 3D balloons.
+            foreach (var graphic in _scorePanel.GetComponentsInChildren<UnityEngine.UI.Graphic>(true))
+                graphic.raycastTarget = false;
+            foreach (var graphic in _hud.GetComponentsInChildren<UnityEngine.UI.Graphic>(true))
+                if (graphic.transform.name == "TopBar") graphic.raycastTarget = false;
+        }
+        private void ApplyHudVisibility()
+        {
+            if (_hud == null || _game == null) return;
+            ResolveHudParts();
+            bool playing = _game.State == BalloonRoundState.Playing || _game.State == BalloonRoundState.Paused;
+            _hud.SetActive(playing && _showHud);
+            if (_pauseButton != null) _pauseButton.SetActive(_showControls);
+            if (_exitButton != null) _exitButton.SetActive(_showControls);
+            if (_scorePanel != null)
+                _scorePanel.SetActive(_showScores && !_game.Settings.cooperative && _game.Players.Count > 1);
+            // The paused banner follows the whole-HUD toggle but remains independent of F1/F2.
+            if (_paused != null) _paused.SetActive(playing && _showHud && _game.State == BalloonRoundState.Paused);
+        }
         private static readonly Color Navy=new Color(.025f,.065f,.16f,.95f), Cyan=new Color(.15f,.85f,1), Gold=new Color(1,.8f,.3f);
         private void Start()
         {
@@ -99,6 +142,7 @@ namespace WallGames.Games.BalloonPop3D
                 if(_scores.Count!=_game.Players.Count) { foreach(var text in _scores){text.gameObject.SetActive(false);Destroy(text.gameObject);}_scores.Clear();foreach(var p in _game.Players){var text=Label(_hudContent,p.name,0,0,390,35,21,Color.white);RowHeight(text.gameObject,38);Swatch(text.transform,BalloonPalette.Color(p.color));_scores.Add(text);} }
                 for(int i=0;i<_scores.Count;i++) { string value=_game.Players[i].name+": "+_game.Players[i].points+" pts";if(_scores[i].text!=value)_scores[i].text=value; }
             }
+            ApplyHudVisibility();
             if(state==BalloonRoundState.Results)ShowResults();
         }
         private void ShowResults()
