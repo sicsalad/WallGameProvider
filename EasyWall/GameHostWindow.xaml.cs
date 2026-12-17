@@ -1,4 +1,8 @@
 using System.ComponentModel;
+using System.IO;
+using System.IO.Pipes;
+using System.Diagnostics;
+using System.Threading.Tasks;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -942,7 +946,7 @@ public partial class GameHostWindow : Window
             Dispatcher.BeginInvoke(() => ForwardBallImpact(e));
         }
     }
-    private void ForwardBallImpact(RplidarDeviationEventArgs e)
+    private async void ForwardBallImpact(RplidarDeviationEventArgs e)
     {
         if (!_touchEnabled || _calibration.Active || CalibrationOverlay.Visibility == Visibility.Visible
             || LidarGameClicksCheck.IsChecked != true || _lidar?.State != RplidarConnectionState.Scanning
@@ -996,13 +1000,57 @@ public partial class GameHostWindow : Window
         {
             var nx = p.X / width;
             var ny = p.Y / height;
-            var down = _externalGame.PointerClient(nx, ny, "down");
-            _externalGame.ReleasePointer();
-            LidarStatus.Text = down ? $"Labdatalálat → Windows-játék: {p.X:0}, {p.Y:0} px"
-                : "A labdatalálat továbbítása a Windows-játéknak sikertelen.";
+            // Unity's Input System does not reliably accept background WM_LBUTTONDOWN messages.
+            // Prefer a calibrated, normalized hit over a local named pipe for Unity games.
+            bool delivered = IsUnityExternalGame() && await TrySendUnityHitAsync(nx, ny);
+            if (delivered)
+            {
+                LidarStatus.Text = $"LiDAR → Unity: {p.X:0}, {p.Y:0} px";
+            }
+            else
+            {
+                var down = _externalGame.PointerClient(nx, ny, "down");
+                _externalGame.ReleasePointer();
+                LidarStatus.Text = down ? $"Labdatalálat → Windows-játék: {p.X:0}, {p.Y:0} px"
+                    : "A labdatalálat továbbítása a Windows-játéknak sikertelen.";
+            }
         }
         else LidarStatus.Text = "Labdatalálat, de nincs aktív céljáték.";
     }
+    private bool IsUnityExternalGame()
+    {
+        var pid = _externalGame.ProcessId;
+        if (pid is null) return false;
+        try
+        {
+            using var process = Process.GetProcessById(pid.Value);
+            var name = process.ProcessName;
+            return name.Equals("Unity", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("WallGames", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (ArgumentException) { return false; }
+        catch (System.ComponentModel.Win32Exception) { return false; }
+    }
+
+    private static Task<bool> TrySendUnityHitAsync(double x, double y)
+    {
+        return Task.Run(() =>
+        {
+            try
+            {
+                using var pipe = new NamedPipeClientStream(".", "EasyWall.Unity.Hits.v1", PipeDirection.Out);
+                pipe.Connect(75);
+                using var writer = new StreamWriter(pipe) { AutoFlush = true };
+                writer.WriteLine(x.ToString("R", CultureInfo.InvariantCulture) + ";"
+                    + y.ToString("R", CultureInfo.InvariantCulture));
+                return true;
+            }
+            catch (TimeoutException) { return false; }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        });
+    }
+
     private async Task SendWebBallClickAsync(double x, double y)
     {
         await _webInputGate.WaitAsync();
