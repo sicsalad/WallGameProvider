@@ -15,6 +15,17 @@ namespace WallGames.Core.Input
     public sealed class WallHitBridge : MonoBehaviour
     {
         public event Action<Vector2> GameplayHit;
+        private static WallHitBridge _persistentReceiver;
+        private static WallHitBridge _sceneReceiver;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void InitializePersistentReceiver()
+        {
+            if (_persistentReceiver != null) return;
+            var go = new GameObject("EasyWall Persistent Named Pipe Receiver");
+            DontDestroyOnLoad(go);
+            _persistentReceiver = go.AddComponent<WallHitBridge>();
+        }
         private readonly List<RaycastResult> _results = new List<RaycastResult>();
         private readonly ConcurrentQueue<Vector2> _pipeHits = new ConcurrentQueue<Vector2>();
         private Thread _pipeThread;
@@ -24,6 +35,11 @@ namespace WallGames.Core.Input
         private void OnEnable()
         {
             Application.runInBackground = true;
+            if (this != _persistentReceiver)
+            {
+                _sceneReceiver = this;
+                return;
+            }
             AppEvents.Subscribe("hit", OnHit);
             _pipeRunning = true;
             _pipeThread = new Thread(PipeLoop) { IsBackground = true, Name = "EasyWall Unity hit receiver" };
@@ -31,6 +47,11 @@ namespace WallGames.Core.Input
         }
         private void OnDisable()
         {
+            if (this != _persistentReceiver)
+            {
+                if (_sceneReceiver == this) _sceneReceiver = null;
+                return;
+            }
             AppEvents.Unsubscribe("hit", OnHit);
             _pipeRunning = false;
             try { _activePipe?.Dispose(); } catch (IOException) { } catch (ObjectDisposedException) { }
@@ -79,8 +100,9 @@ namespace WallGames.Core.Input
         {
             if(normalized.x<0 || normalized.x>1 || normalized.y<0 || normalized.y>1) return;
             var position=DisplayPoint(normalized);
-            if (RouteUI(position,true)) return;
-            GameplayHit?.Invoke(position);
+            var target = this == _persistentReceiver && _sceneReceiver != null ? _sceneReceiver : this;
+            if (target.RouteUI(position,true)) return;
+            target.GameplayHit?.Invoke(position);
         }
         public bool RouteUI(Vector2 position, bool dispatch)
         {
