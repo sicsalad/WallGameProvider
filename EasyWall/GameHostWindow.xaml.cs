@@ -65,7 +65,7 @@ public partial class GameHostWindow : Window
         ProjectionOffsetY.Text = _settings.ProjectionOffsetY.ToString();
         FullDisplayProjectionCheck.IsChecked = _settings.ProjectionUseFullDisplay;
         UpdateFullDisplayProjectionFields();
-        _externalGame.MouseMode = _settings.MouseMode;
+        _externalGame.MouseMode = _settings.MouseMode == ExternalMouseMode.NamedPipe ? ExternalMouseMode.Background : _settings.MouseMode;
         ExternalMouseModeCombo.SelectedIndex = (int)_settings.MouseMode;
         ActiveInputModeText.Text = "Kiválasztott kommunikáció: " + InputModeLabel(_settings.MouseMode);
         ApplyPreviewStretch();
