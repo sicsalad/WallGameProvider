@@ -132,9 +132,9 @@ namespace WallGames.EditorTools
         private static void AddLauncherEntry(string path,bool main)
         {
             var scene=EditorSceneManager.OpenScene(path,OpenSceneMode.Single);UnityEngine.UI.Button template=null;Transform canvas=null;
-            foreach(var root in scene.GetRootGameObjects())foreach(var b in root.GetComponentsInChildren<UnityEngine.UI.Button>(true))if(b.name=="go:BalloonMenu"){template=b;canvas=b.transform.parent;}
-            if(template==null)throw new InvalidOperationException("Original Balloon Pop entry missing");
-            var entry=UnityEngine.Object.Instantiate(template,canvas);entry.name="go:BalloonPop3D";var rt=entry.GetComponent<RectTransform>();rt.anchoredPosition=main?new Vector2(70,-335):new Vector2(0,-28);rt.sizeDelta=main?new Vector2(420,64):new Vector2(850,85);foreach(var text in entry.GetComponentsInChildren<UnityEngine.UI.Text>()) {text.text="Balloon Pop 3D";text.fontSize=27;text.resizeTextMaxSize=27;}
+            foreach(var root in scene.GetRootGameObjects())foreach(var b in root.GetComponentsInChildren<UnityEngine.UI.Button>(true))if(b.name=="go:BalloonPop3D"){template=b;canvas=b.transform.parent;}
+            if(template==null)throw new InvalidOperationException("Balloon Pop 3D launcher entry missing");
+            var entry=template;entry.name="go:BalloonPop3D";var rt=entry.GetComponent<RectTransform>();rt.anchoredPosition=main?new Vector2(70,-335):new Vector2(0,-28);rt.sizeDelta=main?new Vector2(420,64):new Vector2(850,85);foreach(var text in entry.GetComponentsInChildren<UnityEngine.UI.Text>()) {text.text="Balloon Pop 3D";text.fontSize=27;text.resizeTextMaxSize=27;}
             if(main)
             {
                 foreach(var root in scene.GetRootGameObjects())foreach(var b in root.GetComponentsInChildren<UnityEngine.UI.Button>())if(b.name=="go:GameSelection" && b.GetComponent<RectTransform>().anchoredPosition.y<-300){b.GetComponent<RectTransform>().anchoredPosition=new Vector2(520,-335);b.GetComponent<RectTransform>().sizeDelta=new Vector2(420,64);}

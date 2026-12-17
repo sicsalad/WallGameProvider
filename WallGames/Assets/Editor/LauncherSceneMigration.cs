@@ -28,7 +28,6 @@ namespace WallGames.EditorTools
         public static void Apply()
         {
             Directory.CreateDirectory(SceneRoot);
-            Directory.CreateDirectory(GameRoot + "/BalloonPop");
             Directory.CreateDirectory(ArtRoot);
             GenerateBackground();
             AssetDatabase.Refresh();
@@ -38,12 +37,11 @@ namespace WallGames.EditorTools
             Create("TeamSelection", SceneRoot + "/TeamSelection.unity", Teams);
             Create("TeamEditor", SceneRoot + "/TeamEditor.unity", Players);
             Create("GameSelection", GameRoot + "/GameSelection.unity", Games);
-            Create("BalloonMenu", GameRoot + "/BalloonPop/BalloonMenu.unity", Balloon);
             // Preserve SampleScene and any other existing build scenes.
             var list = new List<EditorBuildSettingsScene>();
             foreach (var p in new [] { SceneRoot + "/MainMenu.unity", SceneRoot + "/Settings.unity",
                 SceneRoot + "/TeamSelection.unity", SceneRoot + "/TeamEditor.unity",
-                GameRoot + "/GameSelection.unity", GameRoot + "/BalloonPop/BalloonMenu.unity" })
+                GameRoot + "/GameSelection.unity" })
                 list.Add(new EditorBuildSettingsScene(p, true));
             foreach (var existing in EditorBuildSettings.scenes)
             {
@@ -62,7 +60,7 @@ namespace WallGames.EditorTools
             var paths = new [] {
                 SceneRoot + "/MainMenu.unity", SceneRoot + "/Settings.unity",
                 SceneRoot + "/TeamSelection.unity", SceneRoot + "/TeamEditor.unity",
-                GameRoot + "/GameSelection.unity", GameRoot + "/BalloonPop/BalloonMenu.unity"
+                GameRoot + "/GameSelection.unity"
             };
             var previous = SceneManager.GetActiveScene().path;
             foreach (var path in paths)
@@ -105,7 +103,7 @@ namespace WallGames.EditorTools
             var scenes = new [] {
                 SceneRoot + "/MainMenu.unity", SceneRoot + "/Settings.unity",
                 SceneRoot + "/TeamSelection.unity", SceneRoot + "/TeamEditor.unity",
-                GameRoot + "/GameSelection.unity", GameRoot + "/BalloonPop/BalloonMenu.unity"
+                GameRoot + "/GameSelection.unity"
             };
             var previous = SceneManager.GetActiveScene().path;
             foreach (var path in scenes)
@@ -323,7 +321,7 @@ namespace WallGames.EditorTools
             Button("go:Settings","Beállítások",-480,-337,500,83,new Color(.2f,.26f,.48f),32);
             Rect(canvas,"GamesCard",295,-105,940,595,Panel);
             Text("GamesHeading","JÁTÉKOK",295,148,850,66,42,Color.white);
-            Button("go:BalloonMenu","🎈  Lufipukkasztó",70,22,420,150,new Color(.51f,.18f,.61f),30);
+            Button("go:BalloonPop3D","🎈  Balloon Pop 3D",70,22,420,150,new Color(.51f,.18f,.61f),30);
             Button("go:GameSelection","Buborékpukkasztó",520,22,420,150,new Color(.07f,.42f,.61f),29);
             Button("go:GameSelection","Gyümölcsszeletelő",70,-166,420,150,new Color(.66f,.31f,.16f),28);
             Button("go:GameSelection","Vakondos játék",520,-166,420,150,new Color(.26f,.44f,.24f),29);
@@ -365,7 +363,7 @@ namespace WallGames.EditorTools
         {
             Base("JÁTÉKOK","A játékok külön modulokban készülnek el.");
             Rect(canvas,"GamesCard",0,-70,1170,500,Panel);
-            Button("go:BalloonMenu","Lufipukkasztó",0,88,850,95,new Color(.47f,.17f,.61f),37);
+            Button("go:BalloonPop3D","Balloon Pop 3D",0,88,850,95,new Color(.47f,.17f,.61f),37);
             Text("ComingSoon","Buborékpukkasztó  •  Gyümölcsszeletelő  •  Vakondos játék",0,-72,1060,90,27,Color.white);
             Text("Status","A további Unity játékok később készülnek el.",0,-200,960,56,24,Cyan);
             Back();

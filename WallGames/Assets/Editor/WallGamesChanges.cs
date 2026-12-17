@@ -60,8 +60,6 @@ namespace WallGames.EditorTools
                 "Add neon artwork and upgrade the existing editable scene UI",LauncherSceneMigration.ApplyVisualDesign);
             yield return new Change("2026-12-restore-neon-ui-v1",
                 "Restore the previous neon launcher design",LauncherVisualRollback.Apply);
-            yield return new Change("2026-12-balloonpop-native-v1",
-                "Install native Unity BalloonPop gameplay",BalloonPopMigration.Apply);
         }
         private static RegistryData ReadRegistry()
         {
