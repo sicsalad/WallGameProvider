@@ -16,8 +16,34 @@ namespace WallGames.Games.BalloonPop3D
         private float _y, _shape;
         [SerializeField] private Material[] _paletteMaterials;
         [SerializeField] private Material _bombMaterial;
+        [SerializeField] private Material _flashMaterial, _bombFlashMaterial;
+        private Collider[] _colliders;
+        private float _popAge, _popDiameter;
+        public const float RegularTensionSeconds=.035f, BombTensionSeconds=.18f;
+        public bool IsPopping { get; private set; }
+        public float PopDiameter => _popDiameter;
+        public float TensionSeconds=> Data.bomb?BombTensionSeconds:RegularTensionSeconds;
+        public void BeginPop(float delay=0)
+        {
+            if(IsPopping)return;
+            IsPopping=true;_popAge=-Mathf.Max(0,delay);_popDiameter=transform.localScale.x;
+            foreach(var collider in _colliders)collider.enabled=false;
+            AdvancePop(0);
+        }
+        public bool AdvancePop(float dt)
+        {
+            _popAge+=dt;if(_popAge<0)return false;
+            float t=Mathf.Clamp01(_popAge/TensionSeconds);
+            transform.localScale=Vector3.one*_popDiameter*(Data.bomb?1+.3f*Mathf.Abs(Mathf.Sin(t*Mathf.PI*3)):Mathf.Lerp(1.2f,1.15f,t));
+            _renderer.sharedMaterial=Data.bomb ? ((int)(t*8)%2==0?_bombFlashMaterial:_bombMaterial) : _flashMaterial;
+            if(Data.bomb)_body.localPosition=new Vector3(Mathf.Sin(t*67),Mathf.Sin(t*91),0)*.025f;
+            return _popAge>=TensionSeconds;
+        }
         public void Configure(BalloonSpawn data, float shape)
         {
+            if(_colliders==null)_colliders=GetComponentsInChildren<Collider>(true);
+            foreach(var collider in _colliders)collider.enabled=true;
+            IsPopping=false;_popAge=0;_body.localPosition=Vector3.zero;
             Data=data; _y=870; _shape=shape;
             _renderer.sharedMaterial=data.bomb ? _bombMaterial : _paletteMaterials[Mathf.Clamp(data.color,0,99)];
             for(int i=0;i<_mascots.Length;i++) _mascots[i].SetActive(i==data.mascot);
@@ -26,6 +52,7 @@ namespace WallGames.Games.BalloonPop3D
         }
         public void Pose(Camera camera, float elapsed, float dt)
         {
+            if(IsPopping)return;
             _y-=Data.speed*dt;
             float x=Data.x+Mathf.Sin(elapsed*1.6f+Data.phase)*9;
             // Keep even 500% balloons centered within the reachable width.

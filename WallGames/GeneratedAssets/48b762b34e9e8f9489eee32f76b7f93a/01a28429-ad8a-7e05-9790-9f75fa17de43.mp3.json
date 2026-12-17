@@ -1,0 +1,15 @@
+{
+    "asset": "48b762b34e9e8f9489eee32f76b7f93a",
+    "fileName": "01a28429-ad8a-7e05-9790-9f75fa17de43.mp3",
+    "prompt": "Instrumental background music for a cheerful storybook 3D garden balloon popping game. Playful marimba and pizzicato strings with warm acoustic guitar, delicate bells, soft bass and gentle light percussion, 112 BPM, G major. A sunny whimsical melody, relaxed rather than frantic, child-friendly and elegant. No vocals, no speech, no balloon pops or other sound effects. Steady repeatable musical phrase with loop-friendly beginning and ending, no long introduction, no dramatic final cadence. Low-key backing that leaves room for crisp pop and cartoon bomb sound effects.",
+    "negativePrompt": "",
+    "model": "google-lyria-3-5",
+    "modelName": "Google Lyria 3.5",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "duration": 10.0,
+    "autoTrim": false,
+    "hasReference": false,
+    "voice": ""
+}

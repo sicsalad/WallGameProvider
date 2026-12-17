@@ -5448,6 +5448,8 @@ MonoBehaviour:
   - {fileID: 2100000, guid: 9781d86cb77964b458bb0289f6e1c428, type: 2}
   - {fileID: 2100000, guid: be9480c47fdc2ed4e95a837d78c56083, type: 2}
   _bombMaterial: {fileID: 2100000, guid: 7ad0f9a5454bf9d47b47e12e6825784c, type: 2}
+  _flashMaterial: {fileID: 2100000, guid: f2f14d8ad49f51441b1e2aa98849c133, type: 2}
+  _bombFlashMaterial: {fileID: 2100000, guid: c9fa7aa82b378e540a3f58f81b28d4f6, type: 2}
 --- !u!1 &5186068620807045838
 GameObject:
   m_ObjectHideFlags: 0

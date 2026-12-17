@@ -18,6 +18,8 @@ namespace WallGames.Games.BalloonPop3D
         [SerializeField] private ParticleSystem _particles, _fragments;
         [SerializeField] private AudioSource _audio;
         [SerializeField] private AudioClip _popSound, _bombSound;
+        [SerializeField] private BalloonPopEffects _effects;
+        [SerializeField] private WallGames.Core.Audio.SceneMusic _music;
         [SerializeField] private RectTransform _markerRoot;
         [SerializeField] private UnityEngine.UI.Text _markerPrefab;
         [SerializeField] private int _poolCapacity=96;
@@ -83,7 +85,7 @@ namespace WallGames.Games.BalloonPop3D
             foreach(var player in Players) { player.points=0; player.hits=0; }
             SharedHits=0; SharedPoints=0; _elapsed=0; _spawnIndex=0; _lastSeconds=-1;
             _sequence=new BalloonSequence(); _rate=BalloonSequence.Rate(Settings.duration,Players.Count,Settings.cooperative);
-            _particles.Clear(); _fragments.Clear(); State=BalloonRoundState.Playing; Changed?.Invoke(); return "";
+            _particles.Clear(); _fragments.Clear();_effects.Clear();_music.SetPaused(false);_audio.Stop(); State=BalloonRoundState.Playing; Changed?.Invoke(); return "";
         }
         public void TogglePause()
         {
@@ -91,9 +93,10 @@ namespace WallGames.Games.BalloonPop3D
             State=State==BalloonRoundState.Playing ? BalloonRoundState.Paused : BalloonRoundState.Playing;
             if(State==BalloonRoundState.Paused) { _particles.Pause(); _fragments.Pause(); _audio.Pause(); }
             else { _particles.Play(); _fragments.Play(); _audio.UnPause(); }
+            _effects.SetPaused(State==BalloonRoundState.Paused);_music.SetPaused(State==BalloonRoundState.Paused);
             Changed?.Invoke();
         }
-        public void Setup() { ClearBalloons(); ClearMarkers(); State=BalloonRoundState.Menu; Changed?.Invoke(); }
+        public void Setup() { ClearBalloons(); ClearMarkers();_effects.Clear();_music.SetPaused(false);_audio.Stop(); State=BalloonRoundState.Menu; Changed?.Invoke(); }
         private void ClearMarkers() { foreach(var marker in _markers) marker.gameObject.SetActive(false); }
         public void ExitToMainMenu(){ Team.Save(Settings); ClearBalloons(); SceneManager.LoadScene("MainMenu"); }
         private void Update()
@@ -120,6 +123,7 @@ namespace WallGames.Games.BalloonPop3D
             for(int i=_live.Count-1;i>=0;i--)
             {
                 var b=_live[i];
+                if(b.IsPopping) { if(b.AdvancePop(step))Rupture(b);continue; }
                 // New spawns were already aged to the current frame.
                 float born=(b.Data.index+1)/_rate;
                 b.Pose(_camera,(float)_elapsed,born>previous ? 0 : step);
@@ -153,27 +157,40 @@ namespace WallGames.Games.BalloonPop3D
         }
         public void Pop(BalloonVisual balloon)
         {
-            if(State!=BalloonRoundState.Playing || !_live.Contains(balloon)) return;
+            if(State!=BalloonRoundState.Playing || !_live.Contains(balloon) || balloon.IsPopping) return;
             _blast.Clear();
-            if(balloon.Data.bomb) foreach(var other in _live) if(other!=balloon && !other.Data.bomb && Vector2.Distance(other.LogicalCenter,balloon.LogicalCenter)<=240) _blast.Add(other);
-            bool bomb=balloon.Data.bomb; Burst(balloon);
-            foreach(var other in _blast) Burst(other);
-            _audio.PlayOneShot(bomb?_bombSound:_popSound,bomb?.5f:.25f); Changed?.Invoke();
+            if(balloon.Data.bomb) foreach(var other in _live) if(other!=balloon && !other.Data.bomb && !other.IsPopping && Vector2.Distance(other.LogicalCenter,balloon.LogicalCenter)<=240) _blast.Add(other);
+            Claim(balloon,0);
+            foreach(var other in _blast)
+            {
+                float distance=Vector2.Distance(other.LogicalCenter,balloon.LogicalCenter);
+                float delay=BalloonVisual.BombTensionSeconds+distance/240*BalloonPopEffects.ShockwaveTravelSeconds-BalloonVisual.RegularTensionSeconds;
+                Claim(other,delay);
+            }
+            Changed?.Invoke();
         }
-        private void Burst(BalloonVisual balloon)
+        private void Claim(BalloonVisual balloon,float delay)
         {
-            var data=balloon.Data;
-            var emit=new ParticleSystem.EmitParams { position=balloon.transform.position, startColor=data.bomb?new Color(1,.85f,.3f):BalloonPalette.Color(data.color), startSize=.09f*Settings.burst/65f };
-            _particles.Emit(emit,Mathf.RoundToInt(22*Settings.burst/65f));
-            _fragments.Emit(emit,Mathf.RoundToInt(7*Settings.burst/65f));
+            if(balloon.IsPopping)return;
+            var data=balloon.Data;balloon.BeginPop(delay);
+            // Credit the accepted hit immediately so a round ending during the visual tail
+            // cannot lose points. Disabled target colliders prevent duplicate hits.
             if(!data.bomb)
             {
                 if(Settings.cooperative || Players.Count==1) { SharedPoints+=data.Points; SharedHits++; if(Players.Count==1) { Players[0].points+=data.Points; Players[0].hits++; } }
                 else { var owner=Players.Find(p=>p.color==data.color); if(owner!=null) { owner.points+=data.Points; owner.hits++; } }
             }
+        }
+        private int _soundFrame=-1, _soundsThisFrame;
+        private void Rupture(BalloonVisual balloon)
+        {
+            bool bomb=balloon.Data.bomb;
+            _effects.Play(balloon.transform.position,balloon.PopDiameter,bomb?new Color(.035f,.04f,.06f):BalloonPalette.Color(balloon.Data.color),bomb,Settings.burst/65f);
+            if(_soundFrame!=Time.frameCount){_soundFrame=Time.frameCount;_soundsThisFrame=0;}
+            if(bomb || _soundsThisFrame<4){_audio.PlayOneShot(bomb?_bombSound:_popSound,bomb?.55f:.22f);_soundsThisFrame++;}
             Recycle(balloon);
         }
-        private void Recycle(BalloonVisual balloon) { if(!_live.Remove(balloon)) return; balloon.gameObject.SetActive(false); _pool.Push(balloon); }
+private void Recycle(BalloonVisual balloon) { if(!_live.Remove(balloon)) return; balloon.gameObject.SetActive(false); _pool.Push(balloon); }
         private void ClearBalloons() { for(int i=_live.Count-1;i>=0;i--) Recycle(_live[i]); }
         private void Finish()
         {

@@ -1,0 +1,15 @@
+{
+    "asset": "4c9eb7c6a5d0f2f418859ce2f3bb73eb",
+    "fileName": "01a28429-9909-71af-a7e1-88a532b7bd61.mp3",
+    "prompt": "Instrumental background music for a friendly neon arcade game selection menu. Bright warm synth chords, a memorable playful chiptune melody, soft rounded electronic bass, light unobtrusive percussion, 108 BPM, C major. Welcoming and polished, suitable for children and a public interactive wall. No vocals, no spoken words, no sound effects. Steady repeating musical phrase, loop-friendly beginning and ending, no long introduction, no dramatic ending. Keep the mix gentle so interface sounds remain clearly audible.",
+    "negativePrompt": "",
+    "model": "google-lyria-3-5",
+    "modelName": "Google Lyria 3.5",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "duration": 10.0,
+    "autoTrim": false,
+    "hasReference": false,
+    "voice": ""
+}

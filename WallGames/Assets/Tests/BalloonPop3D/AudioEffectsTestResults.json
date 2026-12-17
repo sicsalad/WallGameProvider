@@ -1,0 +1,22 @@
+{
+    "success": false,
+    "diagnosis": "The manual test intended 0.04 seconds, but the scene advanced to 0.2398693 seconds between editor callbacks. The short burst had already expired; this assertion did not establish a gameplay defect.",
+    "recovery": "The temporary automatic Play Mode runner was removed after repeated domain-reload freezes. No more automated Play Mode transitions were attempted.",
+    "replacementVerification": "AudioEffectsEditModeResults.json contains the separate passing preview-only timing, scoring, audio-wiring and effect checks. Native end-to-end playback remains unverified after the final changes.",
+    "error":"System.Exception: Regular balloon ruptures into pooled burst after tension (active=False, effects=0, elapsed=0,239869304001331)\r\n  at BalloonAudioEffectsTest.Check (System.Boolean passed, System.String text) [0x0004e] in C:\\DevUnity\\WallGameProvider\\WallGames\\Assets\\Editor\\BalloonAudioEffectsTest.cs:38 \r\n  at BalloonAudioEffectsTest.Tick () [0x004a2] in C:\\DevUnity\\WallGameProvider\\WallGames\\Assets\\Editor\\BalloonAudioEffectsTest.cs:74 ",
+    "checks": [
+        "PASS Main-menu music starts playing",
+        "PASS Main menu has exactly one AudioListener",
+        "PASS Enhanced effects connected",
+        "PASS Balloon Pop 3D plays a separate garden track",
+        "PASS Regular SFX trimmed to 0.21 seconds",
+        "PASS Bomb SFX trimmed to 0.75 seconds",
+        "PASS Test round starts",
+        "PASS Regular balloon shows tension instead of disappearing immediately",
+        "PASS Accepted target colliders disabled immediately",
+        "PASS Repeated hits cannot duplicate scoring",
+        "PASS Regular tension inflation stays in 115–120% range",
+        "FAIL Regular balloon ruptures into pooled burst after tension (active=False, effects=0, elapsed=0,239869304001331)"
+    ],
+    "errors": []
+}

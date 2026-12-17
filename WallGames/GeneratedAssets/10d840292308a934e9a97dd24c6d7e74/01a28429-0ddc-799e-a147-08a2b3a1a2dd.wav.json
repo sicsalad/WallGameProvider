@@ -1,0 +1,15 @@
+{
+    "asset": "10d840292308a934e9a97dd24c6d7e74",
+    "fileName": "01a28429-0ddc-799e-a147-08a2b3a1a2dd.wav",
+    "prompt": "Stylized cartoon bomb explosion mixed with a giant rubber balloon burst, punchy low bass thump, crisp shockwave whoosh, game sfx. A single immediate layered explosion: rounded deep bass impact and broad dry rubber tearing snap, followed by a quick airy expanding shockwave and tiny sparkling debris. Total sound about 0.7 seconds, child-friendly cartoon impact, no realistic gunfire, no voices, no music, no long reverb, no repeated explosions.",
+    "negativePrompt": "",
+    "model": "elevenlabs-sound-effects-v3",
+    "modelName": "ElevenLabs Sound Effects V3",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "duration": 1.0,
+    "autoTrim": false,
+    "hasReference": false,
+    "voice": ""
+}

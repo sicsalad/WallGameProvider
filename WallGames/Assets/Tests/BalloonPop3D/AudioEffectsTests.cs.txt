@@ -1,0 +1,102 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEngine;
+using WallGames.Games.BalloonPop3D;
+using WallGames.Core.Audio;
+
+[InitializeOnLoad] internal static class BalloonAudioEffectsTest
+{
+    private static double _start;
+    private static int _step,_frames;
+    private static BalloonPop3DGame _game;
+    private static BalloonPopEffects _effects;
+    private static SceneMusic _music;
+    private static BalloonVisual _regular,_bomb,_near,_otherBomb,_far;
+    private static List<string> _checks=new List<string>(),_errors=new List<string>();
+    private static string ShotPath="Assets/Tests/BalloonPop3D/AudioEffectsShockwave.png";
+    static BalloonAudioEffectsTest()
+    {
+        string state=SessionState.GetString("PlayModeTest.State","Idle");
+        if(state=="WaitingForCompile")EditorApplication.delayCall+=()=>{SessionState.SetString("PlayModeTest.State","EnteringPlayMode");EditorApplication.isPlaying=true;};
+        else if(state=="EnteringPlayMode"){EditorApplication.playModeStateChanged+=Mode;if(EditorApplication.isPlaying)Begin();}
+    }
+    private static bool _started;
+    [MenuItem("WallGames/Run Music And Pop Verification")]
+    public static void Schedule()
+    {
+        string team=PlayerPrefs.GetString("WallGames.ActiveTeam","");string key="WallGames.BalloonPop3D."+(string.IsNullOrWhiteSpace(team)?"Standalone":team);
+        SessionState.SetString("AudioTest.PreferenceKey",key);SessionState.SetString("AudioTest.PreferenceValue",PlayerPrefs.GetString(key,"__MISSING__"));
+        SessionState.EraseString("PlayModeTest.Result");SessionState.EraseString("PlayModeTest.ScreenshotPath");
+        SessionState.SetString("PlayModeTest.ScriptPath","Assets/Editor/BalloonAudioEffectsTest.cs");SessionState.SetString("PlayModeTest.State","EnteringPlayMode");
+        EditorApplication.delayCall+=()=>{EditorApplication.playModeStateChanged+=Mode;EditorApplication.isPlaying=true;};
+    }
+    private static void Mode(PlayModeStateChange state){if(state==PlayModeStateChange.EnteredPlayMode){EditorApplication.playModeStateChanged-=Mode;Begin();}}
+    private static void Begin(){if(_started)return;_started=true;SessionState.SetString("PlayModeTest.State","InPlayMode");_start=EditorApplication.timeSinceStartup;EditorApplication.update+=Tick;Application.logMessageReceived+=Log;}
+    private static void Log(string text,string stack,LogType type){if(type==LogType.Error||type==LogType.Exception)_errors.Add(text);}
+    private static void Check(bool passed,string text){_checks.Add((passed?"PASS ":"FAIL ")+text);Debug.Log("[Test] "+_checks[_checks.Count-1]);if(!passed)throw new Exception(text);}
+    private static T Field<T>(UnityEngine.Object obj,string name) where T:UnityEngine.Object{return new SerializedObject(obj).FindProperty(name).objectReferenceValue as T;}
+    private static void Locate()
+    {
+        foreach(var root in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects())
+        {var g=root.GetComponent<BalloonPop3DGame>();if(g!=null)_game=g;var m=root.GetComponent<SceneMusic>();if(m!=null)_music=m;}
+    }
+    private static BalloonVisual Spawn(float x,int color,bool bomb=false,bool small=false)
+    {return _game.Spawn(new BalloonSpawn{index=-100,x=x,color=color,bomb=bomb,small=small,fast=false,speed=80,radius=45,depth=4,phase=1,mascot=-1},(870-400)/80f);}
+    private static void Tick()
+    {
+        if(EditorApplication.timeSinceStartup-_start>12){Finish("Audio/effects test watchdog at stage "+_step);return;}
+        if(++_frames<4)return;
+        try
+        {
+            switch(_step)
+            {
+                case 0:
+                    Locate();if(_music==null||!_music.IsPlaying)return;
+                    Check(_music.Track!=null&&_music.Track.length>1&&_music.IsPlaying,"Main-menu music starts playing");
+                    int listeners=0;foreach(var root in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects())listeners+=root.GetComponentsInChildren<AudioListener>(true).Length;Check(listeners==1,"Main menu has exactly one AudioListener");
+                    UnityEngine.SceneManagement.SceneManager.LoadScene("BalloonPop3D");_step++;_music=null;break;
+                case 1:
+                    Locate();if(_game==null||_music==null||!_music.IsPlaying)return;
+                    _effects=Field<BalloonPopEffects>(_game,"_effects");Check(_effects!=null,"Enhanced effects connected");
+                    Check(_music.Track.name=="GardenMusic"&&_music.IsPlaying,"Balloon Pop 3D plays a separate garden track");
+                    Check(Mathf.Abs(Field<AudioClip>(_game,"_popSound").length-.21f)<.001f,"Regular SFX trimmed to 0.21 seconds");
+                    Check(Mathf.Abs(Field<AudioClip>(_game,"_bombSound").length-.75f)<.001f,"Bomb SFX trimmed to 0.75 seconds");
+                    Time.timeScale=0;_game.enabled=false;_effects.enabled=false;
+                    _game.Settings.players=new List<BalloonPlayer>{new BalloonPlayer{name="Ruby",color=0},new BalloonPlayer{name="Azure",color=1}};_game.Settings.cooperative=false;_game.Settings.duration=60;Check(_game.StartRound()=="","Test round starts");
+                    _regular=Spawn(640,0,false,true);_game.Pop(_regular);Check(_regular.IsPopping&&_regular.gameObject.activeSelf,"Regular balloon shows tension instead of disappearing immediately");
+                    bool disabled=true;foreach(var collider in _regular.GetComponentsInChildren<Collider>(true))if(collider.enabled)disabled=false;Check(disabled,"Accepted target colliders disabled immediately");
+                    _game.Pop(_regular);Check(_game.Players[0].points==3&&_game.Players[0].hits==1,"Repeated hits cannot duplicate scoring");
+                    _game.Advance(.02f);float ratio=_regular.transform.localScale.x/_regular.PopDiameter;Check(ratio>=1.15f&&ratio<=1.2f,"Regular tension inflation stays in 115–120% range");_step++;break;
+                case 2:
+                    _game.Advance(.02f);
+                    Debug.Log("[Test] Rupture diagnostics: active="+_regular.gameObject.activeSelf+", effects="+_effects.ActiveCount+", elapsed="+_game.Elapsed+", state="+_game.State+", delta="+Time.deltaTime);
+                    Check(!_regular.gameObject.activeSelf&&_effects.ActiveCount==1,"Regular balloon ruptures into pooled burst after tension (active="+_regular.gameObject.activeSelf+", effects="+_effects.ActiveCount+", elapsed="+_game.Elapsed+")");
+                    Check(Field<AudioSource>(_game,"_audio").isPlaying,"Crisp pop SFX plays at rupture");
+                    _effects.Advance(.18f);Check(_effects.ActiveCount==0,"Regular dispersion finishes inside the 0.25-second total window");
+                    _game.Setup();_game.StartRound();_bomb=Spawn(640,0,true);_near=Spawn(760,1,false,true);_otherBomb=Spawn(680,1,true);_far=Spawn(1000,0);_game.Pop(_bomb);
+                    Check(_bomb.IsPopping&&_near.IsPopping&&!_otherBomb.IsPopping&&!_far.IsPopping,"Bomb reserves only nearby ordinary balloons within 240 logical units");
+                    _game.Advance(.17f);Check(_bomb.gameObject.activeSelf&&_near.gameObject.activeSelf,"Bomb anticipation and delayed nearby rupture remain visible");_step++;break;
+                case 3:
+                    _game.Advance(.02f);Check(!_bomb.gameObject.activeSelf&&_near.gameObject.activeSelf&&_effects.ActiveCount==1,"Bomb core explodes before shockwave reaches the nearby balloon");
+                    _game.TogglePause();double clock=_game.Elapsed;_effects.Advance(1);_game.Advance(1);Check(_music.Paused&&!_music.IsPlaying&&_game.Elapsed==clock&&_effects.ActiveCount==1,"Pause freezes music, clock, tension and shockwave");_game.TogglePause();Check(!_music.Paused&&_music.IsPlaying,"Music resumes with gameplay");
+                    _effects.Advance(.17f);_game.Advance(.17f);Check(!_near.gameObject.activeSelf&&_otherBomb.gameObject.activeSelf&&_far.gameObject.activeSelf,"Shockwave-triggered nearby pop occurs later; other bombs do not chain");
+                    Check(_game.Players[1].points==3&&_game.Players[1].hits==1,"Delayed bomb visuals preserve exact color-owner scoring");
+                    _effects.SetPaused(true);Directory.CreateDirectory(Path.GetDirectoryName(ShotPath));ScreenCapture.CaptureScreenshot(ShotPath);SessionState.SetString("PlayModeTest.ScreenshotPath",ShotPath);_step++;break;
+                case 4:
+                    if(!File.Exists(ShotPath))return;Check(new FileInfo(ShotPath).Length>1000,"Shockwave screenshot captured during Play Mode");Finish(null);break;
+            }
+        }
+        catch(Exception ex){Finish(ex.ToString());}
+    }
+    private static void Finish(string error)
+    {
+        EditorApplication.update-=Tick;Application.logMessageReceived-=Log;Time.timeScale=1;
+        string key=SessionState.GetString("AudioTest.PreferenceKey","");string previous=SessionState.GetString("AudioTest.PreferenceValue","__MISSING__");if(key.Length>0){if(previous=="__MISSING__")PlayerPrefs.DeleteKey(key);else PlayerPrefs.SetString(key,previous);PlayerPrefs.Save();}
+        string json=JsonUtility.ToJson(new Report{success=error==null&&_errors.Count==0,error=error,checks=_checks.ToArray(),errors=_errors.ToArray()},true);
+        Directory.CreateDirectory("Assets/Tests/BalloonPop3D");File.WriteAllText("Assets/Tests/BalloonPop3D/AudioEffectsTestResults.json",json);
+        SessionState.SetString("PlayModeTest.Result",json);SessionState.SetString("PlayModeTest.State","Done");EditorApplication.isPlaying=false;
+    }
+    [Serializable] private sealed class Report{public bool success;public string error;public string[] checks,errors;}
+}

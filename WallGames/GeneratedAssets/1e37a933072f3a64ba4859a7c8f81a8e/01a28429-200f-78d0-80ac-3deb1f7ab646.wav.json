@@ -1,0 +1,15 @@
+{
+    "asset": "1e37a933072f3a64ba4859a7c8f81a8e",
+    "fileName": "01a28429-200f-78d0-80ac-3deb1f7ab646.wav",
+    "prompt": "Short crisp latex balloon pop, single sharp snap, clean studio recording, no reverb. One very short high-frequency rubber snap with an immediate attack at the start and a dry tail shorter than 0.2 seconds. No voices, no music, no repeated pops, no background noise. Silence after the single pop.",
+    "negativePrompt": "",
+    "model": "elevenlabs-sound-effects-v3",
+    "modelName": "ElevenLabs Sound Effects V3",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "duration": 1.0,
+    "autoTrim": false,
+    "hasReference": false,
+    "voice": ""
+}
