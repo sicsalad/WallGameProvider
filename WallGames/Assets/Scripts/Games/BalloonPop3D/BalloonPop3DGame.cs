@@ -158,16 +158,29 @@ namespace WallGames.Games.BalloonPop3D
         public void Pop(BalloonVisual balloon)
         {
             if(State!=BalloonRoundState.Playing || !_live.Contains(balloon) || balloon.IsPopping) return;
-            _blast.Clear();
-            if(balloon.Data.bomb) foreach(var other in _live) if(other!=balloon && !other.Data.bomb && !other.IsPopping && Vector2.Distance(other.LogicalCenter,balloon.LogicalCenter)<=240) _blast.Add(other);
             Claim(balloon,0);
+            Changed?.Invoke();
+        }
+        // Each bomb propagates its shockwave when it actually ruptures.
+        // Nearby bombs then rupture in turn, allowing a chain reaction.
+        private void TriggerBombShockwave(BalloonVisual bomb)
+        {
+            const float radius=240f;
+            _blast.Clear();
+            foreach(var other in _live)
+            {
+                if(other==bomb || other.IsPopping) continue;
+                if(Vector2.Distance(other.LogicalCenter,bomb.LogicalCenter)<=radius)
+                    _blast.Add(other);
+            }
             foreach(var other in _blast)
             {
-                float distance=Vector2.Distance(other.LogicalCenter,balloon.LogicalCenter);
-                float delay=BalloonVisual.BombTensionSeconds+distance/240*BalloonPopEffects.ShockwaveTravelSeconds-BalloonVisual.RegularTensionSeconds;
+                float distance=Vector2.Distance(other.LogicalCenter,bomb.LogicalCenter);
+                float travel=distance/radius*BalloonPopEffects.ShockwaveTravelSeconds;
+                float delay=Mathf.Max(0,travel-other.TensionSeconds);
                 Claim(other,delay);
             }
-            Changed?.Invoke();
+            if(_blast.Count>0) Changed?.Invoke();
         }
         private void Claim(BalloonVisual balloon,float delay)
         {
@@ -185,6 +198,7 @@ namespace WallGames.Games.BalloonPop3D
         private void Rupture(BalloonVisual balloon)
         {
             bool bomb=balloon.Data.bomb;
+            if(bomb) TriggerBombShockwave(balloon);
             _effects.Play(balloon.transform.position,balloon.PopDiameter,bomb?new Color(.035f,.04f,.06f):BalloonPalette.Color(balloon.Data.color),bomb,Settings.burst/65f);
             if(_soundFrame!=Time.frameCount){_soundFrame=Time.frameCount;_soundsThisFrame=0;}
             if(bomb || _soundsThisFrame<4){_audio.PlayOneShot(bomb?_bombSound:_popSound,bomb?.55f:.22f);_soundsThisFrame++;}
