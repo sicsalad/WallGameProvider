@@ -91,8 +91,11 @@ namespace WallGames.Games.BalloonPop3D
             Bind(_menu,"MainMenu",_game.ExitToMainMenu);
             Bind(_menu,"AddPlayer",()=>{if(_game.Settings.players.Count>=100)return;var used=new HashSet<int>();foreach(var p in _game.Settings.players)used.Add(p.color);int c=0;while(c<99&&used.Contains(c))c++;_game.Settings.players.Add(new BalloonPlayer{name="Player "+(_game.Settings.players.Count+1),color=c});RebuildRoster();Save();});
             Bind(_menu,"TeamEditor",()=>{Save();UnityEngine.SceneManagement.SceneManager.LoadScene("TeamEditor");});
-            Bind(_hud,"Pause",_game.TogglePause); Bind(_hud,"Exit",_game.ExitToMainMenu);
-            Bind(_results,"NewGame",_game.Setup); Bind(_results,"MainMenu",_game.ExitToMainMenu);
+            Bind(_hud,"Pause",_game.TogglePause); Bind(_hud,"Exit",_game.ReturnToSetup);
+            Bind(_results,"NewGame",_game.ReturnToSetup); Bind(_results,"MainMenu",_game.ReturnToSetup);
+            // Existing authored scenes still contain the former Main Menu caption.
+            foreach(var button in _results.GetComponentsInChildren<UnityEngine.UI.Button>(true))
+                if(button.name=="MainMenu") { var label=button.GetComponentInChildren<UnityEngine.UI.Text>(true); if(label!=null) label.text="Setup"; }
             Bind(_palette,"Close",()=>_palette.SetActive(false));
             for(int i=0;i<100;i++) { int color=i; var button=ActionButton(_paletteContent,"Color "+i,BalloonPalette.Name(i),0,0,440,42,()=>{if(_colorPlayer!=null){_colorPlayer.color=color;RebuildRoster();Save();}_palette.SetActive(false);});button.GetComponent<UnityEngine.UI.Image>().color=Color.white;Swatch(button.transform,BalloonPalette.Color(i));RowHeight(button.gameObject,46); }
             _game.Changed+=Refresh; RebuildRoster();SettingsLabels();Refresh();
@@ -191,7 +194,7 @@ namespace WallGames.Games.BalloonPop3D
             _podiumLabels=new UnityEngine.UI.Text[3];_podiumColors=new UnityEngine.UI.Image[3];
             for(int i=0;i<3;i++) { int[] x={0,-336,336};float y=i==0?135:111;var podium=Box(_results.transform,"Podium "+(i+1),x[i],y,300,i==0?170:122,i==0?new Color(.7f,.49f,.1f):i==1?new Color(.4f,.5f,.6f):new Color(.52f,.29f,.14f));_podiumLabels[i]=Label(podium,"",0,0,270,110,24,Color.white);_podiumColors[i]=Box(podium,"PlayerColor",0,-(i==0?73:49),250,10,Cyan).GetComponent<UnityEngine.UI.Image>(); }
             _resultContent=Scroll(_results.transform,"Full ranking",0,-127,1030,282);
-            ActionButton(_results.transform,"NewGame","New Game",240,-325,410,58,null);ActionButton(_results.transform,"MainMenu","Main Menu",-240,-325,410,58,null);
+            ActionButton(_results.transform,"NewGame","New Game",240,-325,410,58,null);ActionButton(_results.transform,"MainMenu","Setup",-240,-325,410,58,null);
             _palette=Box(safe,"Choose color",0,0,600,710,Navy).gameObject;Label(_palette.transform,"CHOOSE BALLOON COLOR",0,303,550,55,28,Cyan);_paletteContent=Scroll(_palette.transform,"100 colors",0,0,520,510);ActionButton(_palette.transform,"Close","Close",0,-300,300,50,null);
             _hud.SetActive(false);_results.SetActive(false);_palette.SetActive(false);_paused.SetActive(false);
         }

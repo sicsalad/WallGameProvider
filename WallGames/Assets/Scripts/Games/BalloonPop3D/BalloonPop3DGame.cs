@@ -75,7 +75,7 @@ namespace WallGames.Games.BalloonPop3D
         private void OnClick(UnityEngine.InputSystem.InputAction.CallbackContext _) { if(UnityEngine.InputSystem.Mouse.current!=null) PointerHit(UnityEngine.InputSystem.Mouse.current.position.ReadValue()); }
         private void OnFinger(UnityEngine.InputSystem.EnhancedTouch.Finger finger) { PointerHit(finger.currentTouch.screenPosition); }
         private void OnPause(UnityEngine.InputSystem.InputAction.CallbackContext _) { TogglePause(); }
-        private void OnExit(UnityEngine.InputSystem.InputAction.CallbackContext _) { ExitToMainMenu(); }
+        private void OnExit(UnityEngine.InputSystem.InputAction.CallbackContext _) { if(State==BalloonRoundState.Menu) ExitToMainMenu(); else ReturnToSetup(); }
         private void PointerHit(Vector2 point) { if(!_wallInput.RouteUI(point,false)) ProcessHit(point); }
         public string StartRound()
         {
@@ -96,6 +96,7 @@ namespace WallGames.Games.BalloonPop3D
             _effects.SetPaused(State==BalloonRoundState.Paused);_music.SetPaused(State==BalloonRoundState.Paused);
             Changed?.Invoke();
         }
+        public void ReturnToSetup() { Team.Save(Settings); Setup(); }
         public void Setup() { ClearBalloons(); ClearMarkers();_effects.Clear();_music.SetPaused(false);_audio.Stop(); State=BalloonRoundState.Menu; Changed?.Invoke(); }
         private void ClearMarkers() { foreach(var marker in _markers) marker.gameObject.SetActive(false); }
         public void ExitToMainMenu(){ Team.Save(Settings); ClearBalloons(); SceneManager.LoadScene("MainMenu"); }
