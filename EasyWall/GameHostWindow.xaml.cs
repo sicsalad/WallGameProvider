@@ -643,12 +643,6 @@ public partial class GameHostWindow : Window
             e.Handled = true;
             return;
         }
-        if (false)
-        {
-            InputTestStatus.Text = $"Előnézeti találat → Unity (LiDAR csatorna): {x:0.000}, {y:0.000}";
-            e.Handled = true;
-            return;
-        }
         ReportInputMode(InputModeLabel(SelectedInputMode));
         _externalPreviewDragging = _externalGame.PointerClient(x, y, "down");
         if (_externalPreviewDragging) ExternalPreviewPanel.CaptureMouse();
