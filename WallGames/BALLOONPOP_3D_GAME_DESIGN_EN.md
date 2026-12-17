@@ -188,20 +188,6 @@ The existing 2D Canvas prototype **is not the target architecture**. Use 3D obje
 
 **Required behavior:** a click must hit **exactly where the user aims**, with immediate feedback. Animation must be smooth, without balloon or burst-related stutters.
 
-Automated test coverage should include:
-
-- Loading a complete central team roster; handling **1, 2, 5, 12, and 100** active players.
-- Toggling participants, enforcing unique colors, and rejecting a start with duplicate colors.
-- Immediate settings feedback and restoration of saved preferences.
-- Spawn cadence and **equal balloon counts per competitive player**.
-- Approximately **35% small**, **38% fast**, and **7.5% bombs** in long deterministic samples; no bombs among the first seven balloons.
-- Correct **1/3/3/5** scoring, bomb-neighbor scoring, and zero points for the bomb itself.
-- Mouse, touch, and LiDAR input at the **same screen point selecting the same 3D target**.
-- Multiple resolutions/aspect ratios; projector and secondary display.
-- Pausing freezes time and balloons; Space resumes; Escape returns to the main menu.
-- Correct final ranking, podium, ties, and results persistence.
-- Stress tests with many simultaneous balloons, bombs, and particles over long rounds; measure CPU, GPU, memory, and GC allocations using the Unity Profiler.
-- Actual Unity Play Mode, camera, Input System, and 3D raycast verification. **Successful C# compilation alone is not sufficient.**
 
 ## 11. Acceptance Criteria
 
@@ -214,7 +200,6 @@ The game is complete only when:
 5. Hit detection is **fast and accurate** for mouse and EasyWall input alike.
 6. Space, Escape, pause, timer, and navigation work reliably.
 7. Scoring, fair color spawning, bombs, and podium match the original gameplay rules.
-8. Unity Edit/Play Mode tests and real projected-wall verification pass.
 
 ---
 

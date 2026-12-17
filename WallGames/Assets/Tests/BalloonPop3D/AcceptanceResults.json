@@ -1,0 +1,51 @@
+{
+  "game": "Balloon Pop 3D",
+  "scene": "Assets/Scenes/Games/BalloonPop3D/BalloonPop3D.unity",
+  "implementation": "Separate game; original Balloon Pop script and scene were not modified",
+  "compilation": "All added and modified C# scripts compiled successfully",
+  "completedRuntimeSuite": {
+    "success": true,
+    "checksPassed": 31,
+    "coverage": [
+      "Scene and editable UI initialization",
+      "100 roster members, scrolling and search for player 100",
+      "EasyWall UI-first round start",
+      "Deterministic 2.4 per second cadence",
+      "Assigned red and Color 99 material fidelity",
+      "Mesh-based colliders and nearest-visible-balloon raycast",
+      "Five-point small-fast balloon scoring to its color owner",
+      "Pixel-aligned click X",
+      "Bomb ownership scoring, 240-unit radius and no chain reactions",
+      "Space pause and resume, paused timer and spawning",
+      "Mouse, touchscreen and normalized wall input",
+      "Automatic duration completion and exactly 144 full-round spawns",
+      "Native completed-result persistence",
+      "Shared first placement for tied scores",
+      "Cooperative shared scoring and single-player personal scoring",
+      "Empty participation and duplicate-color validation",
+      "Escape navigation to WallGames main menu"
+    ],
+    "note": "Completed before subsequent UI contrast, garden-pause and pool-startup refinements; those refinements compiled and were inspected in Edit Mode."
+  },
+  "editModeChecks": {
+    "deterministicDurationPlayerCombinations": 20,
+    "distinctPaletteColors": 100,
+    "pointValues": [1, 3, 3, 5],
+    "sharedTiePlacements": [1, 1, 3],
+    "centralTeamAndPreferenceChecksPassed": 3,
+    "originalScriptAndSceneSHA256Unchanged": true
+  },
+  "visualInspection": "Garden structure plus runtime setup, glossy red/blue balloons, black bomb, mascots and tied results screenshots inspected",
+  "laterExpandedRuntimeSuite": {
+    "success": false,
+    "reason": "Editor did not advance beyond game frame 1; bounded watchdog exited after 25 seconds at stage 0, before any expanded checks ran",
+    "interpretation": "Expanded verification remains incomplete; this result does not establish a gameplay defect"
+  },
+  "remainingVerification": [
+    "Final refinements in a normally advancing Play Mode session",
+    "Real-time 1.7-second feedback expiry",
+    "Physical EasyWall LiDAR/projector calibration",
+    "Target-hardware performance profiling",
+    "Standalone Windows player build"
+  ]
+}

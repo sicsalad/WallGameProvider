@@ -1,0 +1,1317 @@
+{
+  "version": 2,
+  "format": "individual RGBA PNG/WebP",
+  "assets": {
+    "BalloonPop/balloon_red": {
+      "png": "BalloonPop/sprites/balloon_red.png",
+      "webp": "BalloonPop/sprites/balloon_red.webp",
+      "size": [
+        81,
+        112
+      ]
+    },
+    "BalloonPop/balloon_blue": {
+      "png": "BalloonPop/sprites/balloon_blue.png",
+      "webp": "BalloonPop/sprites/balloon_blue.webp",
+      "size": [
+        79,
+        112
+      ]
+    },
+    "BalloonPop/balloon_yellow": {
+      "png": "BalloonPop/sprites/balloon_yellow.png",
+      "webp": "BalloonPop/sprites/balloon_yellow.webp",
+      "size": [
+        77,
+        112
+      ]
+    },
+    "BalloonPop/balloon_green": {
+      "png": "BalloonPop/sprites/balloon_green.png",
+      "webp": "BalloonPop/sprites/balloon_green.webp",
+      "size": [
+        75,
+        112
+      ]
+    },
+    "BalloonPop/balloon_purple": {
+      "png": "BalloonPop/sprites/balloon_purple.png",
+      "webp": "BalloonPop/sprites/balloon_purple.webp",
+      "size": [
+        73,
+        112
+      ]
+    },
+    "BalloonPop/animal_cat": {
+      "png": "BalloonPop/sprites/animal_cat.png",
+      "webp": "BalloonPop/sprites/animal_cat.webp",
+      "size": [
+        81,
+        113
+      ]
+    },
+    "BalloonPop/animal_dog": {
+      "png": "BalloonPop/sprites/animal_dog.png",
+      "webp": "BalloonPop/sprites/animal_dog.webp",
+      "size": [
+        79,
+        113
+      ]
+    },
+    "BalloonPop/animal_bunny": {
+      "png": "BalloonPop/sprites/animal_bunny.png",
+      "webp": "BalloonPop/sprites/animal_bunny.webp",
+      "size": [
+        77,
+        113
+      ]
+    },
+    "BalloonPop/animal_panda": {
+      "png": "BalloonPop/sprites/animal_panda.png",
+      "webp": "BalloonPop/sprites/animal_panda.webp",
+      "size": [
+        75,
+        113
+      ]
+    },
+    "BalloonPop/animal_chick": {
+      "png": "BalloonPop/sprites/animal_chick.png",
+      "webp": "BalloonPop/sprites/animal_chick.webp",
+      "size": [
+        73,
+        113
+      ]
+    },
+    "BalloonPop/fantasy_unicorn": {
+      "png": "BalloonPop/sprites/fantasy_unicorn.png",
+      "webp": "BalloonPop/sprites/fantasy_unicorn.webp",
+      "size": [
+        81,
+        107
+      ]
+    },
+    "BalloonPop/fantasy_dragon": {
+      "png": "BalloonPop/sprites/fantasy_dragon.png",
+      "webp": "BalloonPop/sprites/fantasy_dragon.webp",
+      "size": [
+        79,
+        107
+      ]
+    },
+    "BalloonPop/fantasy_monkey": {
+      "png": "BalloonPop/sprites/fantasy_monkey.png",
+      "webp": "BalloonPop/sprites/fantasy_monkey.webp",
+      "size": [
+        77,
+        107
+      ]
+    },
+    "BalloonPop/fantasy_lion": {
+      "png": "BalloonPop/sprites/fantasy_lion.png",
+      "webp": "BalloonPop/sprites/fantasy_lion.webp",
+      "size": [
+        75,
+        104
+      ]
+    },
+    "BalloonPop/fantasy_penguin": {
+      "png": "BalloonPop/sprites/fantasy_penguin.png",
+      "webp": "BalloonPop/sprites/fantasy_penguin.webp",
+      "size": [
+        73,
+        107
+      ]
+    },
+    "BalloonPop/special_bomb": {
+      "png": "BalloonPop/sprites/special_bomb.png",
+      "webp": "BalloonPop/sprites/special_bomb.webp",
+      "size": [
+        72,
+        98
+      ]
+    },
+    "BalloonPop/special_star": {
+      "png": "BalloonPop/sprites/special_star.png",
+      "webp": "BalloonPop/sprites/special_star.webp",
+      "size": [
+        79,
+        98
+      ]
+    },
+    "BalloonPop/special_rainbow": {
+      "png": "BalloonPop/sprites/special_rainbow.png",
+      "webp": "BalloonPop/sprites/special_rainbow.webp",
+      "size": [
+        77,
+        98
+      ]
+    },
+    "BalloonPop/special_polka": {
+      "png": "BalloonPop/sprites/special_polka.png",
+      "webp": "BalloonPop/sprites/special_polka.webp",
+      "size": [
+        75,
+        98
+      ]
+    },
+    "BalloonPop/special_heart": {
+      "png": "BalloonPop/sprites/special_heart.png",
+      "webp": "BalloonPop/sprites/special_heart.webp",
+      "size": [
+        73,
+        91
+      ]
+    },
+    "FruitSlice/fruit_watermelon": {
+      "png": "FruitSlice/sprites/fruit_watermelon.png",
+      "webp": "FruitSlice/sprites/fruit_watermelon.webp",
+      "size": [
+        78,
+        89
+      ]
+    },
+    "FruitSlice/fruit_strawberry": {
+      "png": "FruitSlice/sprites/fruit_strawberry.png",
+      "webp": "FruitSlice/sprites/fruit_strawberry.webp",
+      "size": [
+        78,
+        89
+      ]
+    },
+    "FruitSlice/fruit_pineapple": {
+      "png": "FruitSlice/sprites/fruit_pineapple.png",
+      "webp": "FruitSlice/sprites/fruit_pineapple.webp",
+      "size": [
+        78,
+        91
+      ]
+    },
+    "FruitSlice/fruit_orange": {
+      "png": "FruitSlice/sprites/fruit_orange.png",
+      "webp": "FruitSlice/sprites/fruit_orange.webp",
+      "size": [
+        78,
+        85
+      ]
+    },
+    "FruitSlice/fruit_apple": {
+      "png": "FruitSlice/sprites/fruit_apple.png",
+      "webp": "FruitSlice/sprites/fruit_apple.webp",
+      "size": [
+        77,
+        92
+      ]
+    },
+    "FruitSlice/fruit_banana": {
+      "png": "FruitSlice/sprites/fruit_banana.png",
+      "webp": "FruitSlice/sprites/fruit_banana.webp",
+      "size": [
+        79,
+        78
+      ]
+    },
+    "FruitSlice/fruit_kiwi": {
+      "png": "FruitSlice/sprites/fruit_kiwi.png",
+      "webp": "FruitSlice/sprites/fruit_kiwi.webp",
+      "size": [
+        80,
+        74
+      ]
+    },
+    "FruitSlice/fruit_grapes": {
+      "png": "FruitSlice/sprites/fruit_grapes.png",
+      "webp": "FruitSlice/sprites/fruit_grapes.webp",
+      "size": [
+        80,
+        84
+      ]
+    },
+    "FruitSlice/fruit_mango": {
+      "png": "FruitSlice/sprites/fruit_mango.png",
+      "webp": "FruitSlice/sprites/fruit_mango.webp",
+      "size": [
+        80,
+        82
+      ]
+    },
+    "FruitSlice/fruit_coconut": {
+      "png": "FruitSlice/sprites/fruit_coconut.png",
+      "webp": "FruitSlice/sprites/fruit_coconut.webp",
+      "size": [
+        76,
+        91
+      ]
+    },
+    "FruitSlice/slice_1": {
+      "png": "FruitSlice/sprites/slice_1.png",
+      "webp": "FruitSlice/sprites/slice_1.webp",
+      "size": [
+        75,
+        69
+      ]
+    },
+    "FruitSlice/slice_2": {
+      "png": "FruitSlice/sprites/slice_2.png",
+      "webp": "FruitSlice/sprites/slice_2.webp",
+      "size": [
+        72,
+        71
+      ]
+    },
+    "FruitSlice/slice_3": {
+      "png": "FruitSlice/sprites/slice_3.png",
+      "webp": "FruitSlice/sprites/slice_3.webp",
+      "size": [
+        78,
+        71
+      ]
+    },
+    "FruitSlice/slice_4": {
+      "png": "FruitSlice/sprites/slice_4.png",
+      "webp": "FruitSlice/sprites/slice_4.webp",
+      "size": [
+        77,
+        78
+      ]
+    },
+    "FruitSlice/slice_5": {
+      "png": "FruitSlice/sprites/slice_5.png",
+      "webp": "FruitSlice/sprites/slice_5.webp",
+      "size": [
+        77,
+        78
+      ]
+    },
+    "FruitSlice/splash_1": {
+      "png": "FruitSlice/sprites/splash_1.png",
+      "webp": "FruitSlice/sprites/splash_1.webp",
+      "size": [
+        83,
+        56
+      ]
+    },
+    "FruitSlice/splash_2": {
+      "png": "FruitSlice/sprites/splash_2.png",
+      "webp": "FruitSlice/sprites/splash_2.webp",
+      "size": [
+        90,
+        62
+      ]
+    },
+    "FruitSlice/splash_3": {
+      "png": "FruitSlice/sprites/splash_3.png",
+      "webp": "FruitSlice/sprites/splash_3.webp",
+      "size": [
+        103,
+        62
+      ]
+    },
+    "WhackAMole/mole_1": {
+      "png": "WhackAMole/sprites/mole_1.png",
+      "webp": "WhackAMole/sprites/mole_1.webp",
+      "size": [
+        125,
+        114
+      ]
+    },
+    "WhackAMole/mole_2": {
+      "png": "WhackAMole/sprites/mole_2.png",
+      "webp": "WhackAMole/sprites/mole_2.webp",
+      "size": [
+        125,
+        113
+      ]
+    },
+    "WhackAMole/mole_3": {
+      "png": "WhackAMole/sprites/mole_3.png",
+      "webp": "WhackAMole/sprites/mole_3.webp",
+      "size": [
+        125,
+        114
+      ]
+    },
+    "WhackAMole/mole_4": {
+      "png": "WhackAMole/sprites/mole_4.png",
+      "webp": "WhackAMole/sprites/mole_4.webp",
+      "size": [
+        125,
+        117
+      ]
+    },
+    "WhackAMole/mole_5": {
+      "png": "WhackAMole/sprites/mole_5.png",
+      "webp": "WhackAMole/sprites/mole_5.webp",
+      "size": [
+        115,
+        116
+      ]
+    },
+    "WhackAMole/mole_6": {
+      "png": "WhackAMole/sprites/mole_6.png",
+      "webp": "WhackAMole/sprites/mole_6.webp",
+      "size": [
+        122,
+        119
+      ]
+    },
+    "WhackAMole/emerge_1": {
+      "png": "WhackAMole/sprites/emerge_1.png",
+      "webp": "WhackAMole/sprites/emerge_1.webp",
+      "size": [
+        71,
+        73
+      ]
+    },
+    "WhackAMole/emerge_2": {
+      "png": "WhackAMole/sprites/emerge_2.png",
+      "webp": "WhackAMole/sprites/emerge_2.webp",
+      "size": [
+        64,
+        33
+      ]
+    },
+    "WhackAMole/emerge_3": {
+      "png": "WhackAMole/sprites/emerge_3.png",
+      "webp": "WhackAMole/sprites/emerge_3.webp",
+      "size": [
+        69,
+        46
+      ]
+    },
+    "WhackAMole/emerge_4": {
+      "png": "WhackAMole/sprites/emerge_4.png",
+      "webp": "WhackAMole/sprites/emerge_4.webp",
+      "size": [
+        71,
+        63
+      ]
+    },
+    "WhackAMole/emerge_5": {
+      "png": "WhackAMole/sprites/emerge_5.png",
+      "webp": "WhackAMole/sprites/emerge_5.webp",
+      "size": [
+        70,
+        73
+      ]
+    },
+    "BubblePop/treasure_star": {
+      "png": "BubblePop/sprites/treasure_star.png",
+      "webp": "BubblePop/sprites/treasure_star.webp",
+      "size": [
+        107,
+        102
+      ]
+    },
+    "BubblePop/treasure_chest": {
+      "png": "BubblePop/sprites/treasure_chest.png",
+      "webp": "BubblePop/sprites/treasure_chest.webp",
+      "size": [
+        107,
+        102
+      ]
+    },
+    "BubblePop/treasure_pearl": {
+      "png": "BubblePop/sprites/treasure_pearl.png",
+      "webp": "BubblePop/sprites/treasure_pearl.webp",
+      "size": [
+        107,
+        102
+      ]
+    },
+    "BubblePop/sea_clownfish": {
+      "png": "BubblePop/sprites/sea_clownfish.png",
+      "webp": "BubblePop/sprites/sea_clownfish.webp",
+      "size": [
+        109,
+        82
+      ]
+    },
+    "BubblePop/sea_bluefish": {
+      "png": "BubblePop/sprites/sea_bluefish.png",
+      "webp": "BubblePop/sprites/sea_bluefish.webp",
+      "size": [
+        109,
+        87
+      ]
+    },
+    "BubblePop/sea_puffer": {
+      "png": "BubblePop/sprites/sea_puffer.png",
+      "webp": "BubblePop/sprites/sea_puffer.webp",
+      "size": [
+        109,
+        87
+      ]
+    },
+    "BubblePop/sea_seahorse": {
+      "png": "BubblePop/sprites/sea_seahorse.png",
+      "webp": "BubblePop/sprites/sea_seahorse.webp",
+      "size": [
+        86,
+        99
+      ]
+    },
+    "BubblePop/sea_octopus": {
+      "png": "BubblePop/sprites/sea_octopus.png",
+      "webp": "BubblePop/sprites/sea_octopus.webp",
+      "size": [
+        109,
+        101
+      ]
+    },
+    "BubblePop/sea_turtle": {
+      "png": "BubblePop/sprites/sea_turtle.png",
+      "webp": "BubblePop/sprites/sea_turtle.webp",
+      "size": [
+        109,
+        88
+      ]
+    },
+    "BubblePop/bubble_1": {
+      "png": "BubblePop/sprites/bubble_1.png",
+      "webp": "BubblePop/sprites/bubble_1.webp",
+      "size": [
+        74,
+        93
+      ]
+    },
+    "BubblePop/bubble_2": {
+      "png": "BubblePop/sprites/bubble_2.png",
+      "webp": "BubblePop/sprites/bubble_2.webp",
+      "size": [
+        74,
+        93
+      ]
+    },
+    "BubblePop/bubble_3": {
+      "png": "BubblePop/sprites/bubble_3.png",
+      "webp": "BubblePop/sprites/bubble_3.webp",
+      "size": [
+        74,
+        93
+      ]
+    },
+    "BubblePop/bubble_4": {
+      "png": "BubblePop/sprites/bubble_4.png",
+      "webp": "BubblePop/sprites/bubble_4.webp",
+      "size": [
+        74,
+        93
+      ]
+    },
+    "BubblePop/bubble_5": {
+      "png": "BubblePop/sprites/bubble_5.png",
+      "webp": "BubblePop/sprites/bubble_5.webp",
+      "size": [
+        68,
+        93
+      ]
+    },
+    "Shared/dragon_red": {
+      "png": "Shared/sprites/dragon_red.png",
+      "webp": "Shared/sprites/dragon_red.webp",
+      "size": [
+        135,
+        85
+      ]
+    },
+    "Shared/eagle": {
+      "png": "Shared/sprites/eagle.png",
+      "webp": "Shared/sprites/eagle.webp",
+      "size": [
+        115,
+        79
+      ]
+    },
+    "Shared/bird_blue": {
+      "png": "Shared/sprites/bird_blue.png",
+      "webp": "Shared/sprites/bird_blue.webp",
+      "size": [
+        96,
+        77
+      ]
+    },
+    "Shared/bird_green": {
+      "png": "Shared/sprites/bird_green.png",
+      "webp": "Shared/sprites/bird_green.webp",
+      "size": [
+        74,
+        69
+      ]
+    },
+    "Shared/hotair_balloon": {
+      "png": "Shared/sprites/hotair_balloon.png",
+      "webp": "Shared/sprites/hotair_balloon.webp",
+      "size": [
+        69,
+        91
+      ]
+    },
+    "Shared/kite": {
+      "png": "Shared/sprites/kite.png",
+      "webp": "Shared/sprites/kite.webp",
+      "size": [
+        85,
+        88
+      ]
+    },
+    "Shared/bird_frame_1": {
+      "png": "Shared/sprites/bird_frame_1.png",
+      "webp": "Shared/sprites/bird_frame_1.webp",
+      "size": [
+        72,
+        49
+      ]
+    },
+    "Shared/bird_frame_2": {
+      "png": "Shared/sprites/bird_frame_2.png",
+      "webp": "Shared/sprites/bird_frame_2.webp",
+      "size": [
+        72,
+        49
+      ]
+    },
+    "Shared/bird_frame_3": {
+      "png": "Shared/sprites/bird_frame_3.png",
+      "webp": "Shared/sprites/bird_frame_3.webp",
+      "size": [
+        72,
+        52
+      ]
+    },
+    "Shared/bird_frame_4": {
+      "png": "Shared/sprites/bird_frame_4.png",
+      "webp": "Shared/sprites/bird_frame_4.webp",
+      "size": [
+        72,
+        52
+      ]
+    },
+    "Shared/dragon_frame_1": {
+      "png": "Shared/sprites/dragon_frame_1.png",
+      "webp": "Shared/sprites/dragon_frame_1.webp",
+      "size": [
+        57,
+        44
+      ]
+    },
+    "Shared/dragon_frame_2": {
+      "png": "Shared/sprites/dragon_frame_2.png",
+      "webp": "Shared/sprites/dragon_frame_2.webp",
+      "size": [
+        61,
+        40
+      ]
+    },
+    "Shared/dragon_frame_3": {
+      "png": "Shared/sprites/dragon_frame_3.png",
+      "webp": "Shared/sprites/dragon_frame_3.webp",
+      "size": [
+        58,
+        40
+      ]
+    },
+    "Shared/dragon_frame_4": {
+      "png": "Shared/sprites/dragon_frame_4.png",
+      "webp": "Shared/sprites/dragon_frame_4.webp",
+      "size": [
+        60,
+        41
+      ]
+    },
+    "Shared/dragon_frame_5": {
+      "png": "Shared/sprites/dragon_frame_5.png",
+      "webp": "Shared/sprites/dragon_frame_5.webp",
+      "size": [
+        61,
+        49
+      ]
+    },
+    "Shared/cloud_1": {
+      "png": "Shared/sprites/cloud_1.png",
+      "webp": "Shared/sprites/cloud_1.webp",
+      "size": [
+        148,
+        69
+      ]
+    },
+    "Shared/cloud_2": {
+      "png": "Shared/sprites/cloud_2.png",
+      "webp": "Shared/sprites/cloud_2.webp",
+      "size": [
+        148,
+        69
+      ]
+    },
+    "Shared/cloud_3": {
+      "png": "Shared/sprites/cloud_3.png",
+      "webp": "Shared/sprites/cloud_3.webp",
+      "size": [
+        148,
+        69
+      ]
+    },
+    "Shared/cloud_4": {
+      "png": "Shared/sprites/cloud_4.png",
+      "webp": "Shared/sprites/cloud_4.webp",
+      "size": [
+        148,
+        69
+      ]
+    },
+    "Shared/explosion_1": {
+      "png": "Shared/sprites/explosion_1.png",
+      "webp": "Shared/sprites/explosion_1.webp",
+      "size": [
+        95,
+        110
+      ]
+    },
+    "Shared/explosion_2": {
+      "png": "Shared/sprites/explosion_2.png",
+      "webp": "Shared/sprites/explosion_2.webp",
+      "size": [
+        95,
+        110
+      ]
+    },
+    "Shared/explosion_3": {
+      "png": "Shared/sprites/explosion_3.png",
+      "webp": "Shared/sprites/explosion_3.webp",
+      "size": [
+        95,
+        106
+      ]
+    },
+    "Shared/explosion_4": {
+      "png": "Shared/sprites/explosion_4.png",
+      "webp": "Shared/sprites/explosion_4.webp",
+      "size": [
+        95,
+        110
+      ]
+    },
+    "Shared/explosion_5": {
+      "png": "Shared/sprites/explosion_5.png",
+      "webp": "Shared/sprites/explosion_5.webp",
+      "size": [
+        93,
+        110
+      ]
+    },
+    "Shared/pop_1": {
+      "png": "Shared/sprites/pop_1.png",
+      "webp": "Shared/sprites/pop_1.webp",
+      "size": [
+        105,
+        110
+      ]
+    },
+    "Shared/pop_2": {
+      "png": "Shared/sprites/pop_2.png",
+      "webp": "Shared/sprites/pop_2.webp",
+      "size": [
+        106,
+        97
+      ]
+    },
+    "Shared/pop_3": {
+      "png": "Shared/sprites/pop_3.png",
+      "webp": "Shared/sprites/pop_3.webp",
+      "size": [
+        106,
+        98
+      ]
+    },
+    "Shared/pop_4": {
+      "png": "Shared/sprites/pop_4.png",
+      "webp": "Shared/sprites/pop_4.webp",
+      "size": [
+        106,
+        110
+      ]
+    }
+  },
+  "animations": {
+    "BalloonPop/animal_cat": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BalloonPop/animations/animal_cat/00.webp",
+        "BalloonPop/animations/animal_cat/01.webp",
+        "BalloonPop/animations/animal_cat/02.webp",
+        "BalloonPop/animations/animal_cat/03.webp",
+        "BalloonPop/animations/animal_cat/04.webp",
+        "BalloonPop/animations/animal_cat/05.webp",
+        "BalloonPop/animations/animal_cat/06.webp",
+        "BalloonPop/animations/animal_cat/07.webp"
+      ]
+    },
+    "BalloonPop/animal_dog": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BalloonPop/animations/animal_dog/00.webp",
+        "BalloonPop/animations/animal_dog/01.webp",
+        "BalloonPop/animations/animal_dog/02.webp",
+        "BalloonPop/animations/animal_dog/03.webp",
+        "BalloonPop/animations/animal_dog/04.webp",
+        "BalloonPop/animations/animal_dog/05.webp",
+        "BalloonPop/animations/animal_dog/06.webp",
+        "BalloonPop/animations/animal_dog/07.webp"
+      ]
+    },
+    "BalloonPop/animal_bunny": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BalloonPop/animations/animal_bunny/00.webp",
+        "BalloonPop/animations/animal_bunny/01.webp",
+        "BalloonPop/animations/animal_bunny/02.webp",
+        "BalloonPop/animations/animal_bunny/03.webp",
+        "BalloonPop/animations/animal_bunny/04.webp",
+        "BalloonPop/animations/animal_bunny/05.webp",
+        "BalloonPop/animations/animal_bunny/06.webp",
+        "BalloonPop/animations/animal_bunny/07.webp"
+      ]
+    },
+    "BalloonPop/animal_panda": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BalloonPop/animations/animal_panda/00.webp",
+        "BalloonPop/animations/animal_panda/01.webp",
+        "BalloonPop/animations/animal_panda/02.webp",
+        "BalloonPop/animations/animal_panda/03.webp",
+        "BalloonPop/animations/animal_panda/04.webp",
+        "BalloonPop/animations/animal_panda/05.webp",
+        "BalloonPop/animations/animal_panda/06.webp",
+        "BalloonPop/animations/animal_panda/07.webp"
+      ]
+    },
+    "BalloonPop/animal_chick": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BalloonPop/animations/animal_chick/00.webp",
+        "BalloonPop/animations/animal_chick/01.webp",
+        "BalloonPop/animations/animal_chick/02.webp",
+        "BalloonPop/animations/animal_chick/03.webp",
+        "BalloonPop/animations/animal_chick/04.webp",
+        "BalloonPop/animations/animal_chick/05.webp",
+        "BalloonPop/animations/animal_chick/06.webp",
+        "BalloonPop/animations/animal_chick/07.webp"
+      ]
+    },
+    "BalloonPop/fantasy_unicorn": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BalloonPop/animations/fantasy_unicorn/00.webp",
+        "BalloonPop/animations/fantasy_unicorn/01.webp",
+        "BalloonPop/animations/fantasy_unicorn/02.webp",
+        "BalloonPop/animations/fantasy_unicorn/03.webp",
+        "BalloonPop/animations/fantasy_unicorn/04.webp",
+        "BalloonPop/animations/fantasy_unicorn/05.webp",
+        "BalloonPop/animations/fantasy_unicorn/06.webp",
+        "BalloonPop/animations/fantasy_unicorn/07.webp"
+      ]
+    },
+    "BalloonPop/fantasy_dragon": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BalloonPop/animations/fantasy_dragon/00.webp",
+        "BalloonPop/animations/fantasy_dragon/01.webp",
+        "BalloonPop/animations/fantasy_dragon/02.webp",
+        "BalloonPop/animations/fantasy_dragon/03.webp",
+        "BalloonPop/animations/fantasy_dragon/04.webp",
+        "BalloonPop/animations/fantasy_dragon/05.webp",
+        "BalloonPop/animations/fantasy_dragon/06.webp",
+        "BalloonPop/animations/fantasy_dragon/07.webp"
+      ]
+    },
+    "BalloonPop/fantasy_monkey": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BalloonPop/animations/fantasy_monkey/00.webp",
+        "BalloonPop/animations/fantasy_monkey/01.webp",
+        "BalloonPop/animations/fantasy_monkey/02.webp",
+        "BalloonPop/animations/fantasy_monkey/03.webp",
+        "BalloonPop/animations/fantasy_monkey/04.webp",
+        "BalloonPop/animations/fantasy_monkey/05.webp",
+        "BalloonPop/animations/fantasy_monkey/06.webp",
+        "BalloonPop/animations/fantasy_monkey/07.webp"
+      ]
+    },
+    "BalloonPop/fantasy_lion": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BalloonPop/animations/fantasy_lion/00.webp",
+        "BalloonPop/animations/fantasy_lion/01.webp",
+        "BalloonPop/animations/fantasy_lion/02.webp",
+        "BalloonPop/animations/fantasy_lion/03.webp",
+        "BalloonPop/animations/fantasy_lion/04.webp",
+        "BalloonPop/animations/fantasy_lion/05.webp",
+        "BalloonPop/animations/fantasy_lion/06.webp",
+        "BalloonPop/animations/fantasy_lion/07.webp"
+      ]
+    },
+    "BalloonPop/fantasy_penguin": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BalloonPop/animations/fantasy_penguin/00.webp",
+        "BalloonPop/animations/fantasy_penguin/01.webp",
+        "BalloonPop/animations/fantasy_penguin/02.webp",
+        "BalloonPop/animations/fantasy_penguin/03.webp",
+        "BalloonPop/animations/fantasy_penguin/04.webp",
+        "BalloonPop/animations/fantasy_penguin/05.webp",
+        "BalloonPop/animations/fantasy_penguin/06.webp",
+        "BalloonPop/animations/fantasy_penguin/07.webp"
+      ]
+    },
+    "FruitSlice/fruit_watermelon": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "FruitSlice/animations/fruit_watermelon/00.webp",
+        "FruitSlice/animations/fruit_watermelon/01.webp",
+        "FruitSlice/animations/fruit_watermelon/02.webp",
+        "FruitSlice/animations/fruit_watermelon/03.webp",
+        "FruitSlice/animations/fruit_watermelon/04.webp",
+        "FruitSlice/animations/fruit_watermelon/05.webp",
+        "FruitSlice/animations/fruit_watermelon/06.webp",
+        "FruitSlice/animations/fruit_watermelon/07.webp"
+      ]
+    },
+    "FruitSlice/fruit_strawberry": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "FruitSlice/animations/fruit_strawberry/00.webp",
+        "FruitSlice/animations/fruit_strawberry/01.webp",
+        "FruitSlice/animations/fruit_strawberry/02.webp",
+        "FruitSlice/animations/fruit_strawberry/03.webp",
+        "FruitSlice/animations/fruit_strawberry/04.webp",
+        "FruitSlice/animations/fruit_strawberry/05.webp",
+        "FruitSlice/animations/fruit_strawberry/06.webp",
+        "FruitSlice/animations/fruit_strawberry/07.webp"
+      ]
+    },
+    "FruitSlice/fruit_pineapple": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "FruitSlice/animations/fruit_pineapple/00.webp",
+        "FruitSlice/animations/fruit_pineapple/01.webp",
+        "FruitSlice/animations/fruit_pineapple/02.webp",
+        "FruitSlice/animations/fruit_pineapple/03.webp",
+        "FruitSlice/animations/fruit_pineapple/04.webp",
+        "FruitSlice/animations/fruit_pineapple/05.webp",
+        "FruitSlice/animations/fruit_pineapple/06.webp",
+        "FruitSlice/animations/fruit_pineapple/07.webp"
+      ]
+    },
+    "FruitSlice/fruit_orange": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "FruitSlice/animations/fruit_orange/00.webp",
+        "FruitSlice/animations/fruit_orange/01.webp",
+        "FruitSlice/animations/fruit_orange/02.webp",
+        "FruitSlice/animations/fruit_orange/03.webp",
+        "FruitSlice/animations/fruit_orange/04.webp",
+        "FruitSlice/animations/fruit_orange/05.webp",
+        "FruitSlice/animations/fruit_orange/06.webp",
+        "FruitSlice/animations/fruit_orange/07.webp"
+      ]
+    },
+    "FruitSlice/fruit_apple": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "FruitSlice/animations/fruit_apple/00.webp",
+        "FruitSlice/animations/fruit_apple/01.webp",
+        "FruitSlice/animations/fruit_apple/02.webp",
+        "FruitSlice/animations/fruit_apple/03.webp",
+        "FruitSlice/animations/fruit_apple/04.webp",
+        "FruitSlice/animations/fruit_apple/05.webp",
+        "FruitSlice/animations/fruit_apple/06.webp",
+        "FruitSlice/animations/fruit_apple/07.webp"
+      ]
+    },
+    "FruitSlice/fruit_banana": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "FruitSlice/animations/fruit_banana/00.webp",
+        "FruitSlice/animations/fruit_banana/01.webp",
+        "FruitSlice/animations/fruit_banana/02.webp",
+        "FruitSlice/animations/fruit_banana/03.webp",
+        "FruitSlice/animations/fruit_banana/04.webp",
+        "FruitSlice/animations/fruit_banana/05.webp",
+        "FruitSlice/animations/fruit_banana/06.webp",
+        "FruitSlice/animations/fruit_banana/07.webp"
+      ]
+    },
+    "FruitSlice/fruit_kiwi": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "FruitSlice/animations/fruit_kiwi/00.webp",
+        "FruitSlice/animations/fruit_kiwi/01.webp",
+        "FruitSlice/animations/fruit_kiwi/02.webp",
+        "FruitSlice/animations/fruit_kiwi/03.webp",
+        "FruitSlice/animations/fruit_kiwi/04.webp",
+        "FruitSlice/animations/fruit_kiwi/05.webp",
+        "FruitSlice/animations/fruit_kiwi/06.webp",
+        "FruitSlice/animations/fruit_kiwi/07.webp"
+      ]
+    },
+    "FruitSlice/fruit_grapes": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "FruitSlice/animations/fruit_grapes/00.webp",
+        "FruitSlice/animations/fruit_grapes/01.webp",
+        "FruitSlice/animations/fruit_grapes/02.webp",
+        "FruitSlice/animations/fruit_grapes/03.webp",
+        "FruitSlice/animations/fruit_grapes/04.webp",
+        "FruitSlice/animations/fruit_grapes/05.webp",
+        "FruitSlice/animations/fruit_grapes/06.webp",
+        "FruitSlice/animations/fruit_grapes/07.webp"
+      ]
+    },
+    "FruitSlice/fruit_mango": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "FruitSlice/animations/fruit_mango/00.webp",
+        "FruitSlice/animations/fruit_mango/01.webp",
+        "FruitSlice/animations/fruit_mango/02.webp",
+        "FruitSlice/animations/fruit_mango/03.webp",
+        "FruitSlice/animations/fruit_mango/04.webp",
+        "FruitSlice/animations/fruit_mango/05.webp",
+        "FruitSlice/animations/fruit_mango/06.webp",
+        "FruitSlice/animations/fruit_mango/07.webp"
+      ]
+    },
+    "FruitSlice/fruit_coconut": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "FruitSlice/animations/fruit_coconut/00.webp",
+        "FruitSlice/animations/fruit_coconut/01.webp",
+        "FruitSlice/animations/fruit_coconut/02.webp",
+        "FruitSlice/animations/fruit_coconut/03.webp",
+        "FruitSlice/animations/fruit_coconut/04.webp",
+        "FruitSlice/animations/fruit_coconut/05.webp",
+        "FruitSlice/animations/fruit_coconut/06.webp",
+        "FruitSlice/animations/fruit_coconut/07.webp"
+      ]
+    },
+    "WhackAMole/mole_1": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "WhackAMole/animations/mole_1/00.webp",
+        "WhackAMole/animations/mole_1/01.webp",
+        "WhackAMole/animations/mole_1/02.webp",
+        "WhackAMole/animations/mole_1/03.webp",
+        "WhackAMole/animations/mole_1/04.webp",
+        "WhackAMole/animations/mole_1/05.webp",
+        "WhackAMole/animations/mole_1/06.webp",
+        "WhackAMole/animations/mole_1/07.webp"
+      ]
+    },
+    "WhackAMole/mole_2": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "WhackAMole/animations/mole_2/00.webp",
+        "WhackAMole/animations/mole_2/01.webp",
+        "WhackAMole/animations/mole_2/02.webp",
+        "WhackAMole/animations/mole_2/03.webp",
+        "WhackAMole/animations/mole_2/04.webp",
+        "WhackAMole/animations/mole_2/05.webp",
+        "WhackAMole/animations/mole_2/06.webp",
+        "WhackAMole/animations/mole_2/07.webp"
+      ]
+    },
+    "WhackAMole/mole_3": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "WhackAMole/animations/mole_3/00.webp",
+        "WhackAMole/animations/mole_3/01.webp",
+        "WhackAMole/animations/mole_3/02.webp",
+        "WhackAMole/animations/mole_3/03.webp",
+        "WhackAMole/animations/mole_3/04.webp",
+        "WhackAMole/animations/mole_3/05.webp",
+        "WhackAMole/animations/mole_3/06.webp",
+        "WhackAMole/animations/mole_3/07.webp"
+      ]
+    },
+    "WhackAMole/mole_4": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "WhackAMole/animations/mole_4/00.webp",
+        "WhackAMole/animations/mole_4/01.webp",
+        "WhackAMole/animations/mole_4/02.webp",
+        "WhackAMole/animations/mole_4/03.webp",
+        "WhackAMole/animations/mole_4/04.webp",
+        "WhackAMole/animations/mole_4/05.webp",
+        "WhackAMole/animations/mole_4/06.webp",
+        "WhackAMole/animations/mole_4/07.webp"
+      ]
+    },
+    "WhackAMole/mole_5": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "WhackAMole/animations/mole_5/00.webp",
+        "WhackAMole/animations/mole_5/01.webp",
+        "WhackAMole/animations/mole_5/02.webp",
+        "WhackAMole/animations/mole_5/03.webp",
+        "WhackAMole/animations/mole_5/04.webp",
+        "WhackAMole/animations/mole_5/05.webp",
+        "WhackAMole/animations/mole_5/06.webp",
+        "WhackAMole/animations/mole_5/07.webp"
+      ]
+    },
+    "WhackAMole/mole_6": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "WhackAMole/animations/mole_6/00.webp",
+        "WhackAMole/animations/mole_6/01.webp",
+        "WhackAMole/animations/mole_6/02.webp",
+        "WhackAMole/animations/mole_6/03.webp",
+        "WhackAMole/animations/mole_6/04.webp",
+        "WhackAMole/animations/mole_6/05.webp",
+        "WhackAMole/animations/mole_6/06.webp",
+        "WhackAMole/animations/mole_6/07.webp"
+      ]
+    },
+    "BubblePop/sea_clownfish": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BubblePop/animations/sea_clownfish/00.webp",
+        "BubblePop/animations/sea_clownfish/01.webp",
+        "BubblePop/animations/sea_clownfish/02.webp",
+        "BubblePop/animations/sea_clownfish/03.webp",
+        "BubblePop/animations/sea_clownfish/04.webp",
+        "BubblePop/animations/sea_clownfish/05.webp",
+        "BubblePop/animations/sea_clownfish/06.webp",
+        "BubblePop/animations/sea_clownfish/07.webp"
+      ]
+    },
+    "BubblePop/sea_bluefish": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BubblePop/animations/sea_bluefish/00.webp",
+        "BubblePop/animations/sea_bluefish/01.webp",
+        "BubblePop/animations/sea_bluefish/02.webp",
+        "BubblePop/animations/sea_bluefish/03.webp",
+        "BubblePop/animations/sea_bluefish/04.webp",
+        "BubblePop/animations/sea_bluefish/05.webp",
+        "BubblePop/animations/sea_bluefish/06.webp",
+        "BubblePop/animations/sea_bluefish/07.webp"
+      ]
+    },
+    "BubblePop/sea_puffer": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BubblePop/animations/sea_puffer/00.webp",
+        "BubblePop/animations/sea_puffer/01.webp",
+        "BubblePop/animations/sea_puffer/02.webp",
+        "BubblePop/animations/sea_puffer/03.webp",
+        "BubblePop/animations/sea_puffer/04.webp",
+        "BubblePop/animations/sea_puffer/05.webp",
+        "BubblePop/animations/sea_puffer/06.webp",
+        "BubblePop/animations/sea_puffer/07.webp"
+      ]
+    },
+    "BubblePop/sea_seahorse": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BubblePop/animations/sea_seahorse/00.webp",
+        "BubblePop/animations/sea_seahorse/01.webp",
+        "BubblePop/animations/sea_seahorse/02.webp",
+        "BubblePop/animations/sea_seahorse/03.webp",
+        "BubblePop/animations/sea_seahorse/04.webp",
+        "BubblePop/animations/sea_seahorse/05.webp",
+        "BubblePop/animations/sea_seahorse/06.webp",
+        "BubblePop/animations/sea_seahorse/07.webp"
+      ]
+    },
+    "BubblePop/sea_octopus": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BubblePop/animations/sea_octopus/00.webp",
+        "BubblePop/animations/sea_octopus/01.webp",
+        "BubblePop/animations/sea_octopus/02.webp",
+        "BubblePop/animations/sea_octopus/03.webp",
+        "BubblePop/animations/sea_octopus/04.webp",
+        "BubblePop/animations/sea_octopus/05.webp",
+        "BubblePop/animations/sea_octopus/06.webp",
+        "BubblePop/animations/sea_octopus/07.webp"
+      ]
+    },
+    "BubblePop/sea_turtle": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BubblePop/animations/sea_turtle/00.webp",
+        "BubblePop/animations/sea_turtle/01.webp",
+        "BubblePop/animations/sea_turtle/02.webp",
+        "BubblePop/animations/sea_turtle/03.webp",
+        "BubblePop/animations/sea_turtle/04.webp",
+        "BubblePop/animations/sea_turtle/05.webp",
+        "BubblePop/animations/sea_turtle/06.webp",
+        "BubblePop/animations/sea_turtle/07.webp"
+      ]
+    },
+    "BubblePop/bubble_1": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BubblePop/animations/bubble_1/00.webp",
+        "BubblePop/animations/bubble_1/01.webp",
+        "BubblePop/animations/bubble_1/02.webp",
+        "BubblePop/animations/bubble_1/03.webp",
+        "BubblePop/animations/bubble_1/04.webp",
+        "BubblePop/animations/bubble_1/05.webp",
+        "BubblePop/animations/bubble_1/06.webp",
+        "BubblePop/animations/bubble_1/07.webp"
+      ]
+    },
+    "BubblePop/bubble_2": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BubblePop/animations/bubble_2/00.webp",
+        "BubblePop/animations/bubble_2/01.webp",
+        "BubblePop/animations/bubble_2/02.webp",
+        "BubblePop/animations/bubble_2/03.webp",
+        "BubblePop/animations/bubble_2/04.webp",
+        "BubblePop/animations/bubble_2/05.webp",
+        "BubblePop/animations/bubble_2/06.webp",
+        "BubblePop/animations/bubble_2/07.webp"
+      ]
+    },
+    "BubblePop/bubble_3": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BubblePop/animations/bubble_3/00.webp",
+        "BubblePop/animations/bubble_3/01.webp",
+        "BubblePop/animations/bubble_3/02.webp",
+        "BubblePop/animations/bubble_3/03.webp",
+        "BubblePop/animations/bubble_3/04.webp",
+        "BubblePop/animations/bubble_3/05.webp",
+        "BubblePop/animations/bubble_3/06.webp",
+        "BubblePop/animations/bubble_3/07.webp"
+      ]
+    },
+    "BubblePop/bubble_4": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BubblePop/animations/bubble_4/00.webp",
+        "BubblePop/animations/bubble_4/01.webp",
+        "BubblePop/animations/bubble_4/02.webp",
+        "BubblePop/animations/bubble_4/03.webp",
+        "BubblePop/animations/bubble_4/04.webp",
+        "BubblePop/animations/bubble_4/05.webp",
+        "BubblePop/animations/bubble_4/06.webp",
+        "BubblePop/animations/bubble_4/07.webp"
+      ]
+    },
+    "BubblePop/bubble_5": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "BubblePop/animations/bubble_5/00.webp",
+        "BubblePop/animations/bubble_5/01.webp",
+        "BubblePop/animations/bubble_5/02.webp",
+        "BubblePop/animations/bubble_5/03.webp",
+        "BubblePop/animations/bubble_5/04.webp",
+        "BubblePop/animations/bubble_5/05.webp",
+        "BubblePop/animations/bubble_5/06.webp",
+        "BubblePop/animations/bubble_5/07.webp"
+      ]
+    },
+    "Shared/dragon_red": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "Shared/animations/dragon_red/00.webp",
+        "Shared/animations/dragon_red/01.webp",
+        "Shared/animations/dragon_red/02.webp",
+        "Shared/animations/dragon_red/03.webp",
+        "Shared/animations/dragon_red/04.webp",
+        "Shared/animations/dragon_red/05.webp",
+        "Shared/animations/dragon_red/06.webp",
+        "Shared/animations/dragon_red/07.webp"
+      ]
+    },
+    "Shared/eagle": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "Shared/animations/eagle/00.webp",
+        "Shared/animations/eagle/01.webp",
+        "Shared/animations/eagle/02.webp",
+        "Shared/animations/eagle/03.webp",
+        "Shared/animations/eagle/04.webp",
+        "Shared/animations/eagle/05.webp",
+        "Shared/animations/eagle/06.webp",
+        "Shared/animations/eagle/07.webp"
+      ]
+    },
+    "Shared/bird_blue": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "Shared/animations/bird_blue/00.webp",
+        "Shared/animations/bird_blue/01.webp",
+        "Shared/animations/bird_blue/02.webp",
+        "Shared/animations/bird_blue/03.webp",
+        "Shared/animations/bird_blue/04.webp",
+        "Shared/animations/bird_blue/05.webp",
+        "Shared/animations/bird_blue/06.webp",
+        "Shared/animations/bird_blue/07.webp"
+      ]
+    },
+    "Shared/bird_green": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "Shared/animations/bird_green/00.webp",
+        "Shared/animations/bird_green/01.webp",
+        "Shared/animations/bird_green/02.webp",
+        "Shared/animations/bird_green/03.webp",
+        "Shared/animations/bird_green/04.webp",
+        "Shared/animations/bird_green/05.webp",
+        "Shared/animations/bird_green/06.webp",
+        "Shared/animations/bird_green/07.webp"
+      ]
+    }
+  },
+  "notes": "Extracted from generated atlas; soft matte segmentation; verify edges on bright projection backgrounds.",
+  "backgrounds": {
+    "BalloonPop": "BalloonPop/background.webp",
+    "FruitSlice": "FruitSlice/background.webp",
+    "WhackAMole": "WhackAMole/background.webp",
+    "BubblePop": "BubblePop/background.webp"
+  }
+}

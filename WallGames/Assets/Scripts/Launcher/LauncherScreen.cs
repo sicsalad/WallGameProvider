@@ -12,7 +12,7 @@ namespace WallGames.Launcher
     {
         private const string FolderKey = "WallGames.TeamsFolder";
         private const string TeamKey = "WallGames.ActiveTeam";
-        [Serializable] private sealed class TeamData { public string name; public string[] players; public string[] activePlayers; }
+        [Serializable] private sealed class TeamData { public string name; public string[] players; public string[] activePlayers; public int[] colors; }
         private string folder;
         private string team;
         private TeamData data;
@@ -37,7 +37,8 @@ namespace WallGames.Launcher
                 else if (id == "select-team") button.onClick.AddListener(SelectTeam);
                 else if (id == "add-player") button.onClick.AddListener(AddPlayer);
                 else if (id == "toggle-player") button.onClick.AddListener(TogglePlayer);
-            }
+                else if (id == "set-player-color") button.onClick.AddListener(SetPlayerColor);
+}
             status = FindText("Status");
             Refresh();
         }
@@ -73,7 +74,10 @@ namespace WallGames.Launcher
                 }
                 if (data.players == null) data.players = Array.Empty<string>();
                 if (data.activePlayers == null) data.activePlayers = Array.Empty<string>();
-            }
+                var colors = new int[data.players.Length];
+                for (int i=0;i<colors.Length;i++) colors[i]=data.colors != null && i<data.colors.Length ? data.colors[i] : i%100;
+                data.colors=colors;
+}
             catch (Exception ex) { Debug.LogWarning("[WallGames] " + ex.Message); }
         }
         private void SaveTeam()
@@ -156,10 +160,22 @@ namespace WallGames.Launcher
             var names = new List<string>(data.players) { name };
             var active = new List<string>(data.activePlayers) { name };
             data.players = names.ToArray();
+            var colors = new List<int>(data.colors ?? Array.Empty<int>()) { (data.players.Length-1)%100 };
+            data.colors = colors.ToArray();
             data.activePlayers = active.ToArray();
             SaveTeam();
             input.text = "";
             Refresh();
+        }
+        private void SetPlayerColor()
+        {
+            var input=FindInput("PlayerInput"); var colorInput=FindInput("ColorInput");
+            if(input==null || colorInput==null) return;
+            int index=Array.IndexOf(data.players,input.text.Trim());
+            if(index<0 || !int.TryParse(colorInput.text,out int color) || color<1 || color>100) { SetStatus("Enter an existing player and color number 1–100."); return; }
+            if(data.colors==null || data.colors.Length!=data.players.Length) { data.colors=new int[data.players.Length];for(int i=0;i<data.colors.Length;i++)data.colors[i]=i%100; }
+            data.colors[index]=color-1; SaveTeam(); Refresh();
+            SetStatus(input.text+": "+WallGames.Games.BalloonPop3D.BalloonPalette.Name(color-1));
         }
         private void TogglePlayer()
         {

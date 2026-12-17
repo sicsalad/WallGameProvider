@@ -1,0 +1,118 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEditor;
+using WallGames.Games.BalloonPop3D;
+using WallGames.Core.Input;
+using WallGames.Core.Results;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+
+[InitializeOnLoad] internal static class PlayModeTestRunner
+{
+    private static int _frames,_step;
+    private static BalloonPop3DGame _game;
+    private static BalloonPop3DUI _ui;
+    private static WallHitBridge _bridge;
+    private static List<string> _logs=new List<string>();
+    private static List<string> _errors=new List<string>();
+    private static string _resultId;
+    private static double _pausedElapsed;
+    private static BalloonVisual _target;
+    private static double _start;
+    static PlayModeTestRunner()
+    {
+        string state=SessionState.GetString("PlayModeTest.State","Idle");
+        if(state=="WaitingForCompile") EditorApplication.delayCall+=()=>{SessionState.SetString("PlayModeTest.State","EnteringPlayMode");EditorApplication.isPlaying=true;};
+        else if(state=="EnteringPlayMode"||state=="InPlayMode")
+        {
+            if(EditorApplication.isPlaying) Begin();
+            else EditorApplication.playModeStateChanged+=OnMode;
+        }
+    }
+    private static void OnMode(PlayModeStateChange change) { if(change==PlayModeStateChange.EnteredPlayMode){EditorApplication.playModeStateChanged-=OnMode;Begin();} }
+    private static void Begin() { SessionState.SetString("PlayModeTest.State","InPlayMode");EditorApplication.update+=Tick;_start=EditorApplication.timeSinceStartup;Application.logMessageReceived+=CaptureError; }
+    private static void CaptureError(string msg,string stack,LogType type){if(type==LogType.Error||type==LogType.Exception)_errors.Add(msg);}
+    private static void Check(bool condition,string message){_logs.Add((condition?"PASS ":"FAIL ")+message);Debug.Log("[Test] "+_logs[_logs.Count-1]);if(!condition)throw new Exception(message);}
+    private static void Shot(string name){string path="Assets/Tests/BalloonPop3D/"+name+".png";Directory.CreateDirectory("Assets/Tests/BalloonPop3D");ScreenCapture.CaptureScreenshot(path);SessionState.SetString("PlayModeTest.ScreenshotPath",path);}
+    private static T Field<T>(UnityEngine.Object obj,string name)=> (T)obj.GetType().GetField(name,System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(obj);
+    private static void Call(UnityEngine.Object obj,string name)=>obj.GetType().GetMethod(name,System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).Invoke(obj,null);
+    private static UnityEngine.UI.Button Button(string id){foreach(var b in _ui.GetComponentsInChildren<UnityEngine.UI.Button>(true))if(b.name==id&&b.gameObject.activeInHierarchy)return b;throw new Exception("Button missing "+id);}
+    private static Vector2 Center(RectTransform rt)=>RectTransformUtility.WorldToScreenPoint(null,rt.position);
+    private static void Key(Key key,bool down){var kb=Keyboard.current;if(kb==null)kb=InputSystem.AddDevice<Keyboard>();using(StateEvent.From(kb,out var evt)){kb[key].WriteValueIntoEvent(down?1f:0f,evt);InputSystem.QueueEvent(evt);}}
+    private static void MouseClick(Vector2 point){var mouse=Mouse.current;if(mouse==null)mouse=InputSystem.AddDevice<Mouse>();InputSystem.QueueStateEvent(mouse,new MouseState{position=point,buttons=1});InputSystem.QueueStateEvent(mouse,new MouseState{position=point,buttons=0});}
+    private static BalloonVisual Spawn(float x,float y,int color,bool bomb=false,bool small=false,bool fast=false,float depth=4,int mascot=-1){return _game.Spawn(new BalloonSpawn{index=-10,color=color,x=x,speed=80,radius=45,phase=1,depth=depth,bomb=bomb,small=small,fast=fast,mascot=mascot},(870-y)/80);}
+    private static int _lastGameFrame=-1;
+    private static float _feedbackEnd;
+    private static void Tick()
+    {
+        if(EditorApplication.timeSinceStartup-_start>25) { Finish("Runtime suite watchdog: no completion within 25 seconds, game frame="+Time.frameCount+", stage="+_step);return; }
+        if(Time.frameCount==_lastGameFrame)return;
+        _lastGameFrame=Time.frameCount;
+        if(++_frames<12)return;
+        try
+        {
+            if(EditorApplication.timeSinceStartup-_start>25)throw new Exception("Runtime suite timeout at step "+_step);
+            switch(_step++)
+            {
+                case 0:
+                    foreach(var root in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects()){if(root.GetComponent<BalloonPop3DGame>()!=null)_game=root.GetComponent<BalloonPop3DGame>();if(root.GetComponent<BalloonPop3DUI>()!=null)_ui=root.GetComponent<BalloonPop3DUI>();}
+                    Check(_game!=null&&_ui!=null,"Scene controller and editable UI initialized");_bridge=_game.GetComponent<WallHitBridge>();Time.timeScale=0;
+                    _game.Settings.players.Clear();for(int i=0;i<100;i++)_game.Settings.players.Add(new BalloonPlayer{name="Player "+(i+1),color=i});Call(_ui,"RebuildRoster");Canvas.ForceUpdateCanvases();
+                    var content=Field<RectTransform>(_ui,"_rosterContent");Check(Field<List<GameObject>>(_ui,"_rows").Count==100,"All 100 team members displayed");Check(content.rect.height>5000,"Roster scroll content spans all 100 players");
+                    Field<UnityEngine.UI.InputField>(_ui,"_search").text="Player 100";int visible=0;foreach(Transform row in content)if(row.gameObject.activeSelf)visible++;Check(visible==1,"Search finds player 100");Field<UnityEngine.UI.InputField>(_ui,"_search").text="";
+                    Field<UnityEngine.UI.Slider>(_ui,"_size").value=31;Check(_game.Settings.size==155&&Field<UnityEngine.UI.Text>(_ui,"_sizeLabel").text.Contains("155%"),"Slider percentages update immediately in 5% steps");Field<UnityEngine.UI.Slider>(_ui,"_size").value=24;
+                    Check(_game.StartRound()=="","100 active unique colors accepted");Check(Field<List<UnityEngine.UI.Text>>(_ui,"_scores").Count==100,"HUD includes every one of 100 participants");_game.Setup();Shot("Setup100");break;
+                case 1:
+                    _game.Settings.players=new List<BalloonPlayer>{new BalloonPlayer{name="Ruby",color=0},new BalloonPlayer{name="Azure",color=1}};_game.Settings.duration=60;_game.Settings.cooperative=false;Call(_ui,"RebuildRoster");Canvas.ForceUpdateCanvases();
+                    var start=Center(Button("Start").GetComponent<RectTransform>());_bridge.SubmitNormalizedHit(new Vector2(start.x/Screen.width,1-start.y/Screen.height));Check(_game.State==BalloonRoundState.Playing,"EasyWall UI-first hit starts round");
+                    _game.Advance(14);Check(_game.SpawnCount==33,"2.4/s cadence after 14 seconds (33)");Shot("Gameplay");break;
+                case 2:
+                    _game.Setup();Check(_game.StartRound()=="","New round validation");
+                    var far=Spawn(640,400,1,false,false,false,6);var near=Spawn(640,400,0,false,true,true,2);
+                    var body=Field<MeshRenderer>(near,"_renderer");Check(body.sharedMaterial.GetColor("_BaseColor")==BalloonPalette.Color(0),"Balloon material faithfully represents assigned red");
+                    Check(body.GetComponent<MeshCollider>()!=null,"Target collider matches visible scaled mesh");
+                    var extra=Spawn(1050,300,98);Check(Field<MeshRenderer>(extra,"_renderer").sharedMaterial.GetColor("_BaseColor")==BalloonPalette.Color(98),"Color 99 has its own faithful 3D material");
+                    var point=(Vector2)Camera.main.WorldToScreenPoint(near.transform.position);_game.ProcessHit(point);
+                    Check(!near.gameObject.activeSelf&&far.gameObject.activeSelf,"Exact center ray hits nearest visible 3D balloon only");Check(_game.Players[0].points==5&&_game.Players[0].hits==1,"Small-fast balloon scores five to color owner");
+                    var markerRoot=Field<RectTransform>(_game,"_markerRoot");bool marker=false;foreach(Transform child in markerRoot)if(child.gameObject.activeSelf){Vector2 p=RectTransformUtility.WorldToScreenPoint(null,child.position);if(Vector2.Distance(p,point)<.1f)marker=true;}Check(marker,"Click X pixel-aligns with input");
+                    _game.Setup();_game.StartRound();var bomb=Spawn(640,400,0,true);var a=Spawn(700,400,0,false,true,false);var b=Spawn(600,420,1,false,false,true);var noChain=Spawn(650,400,1,true);var outside=Spawn(1000,400,1);_game.Pop(bomb);
+                    Check(_game.Players[0].points==3&&_game.Players[1].points==3,"Bomb scores ordinary balloons to respective color owners");Check(noChain.gameObject.activeSelf&&outside.gameObject.activeSelf,"Bomb does not chain and respects 240 logical-unit radius");
+                    _pausedElapsed=_game.Elapsed;Key(UnityEngine.InputSystem.Key.Space,true);break;
+                case 3: Check(_game.State==BalloonRoundState.Paused,"Space pauses");_game.Advance(10);Check(_game.Elapsed==_pausedElapsed,"Paused clock and spawning stop");Key(UnityEngine.InputSystem.Key.Space,false);break;
+                case 4: Key(UnityEngine.InputSystem.Key.Space,true);break;
+                case 5: Check(_game.State==BalloonRoundState.Playing,"Space resumes");Key(UnityEngine.InputSystem.Key.Space,false);_game.Setup();_game.StartRound();
+                    var moving=Spawn(1050,400,0);float oldY=moving.LogicalCenter.y;var oldRotation=Field<Transform>(moving,"_body").localRotation;_game.Advance(.5f);Check(moving.LogicalCenter.y<oldY&&Field<Transform>(moving,"_body").localRotation!=oldRotation,"Balloon rises and rotates in real 3D over time");
+                    _target=Spawn(800,400,1);MouseClick(Camera.main.WorldToScreenPoint(_target.transform.position));break;
+                case 6:
+                    Check(!_target.gameObject.activeSelf&&_game.Players[1].points==1,"New Input System mouse uses same accurate hit path");
+                    _target=Spawn(400,500,0,false,false,false,4,2);var pos=(Vector2)Camera.main.WorldToScreenPoint(_target.transform.position);_bridge.SubmitNormalizedHit(new Vector2(pos.x/Screen.width,1-pos.y/Screen.height));Check(!_target.gameObject.activeSelf&&_game.Players[0].points==1,"Normalized EasyWall hit scores without offset");
+                    _game.Setup();_game.StartRound();for(int i=0;i<60;i++)_game.Advance(1);Check(_game.State==BalloonRoundState.Results,"Duration ends automatically");Check(_game.SpawnCount==144,"Full 60-second round completes 144 deterministic spawns");Check(WallGamesResults.Last!=null&&WallGamesResults.Last.gameName=="Balloon Pop 3D","Native result submitted");_resultId=WallGamesResults.Last.id;Check(File.Exists(Path.Combine(WallGamesResults.Folder,_resultId+".json")),"Completed result persisted");Check(WallGamesResults.Last.players[0].placement==1&&WallGamesResults.Last.players[1].placement==1,"Equal scores share first placement");Shot("ResultsTie");break;
+                case 7:
+                    File.Delete(Path.Combine(WallGamesResults.Folder,_resultId+".json"));_resultId=null;
+                    _game.Setup();_game.Settings.cooperative=true;_game.StartRound();var coop=Spawn(640,400,7,false,true,true);_game.Pop(coop);Check(_game.SharedPoints==5&&_game.SharedHits==1&&_game.Players[0].points==0,"Cooperative points shared, not assigned to a player");
+                    _game.Setup();_game.Settings.cooperative=false;_game.Settings.players.RemoveAt(1);_game.StartRound();_game.Pop(Spawn(640,400,11));Check(_game.SharedPoints==1&&_game.Players[0].points==1,"Single-player random color credited to personal summary");
+                    _game.Setup();_game.Settings.players.Clear();Check(_game.StartRound().Contains("participant"),"Empty participation visibly validated");_game.Settings.players.Add(new BalloonPlayer{name="A",color=1});_game.Settings.players.Add(new BalloonPlayer{name="B",color=1});Check(_game.StartRound().Contains("unique"),"Duplicate competitive colors rejected");
+                    _game.Settings.players[1].color=2;_game.StartRound();_target=Spawn(800,400,2);var touchPoint=(Vector2)Camera.main.WorldToScreenPoint(_target.transform.position);var touch=Touchscreen.current;if(touch==null)touch=InputSystem.AddDevice<Touchscreen>();InputSystem.QueueStateEvent(touch,new TouchState{touchId=123,phase=UnityEngine.InputSystem.TouchPhase.Began,position=touchPoint});break;
+                case 8: Check(!_target.gameObject.activeSelf&&_game.Players[1].points==1,"Touchscreen input enters the same hit processing system");_game.ProcessHit(new Vector2(Screen.width*.7f,Screen.height*.5f));_feedbackEnd=Time.unscaledTime+1.8f;break;
+                case 9:
+                    if(Time.unscaledTime<_feedbackEnd){_step--;break;}
+                    bool anyMarker=false;foreach(Transform feedbackMarker in Field<RectTransform>(_game,"_markerRoot"))if(feedbackMarker.gameObject.activeSelf)anyMarker=true;Check(!anyMarker,"Click X fades and expires after 1.7 seconds");Key(UnityEngine.InputSystem.Key.Escape,true);break;
+                case 10:Debug.Log("[Test] Escape observed scene="+UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);break;
+                case 11: break;
+                case 12: Check(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name=="MainMenu","Escape returns to WallGames main menu (observed: "+UnityEngine.SceneManagement.SceneManager.GetActiveScene().name+")");Key(UnityEngine.InputSystem.Key.Escape,false);Finish(null);break;
+            }
+        }
+        catch(Exception ex){Finish(ex.ToString());}
+    }
+    private static void Finish(string error)
+    {
+        EditorApplication.update-=Tick;Application.logMessageReceived-=CaptureError;Time.timeScale=1;
+        if(_resultId!=null)File.Delete(Path.Combine(WallGamesResults.Folder,_resultId+".json"));
+        PlayerPrefs.SetString("WallGames.ActiveTeam",SessionState.GetString("BalloonTest.ActiveTeam",""));PlayerPrefs.SetString("WallGames.TeamsFolder",SessionState.GetString("BalloonTest.Folder",""));
+        string previous=SessionState.GetString("BalloonTest.Standalone","__MISSING__");if(previous=="__MISSING__")PlayerPrefs.DeleteKey("WallGames.BalloonPop3D.Standalone");else PlayerPrefs.SetString("WallGames.BalloonPop3D.Standalone",previous);PlayerPrefs.Save();
+        SessionState.SetString("PlayModeTest.Result",JsonUtility.ToJson(new Report{success=error==null&&_errors.Count==0,error=error,checks=_logs.ToArray(),errors=_errors.ToArray()}));SessionState.SetString("PlayModeTest.State","Done");EditorApplication.isPlaying=false;
+    }
+    [Serializable] private sealed class Report {public bool success;public string error;public string[] checks,errors;}
+}

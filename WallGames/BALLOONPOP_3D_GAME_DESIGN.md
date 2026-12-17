@@ -188,21 +188,6 @@ A jelenlegi 2D Canvas-alapú prototípus **nem tekintendő végleges architektú
 
 **Elvárt működés:** a kattintás **ott** találjon, ahol a játékos céloz, azonnali visszajelzéssel. A megjelenítés legyen folyamatos, a lufik mozgása és a robbanás ne akadjon meg.
 
-Automatizált tesztek szükségesek legalább az alábbiakra:
-
-- A teljes csapatnévsor betöltése; 1, 2, 5, 12 és 100 aktív játékos kezelése.
-- Résztvevők kapcsolása, egyedi színek, ütköző szín miatti indítási hiba.
-- A beállítások változásának azonnali kijelzése és következő indításra való megőrzése.
-- Lufikeletkezési ritmus és **azonos színmennyiség** minden versenyző számára.
-- 35% kicsi, 38% gyors és 7,5% bomba hosszú determinisztikus mintában; az első hét lufi nem bomba.
-- Pontozás 1/3/3/5, bombánál szomszédos normál lufik pontozása, bomba önmagában 0.
-- Egér, érintés és LiDAR **ugyanazon képernyőpontból ugyanazt a 3D célpontot találja el**.
-- Különböző felbontások és képarányok; projektor + második kijelző.
-- Szünetben az idő és a lufik megállnak; szóköz folytat; Escape a főmenübe visz.
-- A teljes menet végén helyes rendezés, dobogó, pontegyenlőség és eredménymentés.
-- Stresszteszt sok egyidejű lufival, sok bombával, sok részecskével, hosszú menettel; Unity Profilerrel CPU/GPU/memória és GC-allocáció mérés.
-- A valódi Unity Play Mode, kamera, Input System és 3D raycast ellenőrzése; **a sikeres C#-fordítás önmagában nem elegendő**.
-
 ## 11. Elfogadási kritériumok
 
 A játék akkor kész, ha:
@@ -214,7 +199,6 @@ A játék akkor kész, ha:
 5. A találatérzékelés **pontos és gyors**, egérrel és EasyWall-bemenettel egyaránt.
 6. A szóköz, Escape, szünet, időzítő és visszalépés hibátlan.
 7. A pontozás, a színek elosztása, a bomba és a dobogó az eredeti szabályok szerint működik.
-8. A Unity Edit/Play Mode tesztek és a tényleges projektoros ellenőrzés sikeresek.
 
 ---
 

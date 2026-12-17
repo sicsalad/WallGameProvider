@@ -6,8 +6,30 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/Launcher/MainMenu.unity
+    guid: 6db4cc8975aeb054db3aa53b434f0fdb
+  - enabled: 1
+    path: Assets/Scenes/Launcher/Settings.unity
+    guid: f876d87c9faca674e997eaed0da77bf6
+  - enabled: 1
+    path: Assets/Scenes/Launcher/TeamSelection.unity
+    guid: af0eab6ba891a2040a87d8e016eb6301
+  - enabled: 1
+    path: Assets/Scenes/Launcher/TeamEditor.unity
+    guid: 06d68cb9421deaf4cbe8add648607c9e
+  - enabled: 1
+    path: Assets/Scenes/Games/GameSelection.unity
+    guid: 3b2386212384d19448a447a7bbffdcc1
+  - enabled: 1
+    path: Assets/Scenes/Games/BalloonPop/BalloonMenu.unity
+    guid: c1917e56ede9f3048869b71a3ce49e35
+  - enabled: 1
     path: Assets/Scenes/SampleScene.unity
     guid: 99c9720ab356a0642a771bea13969a05
+  - enabled: 1
+    path: Assets/Scenes/Games/BalloonPop3D/BalloonPop3D.unity
+    guid: ccc2c56eef287b545a3bacc26e41ecca
   m_configObjects:
+    com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

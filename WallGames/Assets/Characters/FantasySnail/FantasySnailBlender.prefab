@@ -1,0 +1,218 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &4401200352000376914
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8472503490104013369}
+  - component: {fileID: 7585082009017769612}
+  - component: {fileID: 2090461753474485465}
+  - component: {fileID: 3249930085408285043}
+  - component: {fileID: 1985735407719640505}
+  m_Layer: 0
+  m_Name: FantasySnailBlender
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8472503490104013369
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4401200352000376914}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 25253884477556747}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &7585082009017769612
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4401200352000376914}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6cf23bdfb5cc447fa94f5a3b8c2c50a9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WallGames.Characters.FantasySnail
+  body: {fileID: 274802330125645398}
+  head: {fileID: 7065163128765699936}
+  leftStalk: {fileID: 5400489554735725281}
+  rightStalk: {fileID: 2563246252404640297}
+  shell: {fileID: 7002900865308780758}
+  leftPupil: {fileID: 2041253505663357869}
+  rightPupil: {fileID: 7274499007838699156}
+  animationSpeed: 1
+  crawlSpeed: 0.15
+  moveForward: 0
+  animateCrawling: 1
+  stretchAmount: 0.045
+  eyeSwayDegrees: 2
+  emotion: 0
+  demoExpressions: 1
+  expressionInterval: 5
+  expressionTransitionSpeed: 4
+--- !u!114 &2090461753474485465
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4401200352000376914}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e65e8fdd4134fb41adb85350c1a4447, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WallGames.Characters.SnailFaceTexture
+  happyMaterial: {fileID: 2100000, guid: f24ad7aacd409324ba4e8d0b70e2773a, type: 2}
+  sadMaterial: {fileID: 2100000, guid: c6a4c833b9e8b774d9fb419170958e67, type: 2}
+  surprisedMaterial: {fileID: 2100000, guid: 623e9437479949649a6d3f7c366c31b8, type: 2}
+--- !u!114 &3249930085408285043
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4401200352000376914}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 0}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WallGames.Core.Services.SnailServiceRegistration
+--- !u!114 &1985735407719640505
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4401200352000376914}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f2cc262471e114b4190315212de68431, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WallGames.Characters.SnailKeyboardController
+  enableKeyboard: 1
+  turnDegreesPerSecond: 130
+  movementSpeed: 1.2
+--- !u!1001 &563795732671672288
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 8472503490104013369}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7071067
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -741161619484720995, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 49997bcb2b05515479d3b719ef12d83f, type: 2}
+    - target: {fileID: 919132149155446097, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+      propertyPath: m_Name
+      value: FantasySnail
+      objectReference: {fileID: 0}
+    - target: {fileID: 2803062317985309660, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: f24ad7aacd409324ba4e8d0b70e2773a, type: 2}
+    - target: {fileID: 2803062317985309660, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+      propertyPath: 'm_Materials.Array.data[1]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 2eb2563d085d8d148ac6e59a26c434ad, type: 2}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+--- !u!4 &25253884477556747 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+  m_PrefabInstance: {fileID: 563795732671672288}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &274802330125645398 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8934215355621959242, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+  m_PrefabInstance: {fileID: 563795732671672288}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &2041253505663357869 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 1981860933480447053, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+  m_PrefabInstance: {fileID: 563795732671672288}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &2563246252404640297 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 2612505433367684553, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+  m_PrefabInstance: {fileID: 563795732671672288}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &5400489554735725281 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 5557835119751615745, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+  m_PrefabInstance: {fileID: 563795732671672288}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &7002900865308780758 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7420889852000323382, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+  m_PrefabInstance: {fileID: 563795732671672288}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &7065163128765699936 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7340728122284898432, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+  m_PrefabInstance: {fileID: 563795732671672288}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &7274499007838699156 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7144740309814907252, guid: 294a3f49625624045b0d40173f0bea9b, type: 3}
+  m_PrefabInstance: {fileID: 563795732671672288}
+  m_PrefabAsset: {fileID: 0}
