@@ -397,7 +397,7 @@ public partial class GameHostWindow : Window
         GameStatus.Text = "Leválasztva. A külső játék tovább fut, változatlan helyen.";
     }
 
-    private void TestExternalClick_Click(object sender, RoutedEventArgs e)
+    private async void TestExternalClick_Click(object sender, RoutedEventArgs e)
     {
         if (!_externalGame.IsRunning)
         {
@@ -406,7 +406,10 @@ public partial class GameHostWindow : Window
         }
         try
         {
-            var result = _externalGame.TestClick(.5, .5);
+            bool unity = IsUnityExternalGame();
+            bool sent = unity && await TrySendUnityHitAsync(.5, .5);
+            var result = sent ? "Unity teszt: középső találat elküldve a LiDAR Named Pipe csatornáján (a játék reakcióját ellenőrizd)."
+                : _externalGame.TestClick(.5, .5);
             InputTestStatus.Text = result;
             GameStatus.Text = result;
         }
@@ -616,11 +619,19 @@ public partial class GameHostWindow : Window
             Math.Max(1, (int)Math.Round(panel.ActualHeight)),
             _settings.PreviewMode, out x, out y);
     }
-    private void ExternalPreview_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private async void ExternalPreview_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         if (!_externalGame.IsRunning || !TryPreviewPoint(ExternalPreviewPanel,
             ExternalPreviewImage.Source as System.Windows.Media.Imaging.BitmapSource,
             e.GetPosition(ExternalPreviewPanel), out var x, out var y)) return;
+        // A Unity preview click is a discrete hit, exactly like a calibrated LiDAR impact.
+        // Do not also synthesize a Windows mouse click, or the balloon could be hit twice.
+        if (IsUnityExternalGame() && await TrySendUnityHitAsync(x, y))
+        {
+            InputTestStatus.Text = $"Előnézeti találat → Unity (LiDAR csatorna): {x:0.000}, {y:0.000}";
+            e.Handled = true;
+            return;
+        }
         _externalPreviewDragging = _externalGame.PointerClient(x, y, "down");
         if (_externalPreviewDragging) ExternalPreviewPanel.CaptureMouse();
         e.Handled = _externalPreviewDragging;
