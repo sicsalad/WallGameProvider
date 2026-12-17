@@ -22,6 +22,8 @@ namespace WallGames.Games.BalloonPop3D
         private readonly List<GameObject> _rows=new List<GameObject>();
         private readonly List<UnityEngine.UI.Text> _scores=new List<UnityEngine.UI.Text>();
         private BalloonPlayer _colorPlayer;
+        private UnityEngine.UI.Dropdown _teamDropdown;
+        private bool _changingTeam;
         // Presentation-only toggles: gameplay, scoring and LiDAR hit handling stay active.
         private bool _showControls = true, _showScores = true, _showHud = true;
         private GameObject _pauseButton, _exitButton, _scorePanel;
@@ -77,10 +79,11 @@ namespace WallGames.Games.BalloonPop3D
                 }
             }
             _size.SetValueWithoutNotify(_game.Settings.size/5); _shape.SetValueWithoutNotify(_game.Settings.shape/5); _burst.SetValueWithoutNotify(_game.Settings.burst/5);
-            _teamField.text=_game.Settings.teamName; _teamField.interactable=!_game.Team.Central;
+            _teamField.SetTextWithoutNotify(_game.Settings.teamName);
+            SetupTeamSelector();
             _add.gameObject.SetActive(!_game.Team.Central); _teamEditor.gameObject.SetActive(_game.Team.Central);
             _search.onValueChanged.AddListener(_=>FilterRoster());
-            _teamField.onValueChanged.AddListener(v=>{_game.Settings.teamName=v;Save();});
+            _teamField.onEndEdit.AddListener(SelectTypedTeam);
             _size.onValueChanged.AddListener(v=>{_game.Settings.size=(int)v*5;SettingsLabels();Save();});
             _shape.onValueChanged.AddListener(v=>{_game.Settings.shape=(int)v*5;SettingsLabels();Save();});
             _burst.onValueChanged.AddListener(v=>{_game.Settings.burst=(int)v*5;SettingsLabels();Save();});
@@ -102,7 +105,65 @@ namespace WallGames.Games.BalloonPop3D
             if(!string.IsNullOrEmpty(_game.Team.Error))_status.text=_game.Team.Error;
         }
         private void OnDestroy() { if(_game!=null)_game.Changed-=Refresh; }
-        private void Save() { _game.Team.Save(_game.Settings); }
+        private void Save() { _game.Team.Save(_game.Settings); if(!string.IsNullOrEmpty(_game.Team.Error)) _status.text=_game.Team.Error; }
+        private void SetupTeamSelector()
+        {
+            // Build at runtime so already-authored Unity scenes also gain the selector.
+            var selector=ActionButton(_menu.transform,"SelectTeam","Choose team",346,231,190,42,null);
+            _teamDropdown=selector.gameObject.AddComponent<UnityEngine.UI.Dropdown>();
+            _teamDropdown.targetGraphic=selector.GetComponent<UnityEngine.UI.Image>();
+            var label=selector.GetComponentInChildren<UnityEngine.UI.Text>();
+            _teamDropdown.captionText=label;
+            _teamDropdown.options.Clear();
+            _teamDropdown.options.Add(new UnityEngine.UI.Dropdown.OptionData("Choose team"));
+            foreach(var name in _game.Team.AvailableTeams()) _teamDropdown.options.Add(new UnityEngine.UI.Dropdown.OptionData(name));
+            // Unity Dropdown needs a template; use the standard built-in UI dropdown template.
+            var templateRoot=Box(selector.transform,"Template",0,-180,300,320,Navy);
+            templateRoot.anchorMin=new Vector2(0,0);templateRoot.anchorMax=new Vector2(1,0);
+            templateRoot.pivot=new Vector2(.5f,1);templateRoot.anchoredPosition=new Vector2(0,-5);
+            templateRoot.gameObject.AddComponent<UnityEngine.UI.ScrollRect>();
+            var viewport=Box(templateRoot,"Viewport",0,0,300,320,Color.clear);
+            viewport.anchorMin=Vector2.zero;viewport.anchorMax=Vector2.one;viewport.offsetMin=Vector2.zero;viewport.offsetMax=Vector2.zero;
+            viewport.gameObject.AddComponent<UnityEngine.UI.Mask>().showMaskGraphic=false;
+            var content=Box(viewport,"Content",0,0,300,42,Color.clear,false);
+            content.anchorMin=new Vector2(0,1);content.anchorMax=new Vector2(1,1);content.pivot=new Vector2(.5f,1);
+            var item=Box(content,"Item",0,-21,300,42,new Color(.14f,.32f,.57f));
+            var toggle=item.gameObject.AddComponent<UnityEngine.UI.Toggle>();
+            toggle.targetGraphic=item.GetComponent<UnityEngine.UI.Image>();
+            var itemLabel=Label(item,"Team",0,0,285,40,20,Color.white);
+            _teamDropdown.template=templateRoot;
+            _teamDropdown.itemText=itemLabel;
+            var scroll=templateRoot.GetComponent<UnityEngine.UI.ScrollRect>();
+            scroll.content=content;scroll.viewport=viewport;scroll.horizontal=false;scroll.vertical=true;
+            templateRoot.gameObject.SetActive(false);
+            selector.onClick.RemoveAllListeners();
+            selector.enabled=false;
+            _teamDropdown.SetValueWithoutNotify(0);
+            _teamDropdown.onValueChanged.AddListener(index=>{
+                if(_changingTeam || index<=0 || index>=_teamDropdown.options.Count)return;
+                SelectTypedTeam(_teamDropdown.options[index].text);
+            });
+            _add.gameObject.SetActive(false);
+            _teamEditor.gameObject.SetActive(false);
+        }
+        private void SelectTypedTeam(string name)
+        {
+            if(_changingTeam)return;
+            _changingTeam=true;
+            if(_game.Team.TryLoadTeam(name,out var settings))
+            {
+                _game.ApplyTeam(settings);
+                _teamField.SetTextWithoutNotify(settings.teamName);
+                _size.SetValueWithoutNotify(settings.size/5);
+                _shape.SetValueWithoutNotify(settings.shape/5);
+                _burst.SetValueWithoutNotify(settings.burst/5);
+                _search.SetTextWithoutNotify("");
+                RebuildRoster();SettingsLabels();
+                _status.text="Team loaded: "+settings.teamName;
+            }
+            else _status.text=_game.Team.Error;
+            _changingTeam=false;
+        }
         private static void Bind(GameObject root,string id,Action callback) { foreach(var b in root.GetComponentsInChildren<UnityEngine.UI.Button>(true))if(b.name==id)b.onClick.AddListener(()=>callback()); }
         private void SettingsLabels()
         {

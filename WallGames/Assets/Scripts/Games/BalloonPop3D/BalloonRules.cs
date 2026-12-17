@@ -71,42 +71,114 @@ namespace WallGames.Games.BalloonPop3D
     }
     public sealed class BalloonTeamAdapter
     {
-        [Serializable] private sealed class TeamFile { public string name; public string[] players, activePlayers; public int[] colors; }
-        public bool Central { get; private set; }
+        [Serializable] private sealed class TeamMember { public string Name; public int Color; }
+        [Serializable] private sealed class TeamFile { public TeamMember[] Members; }
+        [Serializable] private sealed class GameSettings
+        {
+            public int BalloonSize=120, BalloonShape=90, BurstSize=65;
+            public string[] SelectedPlayers;
+            public bool Cooperative, ClickTest=true;
+            public int Duration=60;
+        }
+        private const string ActiveTeamKey="WallGames.ActiveTeam";
+        private const string TeamsFolderKey="WallGames.TeamsFolder";
+        private string _selected;
+        public bool Central => !string.IsNullOrEmpty(_selected);
         public string Error { get; private set; }
-        private string _key;
+        public string TeamsFolder
+        {
+            get
+            {
+                string configured=PlayerPrefs.GetString(TeamsFolderKey,"");
+                return !string.IsNullOrWhiteSpace(configured) ? configured :
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"EasyWall","MiniGames","Teams");
+            }
+        }
+        public string[] AvailableTeams()
+        {
+            try
+            {
+                if(!Directory.Exists(TeamsFolder)) return Array.Empty<string>();
+                var names=new List<string>();
+                foreach(var directory in Directory.GetDirectories(TeamsFolder))
+                    if(File.Exists(Path.Combine(directory,"Team.json"))) names.Add(Path.GetFileName(directory));
+                names.Sort(StringComparer.OrdinalIgnoreCase);
+                return names.ToArray();
+            }
+            catch(Exception ex) { Error="Cannot list teams: "+ex.Message; return Array.Empty<string>(); }
+        }
         public BalloonPreferences Load()
         {
-            string selected = PlayerPrefs.GetString("WallGames.ActiveTeam", ""); Central = !string.IsNullOrWhiteSpace(selected);
-            _key = "WallGames.BalloonPop3D." + (Central ? selected : "Standalone");
-            var prefs = PlayerPrefs.HasKey(_key) ? JsonUtility.FromJson<BalloonPreferences>(PlayerPrefs.GetString(_key)) : new BalloonPreferences();
-            if (prefs == null) prefs = new BalloonPreferences();
-            if (prefs.players == null) prefs.players = new List<BalloonPlayer>();
-            if (Central)
-            {
-                prefs.teamName = selected;
-                var previous = prefs.players; prefs.players = new List<BalloonPlayer>();
-                try
-                {
-                    string safeName = selected; foreach (char c in Path.GetInvalidFileNameChars()) safeName = safeName.Replace(c,'_');
-                    string folder = PlayerPrefs.GetString("WallGames.TeamsFolder", Path.Combine(Application.persistentDataPath,"Teams"));
-                    var team = JsonUtility.FromJson<TeamFile>(File.ReadAllText(Path.Combine(folder,safeName+".json")));
-                    if (team == null || team.players == null) throw new InvalidDataException("Team has no roster.");
-                    for (int i=0;i<team.players.Length;i++)
-                    {
-                        int index = i;
-                        var saved = previous.Find(p => p.name == team.players[index]);
-                        prefs.players.Add(new BalloonPlayer { name=team.players[i], color=team.colors != null && i<team.colors.Length ? team.colors[i] : i%100, active=saved != null ? saved.active : team.activePlayers == null || Array.IndexOf(team.activePlayers,team.players[i])>=0 });
-                    }
-                    if (prefs.players.Count>100) Error="This team exceeds 100 members. Select no more than 100 participants.";
-                }
-                catch(Exception ex) { Error="Cannot load central team: " + ex.Message; }
-            }
-            else if (prefs.players.Count==0) { prefs.players.Add(new BalloonPlayer{name="Player 1",color=0}); prefs.players.Add(new BalloonPlayer{name="Player 2",color=1}); }
-            if (Array.IndexOf(new[]{60,120,300,600},prefs.duration)<0) prefs.duration=60;
-            prefs.size=Mathf.Clamp(prefs.size,50,500); prefs.shape=Mathf.Clamp(prefs.shape,65,115); prefs.burst=Mathf.Clamp(prefs.burst,25,140);
+            var selected=PlayerPrefs.GetString(ActiveTeamKey,"");
+            if(!string.IsNullOrWhiteSpace(selected) && TryLoadTeam(selected,out var settings)) return settings;
+            _selected=null;
+            var prefs=new BalloonPreferences();
+            prefs.players.Add(new BalloonPlayer{name="Player 1",color=0});
+            prefs.players.Add(new BalloonPlayer{name="Player 2",color=1});
             return prefs;
         }
-        public void Save(BalloonPreferences prefs) { PlayerPrefs.SetString(_key,JsonUtility.ToJson(prefs)); PlayerPrefs.Save(); }
+        public bool TryLoadTeam(string name,out BalloonPreferences prefs)
+        {
+            prefs=null;
+            Error=null;
+            if(string.IsNullOrWhiteSpace(name)) { Error="Select a team."; return false; }
+            name=name.Trim();
+            // Only exact subdirectory names are accepted; never allow path traversal.
+            if(name=="." || name==".." || name.IndexOfAny(Path.GetInvalidFileNameChars())>=0 ||
+               name.Contains("/") || name.Contains("\\"))
+            { Error="Invalid team name."; return false; }
+            string directory=Path.Combine(TeamsFolder,name);
+            try
+            {
+                if(!Directory.Exists(directory)) { Error="Team not found: "+name; return false; }
+                var roster=JsonUtility.FromJson<TeamFile>(File.ReadAllText(Path.Combine(directory,"Team.json")));
+                if(roster?.Members==null || roster.Members.Length==0) throw new InvalidDataException("Team.json contains no members.");
+                if(roster.Members.Length>100) throw new InvalidDataException("A team can contain at most 100 players.");
+                var result=new BalloonPreferences {teamName=name};
+                string settingsPath=Path.Combine(directory,"Settings","BalloonPop.json");
+                GameSettings game=null;
+                if(File.Exists(settingsPath)) game=JsonUtility.FromJson<GameSettings>(File.ReadAllText(settingsPath));
+                if(game!=null)
+                {
+                    result.size=game.BalloonSize;result.shape=game.BalloonShape;result.burst=game.BurstSize;
+                    result.cooperative=game.Cooperative;result.clickTest=game.ClickTest;result.duration=game.Duration;
+                }
+                var selected=new HashSet<string>(game?.SelectedPlayers ?? Array.Empty<string>(),StringComparer.Ordinal);
+                foreach(var member in roster.Members)
+                {
+                    if(member==null || string.IsNullOrWhiteSpace(member.Name)) continue;
+                    result.players.Add(new BalloonPlayer {name=member.Name,color=member.Color,
+                        active=game?.SelectedPlayers==null || selected.Contains(member.Name)});
+                }
+                if(result.players.Count==0) throw new InvalidDataException("Team.json contains no valid members.");
+                result.size=Mathf.Clamp(result.size,50,500);
+                result.shape=Mathf.Clamp(result.shape,65,115);
+                result.burst=Mathf.Clamp(result.burst,25,140);
+                if(Array.IndexOf(new[]{60,120,300,600},result.duration)<0) result.duration=60;
+                _selected=name;
+                PlayerPrefs.SetString(ActiveTeamKey,name);
+                PlayerPrefs.Save();
+                prefs=result;
+                return true;
+            }
+            catch(Exception ex) { Error="Cannot load team '"+name+"': "+ex.Message; return false; }
+        }
+        public void Save(BalloonPreferences prefs)
+        {
+            if(!Central || prefs==null) return;
+            try
+            {
+                var game=new GameSettings {
+                    BalloonSize=prefs.size,BalloonShape=prefs.shape,BurstSize=prefs.burst,
+                    Cooperative=prefs.cooperative,ClickTest=prefs.clickTest,Duration=prefs.duration,
+                    SelectedPlayers=prefs.players.FindAll(p=>p.active).ConvertAll(p=>p.name).ToArray()
+                };
+                string directory=Path.Combine(TeamsFolder,_selected,"Settings");
+                Directory.CreateDirectory(directory);
+                File.WriteAllText(Path.Combine(directory,"BalloonPop.json"),JsonUtility.ToJson(game,true));
+                Error=null;
+            }
+            catch(Exception ex) { Error="Cannot save team settings: "+ex.Message; Debug.LogError(Error); }
+        }
     }
 }

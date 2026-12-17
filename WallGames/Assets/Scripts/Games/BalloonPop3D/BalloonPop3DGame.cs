@@ -96,6 +96,7 @@ namespace WallGames.Games.BalloonPop3D
             _effects.SetPaused(State==BalloonRoundState.Paused);_music.SetPaused(State==BalloonRoundState.Paused);
             Changed?.Invoke();
         }
+        public void ApplyTeam(BalloonPreferences preferences) { if(State!=BalloonRoundState.Menu) return; Settings=preferences; Changed?.Invoke(); }
         public void ReturnToSetup() { Team.Save(Settings); Setup(); }
         public void Setup() { ClearBalloons(); ClearMarkers();_effects.Clear();_music.SetPaused(false);_audio.Stop(); State=BalloonRoundState.Menu; Changed?.Invoke(); }
         private void ClearMarkers() { foreach(var marker in _markers) marker.gameObject.SetActive(false); }
