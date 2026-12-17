@@ -89,9 +89,7 @@ namespace WallGames.Games.BalloonPop3D
         {
             get
             {
-                string configured=PlayerPrefs.GetString(TeamsFolderKey,"");
-                return !string.IsNullOrWhiteSpace(configured) ? configured :
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"EasyWall","MiniGames","Teams");
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"EasyWall","MiniGames","Teams");
             }
         }
         public string[] AvailableTeams()
@@ -111,6 +109,8 @@ namespace WallGames.Games.BalloonPop3D
         {
             var selected=PlayerPrefs.GetString(ActiveTeamKey,"");
             if(!string.IsNullOrWhiteSpace(selected) && TryLoadTeam(selected,out var settings)) return settings;
+            var teams=AvailableTeams();
+            if(teams.Length==1 && TryLoadTeam(teams[0],out var onlyTeam)) return onlyTeam;
             _selected=null;
             var prefs=new BalloonPreferences();
             prefs.players.Add(new BalloonPlayer{name="Player 1",color=0});
@@ -130,7 +130,7 @@ namespace WallGames.Games.BalloonPop3D
             string directory=Path.Combine(TeamsFolder,name);
             try
             {
-                if(!Directory.Exists(directory)) { Error="Team not found: "+name; return false; }
+                if(!Directory.Exists(directory)) { Error="Team not found: "+directory; return false; }
                 var roster=JsonUtility.FromJson<TeamFile>(File.ReadAllText(Path.Combine(directory,"Team.json")));
                 if(roster?.Members==null || roster.Members.Length==0) throw new InvalidDataException("Team.json contains no members.");
                 if(roster.Members.Length>100) throw new InvalidDataException("A team can contain at most 100 players.");
