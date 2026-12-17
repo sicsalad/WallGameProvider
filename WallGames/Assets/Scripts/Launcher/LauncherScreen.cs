@@ -12,7 +12,9 @@ namespace WallGames.Launcher
     {
         private const string FolderKey = "WallGames.TeamsFolder";
         private const string TeamKey = "WallGames.ActiveTeam";
-        [Serializable] private sealed class TeamData { public string name; public string[] players; public string[] activePlayers; public int[] colors; }
+        [Serializable] private sealed class Member { public string Name; public int Color; }
+        [Serializable] private sealed class TeamFile { public Member[] Members; }
+        private sealed class TeamData { public string[] players=Array.Empty<string>(); public string[] activePlayers=Array.Empty<string>(); public int[] colors=Array.Empty<int>(); }
         private string folder;
         private string team;
         private TeamData data;
@@ -24,9 +26,10 @@ namespace WallGames.Launcher
             Application.runInBackground = true;
             page = SceneManager.GetActiveScene().name;
             if (page == "MainMenu") BuildWindowControls();
-            folder = PlayerPrefs.GetString(FolderKey, Path.Combine(Application.persistentDataPath, "Teams"));
+            folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EasyWall", "MiniGames", "Teams");
             team = PlayerPrefs.GetString(TeamKey, "");
             LoadTeam();
+            if(page=="MainMenu") BuildTeamInput();
             foreach (var button in GetComponentsInChildren<Button>(true))
             {
                 var id = button.gameObject.name;
@@ -121,43 +124,97 @@ namespace WallGames.Launcher
                 if (f.gameObject.name == id) return f;
             return null;
         }
-        private string FileName(string value)
+        private string FileName(string value) => Path.Combine(folder,value,"Team.json");
+        private bool ValidName(string value) => !string.IsNullOrWhiteSpace(value) && value!="." && value!=".." &&
+            value.IndexOfAny(Path.GetInvalidFileNameChars())<0 && !value.Contains("/") && !value.Contains("\\");
+        private void BuildTeamInput()
         {
-            foreach (char c in Path.GetInvalidFileNameChars()) value = value.Replace(c, '_');
-            return Path.Combine(folder, value + ".json");
+            var canvas=GetComponentInParent<Canvas>() ?? FindFirstObjectByType<Canvas>();
+            if(canvas==null)return;
+            var panel=new GameObject("Active team entry",typeof(RectTransform));
+            panel.transform.SetParent(canvas.transform,false);
+            var rt=(RectTransform)panel.transform;
+            rt.anchorMin=rt.anchorMax=new Vector2(0,1);rt.pivot=new Vector2(0,1);
+            rt.anchoredPosition=new Vector2(24,-22);rt.sizeDelta=new Vector2(420,48);
+            var fieldGo=new GameObject("ActiveTeamInput",typeof(RectTransform),typeof(Image),typeof(InputField));
+            fieldGo.transform.SetParent(panel.transform,false);
+            var fr=(RectTransform)fieldGo.transform;fr.anchorMin=Vector2.zero;fr.anchorMax=Vector2.one;
+            fr.offsetMin=new Vector2(0,0);fr.offsetMax=new Vector2(-105,0);
+            fieldGo.GetComponent<Image>().color=new Color(.07f,.13f,.24f,.95f);
+            var labelGo=new GameObject("Text",typeof(RectTransform),typeof(Text));
+            labelGo.transform.SetParent(fieldGo.transform,false);
+            var lr=(RectTransform)labelGo.transform;lr.anchorMin=Vector2.zero;lr.anchorMax=Vector2.one;
+            lr.offsetMin=new Vector2(12,2);lr.offsetMax=new Vector2(-8,-2);
+            var label=labelGo.GetComponent<Text>();label.font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.fontSize=22;label.color=Color.white;label.alignment=TextAnchor.MiddleLeft;
+            var field=fieldGo.GetComponent<InputField>();field.textComponent=label;field.lineType=InputField.LineType.SingleLine;
+            field.SetTextWithoutNotify(team);
+            field.onEndEdit.AddListener(value=>{if(Input.GetKey(KeyCode.Return)||Input.GetKey(KeyCode.KeypadEnter)) ChooseTeam(value);});
+            var okGo=new GameObject("OK",typeof(RectTransform),typeof(Image),typeof(Button));
+            okGo.transform.SetParent(panel.transform,false);
+            var or=(RectTransform)okGo.transform;or.anchorMin=new Vector2(1,0);or.anchorMax=Vector2.one;
+            or.offsetMin=new Vector2(-96,0);or.offsetMax=Vector2.zero;
+            okGo.GetComponent<Image>().color=new Color(.13f,.4f,.63f);
+            var okText=new GameObject("Text",typeof(RectTransform),typeof(Text));
+            okText.transform.SetParent(okGo.transform,false);
+            var otr=(RectTransform)okText.transform;otr.anchorMin=Vector2.zero;otr.anchorMax=Vector2.one;
+            otr.offsetMin=otr.offsetMax=Vector2.zero;
+            var ot=okText.GetComponent<Text>();ot.font=label.font;ot.text="OK";ot.fontSize=22;
+            ot.color=Color.white;ot.alignment=TextAnchor.MiddleCenter;ot.raycastTarget=false;
+            okGo.GetComponent<Button>().onClick.AddListener(()=>ChooseTeam(field.text));
+        }
+        private void ChooseTeam(string name)
+        {
+            name=name.Trim();
+            if(!ValidName(name)) { SetStatus("Érvénytelen csapatnév.");return; }
+            var previous=team;
+            team=name;
+            if(!File.Exists(FileName(team)))
+            {
+                data=new TeamData();
+                SaveTeam();
+                SetStatus("Új csapat létrehozva: "+team);
+            }
+            else
+            {
+                LoadTeam();
+                PlayerPrefs.SetString(TeamKey,team);PlayerPrefs.Save();
+                SetStatus("Csapat betöltve: "+team);
+            }
+            Refresh();
         }
         private void LoadTeam()
         {
-            data = new TeamData { name = team, players = Array.Empty<string>(), activePlayers = Array.Empty<string>() };
-            if (string.IsNullOrWhiteSpace(team)) return;
+            data=new TeamData();
+            if(!ValidName(team))return;
             try
             {
-                var path = FileName(team);
-                if (File.Exists(path))
-                {
-                    var loaded = JsonUtility.FromJson<TeamData>(File.ReadAllText(path));
-                    if (loaded != null) data = loaded;
-                }
-                if (data.players == null) data.players = Array.Empty<string>();
-                if (data.activePlayers == null) data.activePlayers = Array.Empty<string>();
-                var colors = new int[data.players.Length];
-                for (int i=0;i<colors.Length;i++) colors[i]=data.colors != null && i<data.colors.Length ? data.colors[i] : i%100;
-                data.colors=colors;
-}
-            catch (Exception ex) { Debug.LogWarning("[WallGames] " + ex.Message); }
+                var path=FileName(team);
+                if(!File.Exists(path))return;
+                var loaded=JsonUtility.FromJson<TeamFile>(File.ReadAllText(path));
+                if(loaded?.Members==null)throw new InvalidDataException("Missing Members in "+path);
+                var names=new List<string>();var colors=new List<int>();
+                foreach(var member in loaded.Members)
+                    if(member!=null && !string.IsNullOrWhiteSpace(member.Name))
+                    {names.Add(member.Name);colors.Add(member.Color);}
+                data.players=names.ToArray();data.colors=colors.ToArray();
+                data.activePlayers=(string[])data.players.Clone();
+            }
+            catch(Exception ex){SetStatus("Csapat betöltési hiba: "+ex.Message);}
         }
         private void SaveTeam()
         {
-            if (string.IsNullOrWhiteSpace(team)) return;
+            if(!ValidName(team))return;
             try
             {
-                Directory.CreateDirectory(folder);
-                data.name = team;
-                File.WriteAllText(FileName(team), JsonUtility.ToJson(data, true));
-                PlayerPrefs.SetString(TeamKey, team);
-                PlayerPrefs.Save();
+                Directory.CreateDirectory(Path.Combine(folder,team));
+                var members=new Member[data.players.Length];
+                for(int i=0;i<members.Length;i++)
+                    members[i]=new Member{Name=data.players[i],Color=i<data.colors.Length?data.colors[i]:i%100};
+                File.WriteAllText(FileName(team),JsonUtility.ToJson(new TeamFile{Members=members},true));
+                PlayerPrefs.SetString(TeamKey,team);PlayerPrefs.Save();
             }
-            catch (Exception ex) { SetStatus("Mentési hiba: " + ex.Message); }
+            catch(Exception ex){SetStatus("Mentési hiba: "+ex.Message);}
         }
         private void SetStatus(string value)
         {
@@ -212,10 +269,8 @@ namespace WallGames.Launcher
         {
             var input = FindInput("TeamInput");
             if (input == null || string.IsNullOrWhiteSpace(input.text)) return;
-            team = input.text.Trim();
-            LoadTeam();
-            SaveTeam();
-            SceneManager.LoadScene("TeamEditor");
+            ChooseTeam(input.text);
+            if(ValidName(team))SceneManager.LoadScene("TeamEditor");
         }
         private void AddPlayer()
         {
