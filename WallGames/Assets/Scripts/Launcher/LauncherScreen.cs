@@ -21,7 +21,9 @@ namespace WallGames.Launcher
 
         private void Start()
         {
+            Application.runInBackground = true;
             page = SceneManager.GetActiveScene().name;
+            if (page == "MainMenu") BuildWindowControls();
             folder = PlayerPrefs.GetString(FolderKey, Path.Combine(Application.persistentDataPath, "Teams"));
             team = PlayerPrefs.GetString(TeamKey, "");
             LoadTeam();
@@ -43,6 +45,70 @@ namespace WallGames.Launcher
             Refresh();
         }
 
+        private void BuildWindowControls()
+        {
+            // Runtime-only launcher controls; never added to gameplay scenes.
+            var canvas = GetComponentInParent<Canvas>() ?? FindObjectOfType<Canvas>();
+            if (canvas == null) return;
+            var panel = new GameObject("Window and exit controls", typeof(RectTransform), typeof(Image));
+            panel.transform.SetParent(canvas.transform, false);
+            var rect = (RectTransform)panel.transform;
+            rect.anchorMin = rect.anchorMax = new Vector2(1, 1);
+            rect.pivot = new Vector2(1, 1);
+            rect.anchoredPosition = new Vector2(-12, -12);
+            rect.sizeDelta = new Vector2(330, 94);
+            panel.GetComponent<Image>().color = new Color(.03f, .07f, .14f, .94f);
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var sizes = new[] { new Vector2Int(1024, 640), new Vector2Int(1280, 800), new Vector2Int(1600, 1000), new Vector2Int(1920, 1080) };
+            int current = 1;
+            for (int i = 0; i < sizes.Length; i++)
+                if (Screen.width == sizes[i].x && Screen.height == sizes[i].y) current = i;
+            int selected = current;
+            Text sizeText = null;
+            void UpdateSize() { if (sizeText != null) sizeText.text = sizes[selected].x + " × " + sizes[selected].y; }
+            Button MakeButton(string name, string caption, Vector2 position, Vector2 dimensions, Action onClick)
+            {
+                var obj = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+                obj.transform.SetParent(panel.transform, false);
+                var r = (RectTransform)obj.transform;
+                r.anchorMin = r.anchorMax = new Vector2(.5f, .5f);
+                r.anchoredPosition = position; r.sizeDelta = dimensions;
+                obj.GetComponent<Image>().color = new Color(.13f, .31f, .52f);
+                var button = obj.GetComponent<Button>();
+                button.onClick.AddListener(() => onClick());
+                var label = new GameObject("Label", typeof(RectTransform), typeof(Text));
+                label.transform.SetParent(obj.transform, false);
+                var lr = (RectTransform)label.transform;
+                lr.anchorMin = Vector2.zero; lr.anchorMax = Vector2.one;
+                lr.offsetMin = lr.offsetMax = Vector2.zero;
+                var text = label.GetComponent<Text>();
+                text.font = font; text.text = caption; text.fontSize = 17;
+                text.color = Color.white; text.alignment = TextAnchor.MiddleCenter;
+                text.raycastTarget = false;
+                return button;
+            }
+            MakeButton("ToggleWindow", Screen.fullScreen ? "Ablak" : "Teljes képernyő", new Vector2(-78, 20), new Vector2(174, 36), () =>
+            {
+                bool full = !Screen.fullScreen;
+                var size = sizes[selected];
+                Screen.SetResolution(size.x, size.y, full ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed);
+                var t = panel.transform.Find("ToggleWindow/Label")?.GetComponent<Text>();
+                if (t != null) t.text = full ? "Ablak" : "Teljes képernyő";
+            });
+            MakeButton("Quit", "✕ Kilépés", new Vector2(104, 20), new Vector2(100, 36), () => Application.Quit());
+            var sizeButton = MakeButton("WindowSize", "", new Vector2(-18, -24), new Vector2(274, 34), () =>
+            {
+                selected = (selected + 1) % sizes.Length;
+                UpdateSize();
+                if (!Screen.fullScreen)
+                {
+                    var size = sizes[selected];
+                    Screen.SetResolution(size.x, size.y, FullScreenMode.Windowed);
+                }
+            });
+            sizeText = sizeButton.GetComponentInChildren<Text>();
+            UpdateSize();
+        }
         private Text FindText(string id)
         {
             foreach (var t in GetComponentsInChildren<Text>(true))
