@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace EasyWall.GameHost;
 public enum ImageFitMode { Fit, Fill, Stretch }
-public enum ExternalMouseMode { Background = 0, WindowsMouse = 1 }
+public enum ExternalMouseMode { Background = 0, WindowsMouse = 1, NamedPipe = 2 }
 public sealed class GameHostSettings
 {
     public string ActiveTeam { get; set; } = "Alapértelmezett";
