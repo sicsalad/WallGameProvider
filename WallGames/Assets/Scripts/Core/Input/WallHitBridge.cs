@@ -23,6 +23,7 @@ namespace WallGames.Core.Input
         private const string PipeName = "EasyWall.Unity.Hits.v1";
         private void OnEnable()
         {
+            Application.runInBackground = true;
             AppEvents.Subscribe("hit", OnHit);
             _pipeRunning = true;
             _pipeThread = new Thread(PipeLoop) { IsBackground = true, Name = "EasyWall Unity hit receiver" };
