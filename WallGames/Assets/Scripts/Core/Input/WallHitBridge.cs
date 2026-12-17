@@ -1,5 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
+using System.IO;
+using System.IO.Pipes;
+using System.Threading;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using WallGames.Core.Events;
@@ -12,8 +16,58 @@ namespace WallGames.Core.Input
     {
         public event Action<Vector2> GameplayHit;
         private readonly List<RaycastResult> _results = new List<RaycastResult>();
-        private void OnEnable() { AppEvents.Subscribe("hit",OnHit); }
-        private void OnDisable() { AppEvents.Unsubscribe("hit",OnHit); }
+        private readonly ConcurrentQueue<Vector2> _pipeHits = new ConcurrentQueue<Vector2>();
+        private Thread _pipeThread;
+        private volatile bool _pipeRunning;
+        private NamedPipeServerStream _activePipe;
+        private const string PipeName = "EasyWall.Unity.Hits.v1";
+        private void OnEnable()
+        {
+            AppEvents.Subscribe("hit", OnHit);
+            _pipeRunning = true;
+            _pipeThread = new Thread(PipeLoop) { IsBackground = true, Name = "EasyWall Unity hit receiver" };
+            _pipeThread.Start();
+        }
+        private void OnDisable()
+        {
+            AppEvents.Unsubscribe("hit", OnHit);
+            _pipeRunning = false;
+            try { _activePipe?.Dispose(); } catch (IOException) { } catch (ObjectDisposedException) { }
+        }
+        private void Update()
+        {
+            // Unity API calls and event dispatch must happen on the Unity main thread.
+            int limit = 64;
+            while (limit-- > 0 && _pipeHits.TryDequeue(out var hit)) SubmitNormalizedHit(hit);
+        }
+        private void PipeLoop()
+        {
+            while (_pipeRunning)
+            {
+                try
+                {
+                    using (var pipe = new NamedPipeServerStream(PipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte))
+                    {
+                        _activePipe = pipe;
+                        pipe.WaitForConnection();
+                        using (var reader = new StreamReader(pipe))
+                        {
+                            var line = reader.ReadLine();
+                            var parts = line?.Split(';');
+                            if (parts != null && parts.Length == 2 &&
+                                float.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x) &&
+                                float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var y) &&
+                                !float.IsNaN(x) && !float.IsNaN(y) && x >= 0 && x <= 1 && y >= 0 && y <= 1)
+                                _pipeHits.Enqueue(new Vector2(x, y));
+                        }
+                    }
+                }
+                catch (IOException) { if (_pipeRunning) Thread.Sleep(100); }
+                catch (ObjectDisposedException) { if (_pipeRunning) Thread.Sleep(100); }
+                catch (Exception ex) { if (_pipeRunning) { Debug.LogWarning("EasyWall pipe: " + ex.Message); Thread.Sleep(250); } }
+                finally { _activePipe = null; }
+            }
+        }
         private void OnHit(AppEventArg arg)
         {
             if(arg.Payload is Vector2 p) SubmitNormalizedHit(p);
