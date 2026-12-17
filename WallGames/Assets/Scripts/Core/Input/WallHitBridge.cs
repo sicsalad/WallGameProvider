@@ -16,6 +16,7 @@ namespace WallGames.Core.Input
     {
         public event Action<Vector2> GameplayHit;
         private static WallHitBridge _persistentReceiver;
+        private static bool _creatingPersistent;
         private static WallHitBridge _sceneReceiver;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -24,7 +25,9 @@ namespace WallGames.Core.Input
             if (_persistentReceiver != null) return;
             var go = new GameObject("EasyWall Persistent Named Pipe Receiver");
             DontDestroyOnLoad(go);
-            _persistentReceiver = go.AddComponent<WallHitBridge>();
+            _creatingPersistent = true;
+            try { _persistentReceiver = go.AddComponent<WallHitBridge>(); }
+            finally { _creatingPersistent = false; }
         }
         private readonly List<RaycastResult> _results = new List<RaycastResult>();
         private readonly ConcurrentQueue<Vector2> _pipeHits = new ConcurrentQueue<Vector2>();
@@ -35,7 +38,7 @@ namespace WallGames.Core.Input
         private void OnEnable()
         {
             Application.runInBackground = true;
-            if (this != _persistentReceiver)
+            if (!_creatingPersistent && this != _persistentReceiver)
             {
                 _sceneReceiver = this;
                 return;
