@@ -149,7 +149,7 @@ namespace WallGames.Launcher
             label.fontSize=22;label.color=Color.white;label.alignment=TextAnchor.MiddleLeft;
             var field=fieldGo.GetComponent<InputField>();field.textComponent=label;field.lineType=InputField.LineType.SingleLine;
             field.SetTextWithoutNotify(team);
-            field.onEndEdit.AddListener(value=>{if(Input.GetKey(KeyCode.Return)||Input.GetKey(KeyCode.KeypadEnter)) ChooseTeam(value);});
+            field.onEndEdit.AddListener(value=>{var keyboard=UnityEngine.InputSystem.Keyboard.current; if(keyboard!=null && (keyboard.enterKey.isPressed || keyboard.numpadEnterKey.isPressed)) ChooseTeam(value);});
             var okGo=new GameObject("OK",typeof(RectTransform),typeof(Image),typeof(Button));
             okGo.transform.SetParent(panel.transform,false);
             var or=(RectTransform)okGo.transform;or.anchorMin=new Vector2(1,0);or.anchorMax=Vector2.one;
