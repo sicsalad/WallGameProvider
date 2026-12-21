@@ -1073,21 +1073,24 @@ public partial class GameHostWindow : Window
     }
     private void RecordActualLidarHit(RplidarDeviationEventArgs e)
     {
-        if (LidarActualHitHistory is null) return;
+        // Record only real foreground deviations with an active, valid calibration.
+        if (LidarActualHitHistory is null || _activeProfile is null || _activeCalibration is null
+            || _lidar?.State != RplidarConnectionState.Scanning || _lidar.IsLearning
+            || _calibration.Active || _orientationStage) return;
         var radians = e.AngleDegrees * Math.PI / 180d;
         double x = e.DistanceMillimeters * Math.Cos(radians), y = e.DistanceMillimeters * Math.Sin(radians);
         var rotation = LidarRotationCombo?.SelectedIndex ?? 0;
         for (int k = 0; k < rotation; k++) (x, y) = (-y, x);
         if (LidarMirrorX?.IsChecked == true) x = -x;
         if (LidarMirrorY?.IsChecked == true) y = -y;
-        var projection = _activeCalibration?.Transform(e.AngleDegrees, e.DistanceMillimeters);
-        // During point training there may not yet be a complete projection.
-        if (projection is null && _calibration.Active)
-        {
-            var recorded = _calibration.Snapshot().Recorded;
-            if (recorded is { Count: >= 3 })
-                projection = ProjectionCalibration.TryCreate(recorded)?.Transform(e.AngleDegrees, e.DistanceMillimeters);
-        }
+        // Limits are signed millimetres in the oriented LiDAR coordinate system.
+        var left = Math.Min(LidarLeftLimit.Value, LidarRightLimit.Value);
+        var right = Math.Max(LidarLeftLimit.Value, LidarRightLimit.Value);
+        var bottom = Math.Min(LidarBottomLimit.Value, LidarTopLimit.Value);
+        var top = Math.Max(LidarBottomLimit.Value, LidarTopLimit.Value);
+        if (x < left || x > right || y < bottom || y > top) return;
+        var projection = _activeCalibration.Transform(e.AngleDegrees, e.DistanceMillimeters);
+        if (projection is null || !double.IsFinite(projection.Value.X) || !double.IsFinite(projection.Value.Y)) return;
         var number = ++_lidarTestHitNumber;
         var time = DateTime.Now;
         var line = $"#{number} {time:HH:mm:ss.fff} | {e.AngleDegrees:0.0}° | {e.DistanceMillimeters:0} mm | X={x:0} Y={y:0} mm"
