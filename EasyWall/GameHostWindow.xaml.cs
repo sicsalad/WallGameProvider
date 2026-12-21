@@ -1474,17 +1474,36 @@ public partial class GameHostWindow : Window
         void Mark(double angle, double distance, double size, System.Windows.Media.Brush fill)
         {
             var a = angle * Math.PI / 180d;
-            var rr = Math.Min(radius, distance / maxDistance * radius);
+            var rr = distance / maxDistance * radius;
             var dot = new Ellipse { Width = size, Height = size, Fill = fill };
             var (xx, yy) = Oriented(Math.Cos(a) * rr, Math.Sin(a) * rr);
             Canvas.SetLeft(dot, cx + xx - size / 2);
             Canvas.SetTop(dot, cy - yy - size / 2);
             CalibrationCanvas.Children.Add(dot);
         }
-        var ring = new Ellipse { Width = radius * 2, Height = radius * 2,
-            Stroke = Brushes.SlateGray, StrokeThickness = 1 };
-        Canvas.SetLeft(ring, cx - radius); Canvas.SetTop(ring, cy - radius);
-        CalibrationCanvas.Children.Add(ring);
+        // The origin is the physical LiDAR position. Do not draw a fixed-size
+        // radar circle: zoom should scale the measurements and clip at canvas edges.
+        var originHorizontal = new System.Windows.Shapes.Line
+        {
+            X1 = cx - 9, X2 = cx + 9, Y1 = cy, Y2 = cy,
+            Stroke = Brushes.DodgerBlue, StrokeThickness = 2, IsHitTestVisible = false
+        };
+        var originVertical = new System.Windows.Shapes.Line
+        {
+            X1 = cx, X2 = cx, Y1 = cy - 9, Y2 = cy + 9,
+            Stroke = Brushes.DodgerBlue, StrokeThickness = 2, IsHitTestVisible = false
+        };
+        CalibrationCanvas.Children.Add(originHorizontal);
+        CalibrationCanvas.Children.Add(originVertical);
+        var originLabel = new TextBlock
+        {
+            Text = "LiDAR (0, 0)", Foreground = Brushes.DodgerBlue,
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(190, 12, 22, 36)),
+            Padding = new Thickness(3), IsHitTestVisible = false
+        };
+        Canvas.SetLeft(originLabel, cx + 12);
+        Canvas.SetTop(originLabel, cy + 9);
+        CalibrationCanvas.Children.Add(originLabel);
         // Orange rectangle: physical limits relative to the LiDAR, using the same zoom as the scan.
         var left = cx + LidarLeftLimit.Value / maxDistance * radius;
         var right = cx + LidarRightLimit.Value / maxDistance * radius;
@@ -1506,7 +1525,7 @@ public partial class GameHostWindow : Window
         {
             if (contour[i] is not { } dist || dist <= 0) continue;
             var radians = (i + .5) * Math.PI / 180d;
-            var rr = Math.Min(radius, dist / maxDistance * radius);
+            var rr = dist / maxDistance * radius;
             var (xx, yy) = Oriented(Math.Cos(radians) * rr, Math.Sin(radians) * rr);
             outline.Points.Add(new Point(cx + xx, cy - yy));
         }
