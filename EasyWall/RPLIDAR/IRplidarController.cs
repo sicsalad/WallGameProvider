@@ -16,6 +16,8 @@ public interface IRplidarController : IAsyncDisposable, IDisposable
     void SetBoxLimits(float left, float right, float top, float bottom);
     float?[] GetLearningPreview();
     float DeviationThresholdPercent { get; set; }
+    float MinimumDistanceMm { get; set; }
+    float DeviationThresholdMm { get; set; }
     void StartLearning();
     void StopLearning();
     void ClearLearnedDistances();
