@@ -933,6 +933,7 @@ public partial class GameHostWindow : Window
         LidarMirrorY.IsChecked = profile.MirrorY;
         LidarMinimumDistance.Value = Math.Clamp(profile.MinimumDistanceMm, 0f, 1000f);
         LidarThresholdSlider.Value = Math.Clamp(profile.DeviationThresholdMm, 0f, 1000f);
+        _lidar?.SetOrientation(profile.RotationDegrees, profile.MirrorX, profile.MirrorY);
         UseDisplayScalingCheck.IsChecked = profile.UseDisplayScaling;
         LidarNumericSlider_ValueChanged(this, new RoutedPropertyChangedEventArgs<double>(0, 0));
     }
@@ -1573,12 +1574,15 @@ public partial class GameHostWindow : Window
     }
     private void LidarOrientation_Changed(object sender, RoutedEventArgs e)
     {
+        if (_lidar is not null && LidarRotationCombo is not null && LidarMirrorX is not null && LidarMirrorY is not null)
+            _lidar.SetOrientation(LidarRotationCombo.SelectedIndex * 90, LidarMirrorX.IsChecked == true, LidarMirrorY.IsChecked == true);
         if (_orientationStage && _lidar?.IsLearning == false) DrawCalibration();
     }
     private void BeginPointTraining_Click(object sender, RoutedEventArgs e)
     {
         if (!_orientationStage || _lidar?.IsLearning != false) return;
         _orientationStage = false;
+        _lidar.SetOrientation(LidarRotationCombo.SelectedIndex * 90, LidarMirrorX.IsChecked == true, LidarMirrorY.IsChecked == true);
         BeginPointTrainingButton.IsEnabled = false;
         OrientationControls.Visibility = Visibility.Collapsed;
         _calibration.Begin(_settings.ProjectionWidth, _settings.ProjectionHeight);
