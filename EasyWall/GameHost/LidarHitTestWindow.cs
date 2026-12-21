@@ -32,6 +32,8 @@ public sealed class LidarHitTestWindow : Window
                 throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error());
         };
         _canvas.SizeChanged += (_, _) => Redraw();
+        Loaded += (_, _) => Redraw();
+        ContentRendered += (_, _) => Redraw();
     }
     [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
@@ -54,6 +56,13 @@ public sealed class LidarHitTestWindow : Window
             Stroke = Brushes.Gray, StrokeThickness = 2, IsHitTestVisible = false
         };
         Canvas.SetLeft(border, 1); Canvas.SetTop(border, 1); _canvas.Children.Add(border);
+        var info = new TextBlock
+        {
+            Text = $"LiDAR teszt | {_hits.Count} találat | {_width} × {_height} px",
+            Foreground = Brushes.White, Background = Brushes.Black, FontSize = 13,
+            IsHitTestVisible = false
+        };
+        Canvas.SetLeft(info, 10); Canvas.SetTop(info, 10); _canvas.Children.Add(info);
         foreach (var hit in _hits)
         {
             if (!double.IsFinite(hit.X) || !double.IsFinite(hit.Y)) continue;
