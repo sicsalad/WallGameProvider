@@ -984,6 +984,54 @@ public partial class GameHostWindow : Window
             Dispatcher.BeginInvoke(() => ForwardBallImpact(e));
         }
     }
+    private void LidarHitPreview_SizeChanged(object sender, SizeChangedEventArgs e)
+        => DrawLidarHitPreview();
+
+    private void DrawLidarHitPreview()
+    {
+        if (LidarHitPreviewCanvas is null) return;
+        var canvas = LidarHitPreviewCanvas;
+        canvas.Children.Clear();
+        var availableWidth = canvas.ActualWidth;
+        var availableHeight = canvas.ActualHeight;
+        var projectionWidth = _settings.ProjectionWidth;
+        var projectionHeight = _settings.ProjectionHeight;
+        if (availableWidth <= 0 || availableHeight <= 0 || projectionWidth <= 0 || projectionHeight <= 0) return;
+        var scale = Math.Min(availableWidth / projectionWidth, availableHeight / projectionHeight);
+        var width = projectionWidth * scale;
+        var height = projectionHeight * scale;
+        var offsetX = (availableWidth - width) / 2;
+        var offsetY = (availableHeight - height) / 2;
+        var boundary = new System.Windows.Shapes.Rectangle
+        {
+            Width = width, Height = height, Stroke = Brushes.LightGray,
+            StrokeThickness = 1, Fill = Brushes.Black, IsHitTestVisible = false
+        };
+        Canvas.SetLeft(boundary, offsetX); Canvas.SetTop(boundary, offsetY);
+        canvas.Children.Add(boundary);
+        foreach (var hit in _projectedTestHits)
+        {
+            var px = offsetX + hit.X * scale;
+            var py = offsetY + hit.Y * scale;
+            if (hit.X < 0 || hit.Y < 0 || hit.X >= projectionWidth || hit.Y >= projectionHeight) continue;
+            var marker = new System.Windows.Shapes.Ellipse
+            {
+                Width = 8, Height = 8, Fill = Brushes.Red,
+                Stroke = Brushes.Yellow, StrokeThickness = 1, IsHitTestVisible = false
+            };
+            Canvas.SetLeft(marker, px - 4); Canvas.SetTop(marker, py - 4);
+            canvas.Children.Add(marker);
+            var label = new TextBlock
+            {
+                Text = $"#{hit.Number} ({hit.X:0},{hit.Y:0})",
+                Foreground = Brushes.Yellow, Background = Brushes.Black,
+                FontSize = 10, IsHitTestVisible = false
+            };
+            Canvas.SetLeft(label, Math.Min(px + 5, offsetX + Math.Max(0, width - 95)));
+            Canvas.SetTop(label, Math.Min(py + 4, offsetY + Math.Max(0, height - 14)));
+            canvas.Children.Add(label);
+        }
+    }
     private void OpenLidarHitTest_Click(object sender, RoutedEventArgs e)
     {
         if (_lidarHitTestWindow is { IsVisible: true }) { _lidarHitTestWindow.Activate(); return; }
@@ -1006,6 +1054,7 @@ public partial class GameHostWindow : Window
         _projectedTestHits.Clear();
         LidarActualHitHistory.Items.Clear();
         _lidarHitTestWindow?.ClearHits();
+        DrawLidarHitPreview();
     }
     private void RecordActualLidarHit(RplidarDeviationEventArgs e)
     {
@@ -1033,6 +1082,7 @@ public partial class GameHostWindow : Window
         if (projection is { } point)
         {
             _projectedTestHits.Add((number, point.X, point.Y));
+            DrawLidarHitPreview();
             _lidarHitTestWindow?.AddHit(number, point.X, point.Y);
         }
     }
