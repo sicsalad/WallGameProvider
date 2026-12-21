@@ -36,6 +36,7 @@ public partial class GameHostWindow : Window
     private LidarHitTestWindow? _lidarHitTestWindow;
     private int _lidarTestHitNumber;
     private readonly List<string> _actualHitLines = new();
+    private readonly List<(int Number, double X, double Y)> _projectedTestHits = new();
     private CalibrationProfile? _activeProfile;
     private WebProjectionWindow? _webProjection;
     private bool _webCaptureBusy;
@@ -996,11 +997,13 @@ public partial class GameHostWindow : Window
             _settings.ProjectionHeight, _settings.ProjectionOffsetX, _settings.ProjectionOffsetY);
         _lidarHitTestWindow.Closed += (_, _) => _lidarHitTestWindow = null;
         _lidarHitTestWindow.Show();
+        foreach (var hit in _projectedTestHits) _lidarHitTestWindow.AddHit(hit.Number, hit.X, hit.Y);
     }
     private void ClearLidarHitTest_Click(object sender, RoutedEventArgs e)
     {
         _lidarTestHitNumber = 0;
         _actualHitLines.Clear();
+        _projectedTestHits.Clear();
         LidarActualHitHistory.Items.Clear();
         _lidarHitTestWindow?.ClearHits();
     }
@@ -1028,7 +1031,10 @@ public partial class GameHostWindow : Window
         _actualHitLines.Add(line);
         LidarActualHitHistory.Items.Insert(0, line);
         if (projection is { } point)
+        {
+            _projectedTestHits.Add((number, point.X, point.Y));
             _lidarHitTestWindow?.AddHit(number, point.X, point.Y);
+        }
     }
     private async void ForwardBallImpact(RplidarDeviationEventArgs e)
     {
