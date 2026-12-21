@@ -33,6 +33,9 @@ public partial class GameHostWindow : Window
     private long _lidarDeviationCount;
     private readonly Queue<(DateTimeOffset At, float Angle, float Distance)> _recentLidarHits = new();
     private double _sonarDisplayRange = 6000;
+    private LidarHitTestWindow? _lidarHitTestWindow;
+    private int _lidarTestHitNumber;
+    private readonly List<string> _actualHitLines = new();
     private CalibrationProfile? _activeProfile;
     private WebProjectionWindow? _webProjection;
     private bool _webCaptureBusy;
@@ -971,6 +974,7 @@ public partial class GameHostWindow : Window
             _recentLidarHits.Enqueue((DateTimeOffset.UtcNow, e.AngleDegrees, e.DistanceMillimeters));
             while (_recentLidarHits.Count > 80) _recentLidarHits.Dequeue();
         }
+        Dispatcher.BeginInvoke(() => RecordActualLidarHit(e));
         if (_calibration.Active) _calibration.Observe(e);
         else if (_touchEnabled)
         {
@@ -978,6 +982,53 @@ public partial class GameHostWindow : Window
             // The serial scanner raises this on a worker thread; dispatch immediately.
             Dispatcher.BeginInvoke(() => ForwardBallImpact(e));
         }
+    }
+    private void OpenLidarHitTest_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lidarHitTestWindow is { IsVisible: true }) { _lidarHitTestWindow.Activate(); return; }
+        if (DisplayCombo.SelectedItem is not DisplayProfile display || !display.Online)
+        {
+            LidarStatus.Text = "Válassz működő kivetítőt a LiDAR tesztképernyőhöz.";
+            return;
+        }
+        if (_settings.ProjectionWidth <= 0 || _settings.ProjectionHeight <= 0) return;
+        _lidarHitTestWindow = new LidarHitTestWindow(display, _settings.ProjectionWidth,
+            _settings.ProjectionHeight, _settings.ProjectionOffsetX, _settings.ProjectionOffsetY);
+        _lidarHitTestWindow.Closed += (_, _) => _lidarHitTestWindow = null;
+        _lidarHitTestWindow.Show();
+    }
+    private void ClearLidarHitTest_Click(object sender, RoutedEventArgs e)
+    {
+        _lidarTestHitNumber = 0;
+        _actualHitLines.Clear();
+        LidarActualHitHistory.Items.Clear();
+        _lidarHitTestWindow?.ClearHits();
+    }
+    private void RecordActualLidarHit(RplidarDeviationEventArgs e)
+    {
+        if (LidarActualHitHistory is null) return;
+        var radians = e.AngleDegrees * Math.PI / 180d;
+        double x = e.DistanceMillimeters * Math.Cos(radians), y = e.DistanceMillimeters * Math.Sin(radians);
+        var rotation = LidarRotationCombo?.SelectedIndex ?? 0;
+        for (int k = 0; k < rotation; k++) (x, y) = (-y, x);
+        if (LidarMirrorX?.IsChecked == true) x = -x;
+        if (LidarMirrorY?.IsChecked == true) y = -y;
+        var projection = _activeCalibration?.Transform(e.AngleDegrees, e.DistanceMillimeters);
+        // During point training there may not yet be a complete projection.
+        if (projection is null && _calibration.Active)
+        {
+            var recorded = _calibration.Snapshot().Recorded;
+            if (recorded is { Length: >= 3 })
+                projection = ProjectionCalibration.TryCreate(recorded)?.Transform(e.AngleDegrees, e.DistanceMillimeters);
+        }
+        var number = ++_lidarTestHitNumber;
+        var time = DateTime.Now;
+        var line = $"#{number} {time:HH:mm:ss.fff} | {e.AngleDegrees:0.0}° | {e.DistanceMillimeters:0} mm | X={x:0} Y={y:0} mm"
+            + (projection is { } p ? $" | px={p.X:0},{p.Y:0}" : " | nincs képernyő-kalibráció");
+        _actualHitLines.Add(line);
+        LidarActualHitHistory.Items.Insert(0, line);
+        if (projection is { } point)
+            _lidarHitTestWindow?.AddHit(number, point.X, point.Y);
     }
     private async void ForwardBallImpact(RplidarDeviationEventArgs e)
     {
