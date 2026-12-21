@@ -1018,7 +1018,7 @@ public partial class GameHostWindow : Window
         if (projection is null && _calibration.Active)
         {
             var recorded = _calibration.Snapshot().Recorded;
-            if (recorded is { Length: >= 3 })
+            if (recorded is { Count: >= 3 })
                 projection = ProjectionCalibration.TryCreate(recorded)?.Transform(e.AngleDegrees, e.DistanceMillimeters);
         }
         var number = ++_lidarTestHitNumber;
