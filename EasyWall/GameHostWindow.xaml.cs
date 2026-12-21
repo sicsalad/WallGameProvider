@@ -958,6 +958,7 @@ public partial class GameHostWindow : Window
                 _lidar.LoadLearnedDistances(profile.LearnedDistances);
             _touch.Reset();
             EnableLidarClicksIfCalibrated();
+            DrawLidarHitPreview();
             LidarStatus.Text = _activeCalibration is null
                 ? "Kalibráció betöltve, de a pontokból nem számítható leképezés; játék-érintés nem engedélyezett."
                 : $"Kalibráció betöltve: {_activeCalibration.Mode}, tükrözés: {(_activeCalibration.Mirrored ? "igen" : "nem")}. A LiDAR játék-kattintás automatikusan bekapcsolva.";
@@ -1009,21 +1010,35 @@ public partial class GameHostWindow : Window
         };
         Canvas.SetLeft(boundary, offsetX); Canvas.SetTop(boundary, offsetY);
         canvas.Children.Add(boundary);
+        var hint = new TextBlock
+        {
+            Text = $"Vászon: {projectionWidth} × {projectionHeight} px | {_projectedTestHits.Count} koordinátázott találat",
+            Foreground = Brushes.White, Background = Brushes.Black, FontSize = 11,
+            IsHitTestVisible = false
+        };
+        Canvas.SetLeft(hint, offsetX + 5);
+        Canvas.SetTop(hint, offsetY + 5);
+        canvas.Children.Add(hint);
         foreach (var hit in _projectedTestHits)
         {
             var px = offsetX + hit.X * scale;
             var py = offsetY + hit.Y * scale;
-            if (hit.X < 0 || hit.Y < 0 || hit.X >= projectionWidth || hit.Y >= projectionHeight) continue;
+            var outside = hit.X < 0 || hit.Y < 0 || hit.X >= projectionWidth || hit.Y >= projectionHeight;
+            if (outside)
+            {
+                px = Math.Clamp(px, offsetX + 5, offsetX + width - 5);
+                py = Math.Clamp(py, offsetY + 5, offsetY + height - 5);
+            }
             var marker = new System.Windows.Shapes.Ellipse
             {
-                Width = 8, Height = 8, Fill = Brushes.Red,
+                Width = 8, Height = 8, Fill = outside ? Brushes.Orange : Brushes.Red,
                 Stroke = Brushes.Yellow, StrokeThickness = 1, IsHitTestVisible = false
             };
             Canvas.SetLeft(marker, px - 4); Canvas.SetTop(marker, py - 4);
             canvas.Children.Add(marker);
             var label = new TextBlock
             {
-                Text = $"#{hit.Number} ({hit.X:0},{hit.Y:0})",
+                Text = $"#{hit.Number} ({hit.X:0},{hit.Y:0})" + (outside ? " KÍVÜL" : ""),
                 Foreground = Brushes.Yellow, Background = Brushes.Black,
                 FontSize = 10, IsHitTestVisible = false
             };
