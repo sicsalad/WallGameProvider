@@ -820,7 +820,8 @@ public partial class GameHostWindow : Window
             // Re-clicking LiDAR ON must not destroy an already loaded calibration.
             if (_activeCalibration is null && _activeProfile is null)
                 _lidar.ClearLearnedDistances();
-            _lidar.DeviationThresholdPercent = (float)LidarThresholdSlider.Value;
+            _lidar.MinimumDistanceMm = (float)LidarMinimumDistance.Value;
+            _lidar.DeviationThresholdMm = (float)LidarThresholdSlider.Value;
             _lidar.SetBoxLimits((float)LidarLeftLimit.Value, (float)LidarRightLimit.Value,
                 (float)LidarTopLimit.Value, (float)LidarBottomLimit.Value);
             if (_activeCalibration is null) _sonarDisplayRange = 6000;
@@ -920,12 +921,12 @@ public partial class GameHostWindow : Window
     }
     private void ApplySavedCalibrationOptions(CalibrationProfile profile)
     {
-        LidarLeftLimit.Value = Math.Clamp(profile.LeftLimit, -6000f, 6000f);
-        LidarRightLimit.Value = Math.Clamp(profile.RightLimit, -6000f, 6000f);
-        LidarTopLimit.Value = Math.Clamp(profile.TopLimit, -6000f, 6000f);
-        LidarBottomLimit.Value = Math.Clamp(profile.BottomLimit, -6000f, 6000f);
+        LidarLeftLimit.Value = Math.Clamp(profile.LeftLimit, -2000f, 12000f);
+        LidarRightLimit.Value = Math.Clamp(profile.RightLimit, -2000f, 12000f);
+        LidarTopLimit.Value = Math.Clamp(profile.TopLimit, -2000f, 12000f);
+        LidarBottomLimit.Value = Math.Clamp(profile.BottomLimit, -2000f, 12000f);
         UseDisplayScalingCheck.IsChecked = profile.UseDisplayScaling;
-        LidarBoxLimit_ValueChanged(this, new RoutedPropertyChangedEventArgs<double>(0, 0));
+        LidarNumericSlider_ValueChanged(this, new RoutedPropertyChangedEventArgs<double>(0, 0));
     }
     private void LoadCalibration_Click(object sender, RoutedEventArgs e)
     {
@@ -1109,20 +1110,56 @@ public partial class GameHostWindow : Window
         }
         else CalibrationStatus.Text = $"A pont még nem fogadható el: legalább {_calibration.RequiredSamples} egymáshoz közeli minta és az ujj elengedése szükséges.";
     }
-    private void LidarBoxLimit_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private static readonly System.Globalization.CultureInfo LidarNumberCulture = System.Globalization.CultureInfo.CurrentCulture;
+    private bool _syncingLidarNumbers;
+    private System.Windows.Controls.Slider? LidarSliderForText(object sender)
     {
-        if (LidarLeftLimit is null || LidarRightLimit is null || LidarTopLimit is null || LidarBottomLimit is null) return;
-        if (LidarLeftLabel is not null) LidarLeftLabel.Text = $"{LidarLeftLimit.Value:0}";
-        if (LidarRightLabel is not null) LidarRightLabel.Text = $"{LidarRightLimit.Value:0}";
-        if (LidarTopLabel is not null) LidarTopLabel.Text = $"{LidarTopLimit.Value:0}";
-        if (LidarBottomLabel is not null) LidarBottomLabel.Text = $"{LidarBottomLimit.Value:0}";
-        _lidar?.SetBoxLimits((float)LidarLeftLimit.Value, (float)LidarRightLimit.Value,
-            (float)LidarTopLimit.Value, (float)LidarBottomLimit.Value);
+        if (ReferenceEquals(sender, LidarMinimumDistanceText)) return LidarMinimumDistance;
+        if (ReferenceEquals(sender, LidarThresholdSliderText)) return LidarThresholdSlider;
+        if (ReferenceEquals(sender, LidarLeftLimitText)) return LidarLeftLimit;
+        if (ReferenceEquals(sender, LidarRightLimitText)) return LidarRightLimit;
+        if (ReferenceEquals(sender, LidarTopLimitText)) return LidarTopLimit;
+        if (ReferenceEquals(sender, LidarBottomLimitText)) return LidarBottomLimit;
+        return null;
     }
-    private void LidarThresholdSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void LidarNumericText_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (LidarThresholdLabel is not null) LidarThresholdLabel.Text = $"{e.NewValue:0}%";
-        if (_lidar is not null) _lidar.DeviationThresholdPercent = (float)e.NewValue;
+        if (e.Key != System.Windows.Input.Key.Enter) return;
+        LidarNumericText_Commit(sender, e);
+        System.Windows.Input.Keyboard.ClearFocus();
+        e.Handled = true;
+    }
+    private void LidarNumericText_Commit(object sender, RoutedEventArgs e)
+    {
+        if (_syncingLidarNumbers || sender is not System.Windows.Controls.TextBox box) return;
+        var slider = LidarSliderForText(sender);
+        if (slider is null) return;
+        if (double.TryParse(box.Text, System.Globalization.NumberStyles.Float, LidarNumberCulture, out var value)
+            && double.IsFinite(value) && value >= slider.Minimum && value <= slider.Maximum)
+            slider.Value = Math.Round(value);
+        box.Text = slider.Value.ToString("0", LidarNumberCulture);
+    }
+    private void LidarNumericSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_syncingLidarNumbers || LidarMinimumDistanceText is null || LidarThresholdSliderText is null
+            || LidarLeftLimitText is null || LidarRightLimitText is null
+            || LidarTopLimitText is null || LidarBottomLimitText is null) return;
+        _syncingLidarNumbers = true;
+        try
+        {
+            LidarMinimumDistanceText.Text = LidarMinimumDistance.Value.ToString("0", LidarNumberCulture);
+            LidarThresholdSliderText.Text = LidarThresholdSlider.Value.ToString("0", LidarNumberCulture);
+            LidarLeftLimitText.Text = LidarLeftLimit.Value.ToString("0", LidarNumberCulture);
+            LidarRightLimitText.Text = LidarRightLimit.Value.ToString("0", LidarNumberCulture);
+            LidarTopLimitText.Text = LidarTopLimit.Value.ToString("0", LidarNumberCulture);
+            LidarBottomLimitText.Text = LidarBottomLimit.Value.ToString("0", LidarNumberCulture);
+        }
+        finally { _syncingLidarNumbers = false; }
+        if (_lidar is null) return;
+        _lidar.MinimumDistanceMm = (float)LidarMinimumDistance.Value;
+        _lidar.DeviationThresholdMm = (float)LidarThresholdSlider.Value;
+        _lidar.SetBoxLimits((float)LidarLeftLimit.Value, (float)LidarRightLimit.Value,
+            (float)LidarTopLimit.Value, (float)LidarBottomLimit.Value);
     }
     private void ArmCalibrationPoint_Click(object sender, RoutedEventArgs e)
     {
@@ -1166,7 +1203,8 @@ public partial class GameHostWindow : Window
             _projectionCalibration.Show();
             _activeCalibration = null;
             _activeProfile = null;
-            _lidar.DeviationThresholdPercent = (float)LidarThresholdSlider.Value;
+            _lidar.MinimumDistanceMm = (float)LidarMinimumDistance.Value;
+            _lidar.DeviationThresholdMm = (float)LidarThresholdSlider.Value;
             lock (_lidarDiagnosticsGate) { _lastLidarDeviation = null; _lidarDeviationCount = 0; }
             _lidar.StartLearning();
             _learningUntil = DateTimeOffset.UtcNow.AddSeconds(10);
@@ -1380,7 +1418,7 @@ public partial class GameHostWindow : Window
         var source = learning ? "MOST TANUL (korábbi referencia törölve)"
             : covered > 0 ? "aktív tanult referencia (lehet korábban betöltött)" : "NINCS tanult referencia";
         var coverage = learning ? lidar.LearningAngleCount : covered;
-        var status = $"LiDAR: {lidar.State} | Háttér: {source} | szögek: {coverage}/360 | küszöb: {lidar.DeviationThresholdPercent:0.##}% | eltérések: {count}";
+        var status = $"LiDAR: {lidar.State} | Háttér: {source} | szögek: {coverage}/360 | küszöb: {lidar.DeviationThresholdMm:0} mm | minimum: {lidar.MinimumDistanceMm:0} mm | eltérések: {count}";
         if (last is not null)
         {
             var age = DateTimeOffset.UtcNow - at;
