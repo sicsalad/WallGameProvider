@@ -1563,6 +1563,41 @@ public partial class GameHostWindow : Window
             Canvas.SetLeft(pos, 4); Canvas.SetTop(pos, 50); CalibrationCanvas.Children.Add(pos);
         }
     }
+    private void GamePreview_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (GameMouseLidarPosition is null || GamePreviewGrid is null) return;
+        if (_orientationStage || _calibration.Active || CalibrationOverlay.Visibility == Visibility.Visible)
+        {
+            GameMouseLidarPosition.Visibility = Visibility.Collapsed;
+            return;
+        }
+        GameMouseLidarPosition.Visibility = Visibility.Visible;
+        if (_activeCalibration is null || GamePreviewGrid.ActualWidth <= 0 || GamePreviewGrid.ActualHeight <= 0)
+        {
+            GameMouseLidarPosition.Text = "LiDAR: kalibráció szükséges";
+            return;
+        }
+        var p = e.GetPosition(GamePreviewGrid);
+        var sx = p.X / GamePreviewGrid.ActualWidth * _settings.ProjectionWidth;
+        var sy = p.Y / GamePreviewGrid.ActualHeight * _settings.ProjectionHeight;
+        var lidar = _activeCalibration.Inverse(sx, sy);
+        if (lidar is null)
+        {
+            GameMouseLidarPosition.Text = "LiDAR: ezen a ponton nincs leképezés";
+            return;
+        }
+        var radians = lidar.Value.Angle * Math.PI / 180d;
+        var x = lidar.Value.Distance * Math.Cos(radians);
+        var y = lidar.Value.Distance * Math.Sin(radians);
+        for (int k = 0; k < LidarRotationCombo.SelectedIndex; k++) (x, y) = (-y, x);
+        if (LidarMirrorX.IsChecked == true) x = -x;
+        if (LidarMirrorY.IsChecked == true) y = -y;
+        GameMouseLidarPosition.Text = $"LiDAR: X {x:+0;-0;0} mm | Y {y:+0;-0;0} mm";
+    }
+    private void GamePreview_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (GameMouseLidarPosition is not null) GameMouseLidarPosition.Visibility = Visibility.Collapsed;
+    }
     private void CalibrationCanvas_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
     {
         _calibrationMouse = e.GetPosition(CalibrationCanvas);
