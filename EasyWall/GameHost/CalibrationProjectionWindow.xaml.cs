@@ -60,7 +60,7 @@ public partial class CalibrationProjectionWindow : Window
         var cx = w / 2; var cy = h / 2;
         double X(double mm) => cx + mm / range * radius;
         double Y(double mm) => cy - mm / range * radius;
-        var rect = new Rectangle { Width = Math.Abs(X(right)-X(left)), Height = Math.Abs(Y(bottom)-Y(top)),
+        var rect = new System.Windows.Shapes.Rectangle { Width = Math.Abs(X(right)-X(left)), Height = Math.Abs(Y(bottom)-Y(top)),
             Stroke = Brushes.Orange, StrokeThickness = 3, StrokeDashArray = new DoubleCollection { 6, 4 } };
         Canvas.SetLeft(rect, Math.Min(X(left), X(right))); Canvas.SetTop(rect, Math.Min(Y(top), Y(bottom)));
         TargetsCanvas.Children.Add(rect);
@@ -83,7 +83,7 @@ public partial class CalibrationProjectionWindow : Window
         void Label(string value, double x, double y)
         {
             var t = new TextBlock { Text = value, Foreground = Brushes.Yellow, FontSize = 17,
-                Background = new SolidColorBrush(Color.FromArgb(190, 12, 22, 36)) };
+                Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(190, 12, 22, 36)) };
             Canvas.SetLeft(t, Math.Clamp(x, 0, Math.Max(0,w-150)));
             Canvas.SetTop(t, Math.Clamp(y, 45, Math.Max(45,h-30)));
             TargetsCanvas.Children.Add(t);
