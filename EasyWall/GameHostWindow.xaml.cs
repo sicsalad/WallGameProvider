@@ -1049,7 +1049,12 @@ public partial class GameHostWindow : Window
     }
     private void OpenLidarHitTest_Click(object sender, RoutedEventArgs e)
     {
-        if (_lidarHitTestWindow is { IsVisible: true }) { _lidarHitTestWindow.Activate(); return; }
+        if (_lidarHitTestWindow is { IsVisible: true })
+        {
+            _lidarHitTestWindow.Close();
+            _lidarHitTestWindow = null;
+            return;
+        }
         if (DisplayCombo.SelectedItem is not DisplayProfile display || !display.Online)
         {
             LidarStatus.Text = "Válassz működő kivetítőt a LiDAR tesztképernyőhöz.";
@@ -1058,6 +1063,7 @@ public partial class GameHostWindow : Window
         if (_settings.ProjectionWidth <= 0 || _settings.ProjectionHeight <= 0) return;
         _lidarHitTestWindow = new LidarHitTestWindow(display, _settings.ProjectionWidth,
             _settings.ProjectionHeight, _settings.ProjectionOffsetX, _settings.ProjectionOffsetY);
+        _lidarHitTestWindow.Owner = this;
         _lidarHitTestWindow.Closed += (_, _) => _lidarHitTestWindow = null;
         _lidarHitTestWindow.Show();
         foreach (var hit in _projectedTestHits) _lidarHitTestWindow.AddHit(hit.Number, hit.X, hit.Y);
@@ -1854,6 +1860,8 @@ public partial class GameHostWindow : Window
         _externalGame.Dispose();
         CloseWebProjection();
         CloseProjectionCalibration();
+        _lidarHitTestWindow?.Close();
+        _lidarHitTestWindow = null;
         if (_lidar is not null)
         {
             _lidar.DeviationDetected -= OnDeviation;
