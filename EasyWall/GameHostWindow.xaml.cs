@@ -924,10 +924,10 @@ public partial class GameHostWindow : Window
     }
     private void ApplySavedCalibrationOptions(CalibrationProfile profile)
     {
-        LidarLeftLimit.Value = Math.Clamp(profile.LeftLimit, -2000f, 12000f);
-        LidarRightLimit.Value = Math.Clamp(profile.RightLimit, -2000f, 12000f);
-        LidarTopLimit.Value = Math.Clamp(profile.TopLimit, -2000f, 12000f);
-        LidarBottomLimit.Value = Math.Clamp(profile.BottomLimit, -2000f, 12000f);
+        LidarLeftLimit.Value = Math.Clamp(profile.LeftLimit, -10000f, 10000f);
+        LidarRightLimit.Value = Math.Clamp(profile.RightLimit, -10000f, 10000f);
+        LidarTopLimit.Value = Math.Clamp(profile.TopLimit, -10000f, 10000f);
+        LidarBottomLimit.Value = Math.Clamp(profile.BottomLimit, -10000f, 10000f);
         LidarRotationCombo.SelectedIndex = Math.Clamp(profile.RotationDegrees / 90, 0, 3);
         LidarMirrorX.IsChecked = profile.MirrorX;
         LidarMirrorY.IsChecked = profile.MirrorY;
@@ -1305,6 +1305,7 @@ public partial class GameHostWindow : Window
                         throw new InvalidOperationException($"Kevés valóban mért háttérszög ({_lidar.MeasuredAngleCount}/360). Ellenőrizd a LiDAR-t és indítsd újra.");
                     _sonarDisplayRange = Math.Max(1000d, _lidar.GetLearnedDistances().Where(x => x is > 0).Select(x => (double)x!.Value).DefaultIfEmpty(6000d).Max() * 1.08);
                     lock (_lidarDiagnosticsGate) { _lastLidarDeviation = null; _lidarDeviationCount = 0; }
+                    FitLidarBoundsToLearnedContour();
                     BeginPointTrainingButton.IsEnabled = true;
                     CalibrationStatus.Text = "1. szakasz: állítsd be a tájolást és az érzékelési keretet, majd indítsd a ponttanítást.";
                 }
@@ -1626,11 +1627,41 @@ public partial class GameHostWindow : Window
     {
         _calibrationMouse = null;
     }
+    // Rebuild the initial rectangular frame from the learned 360-degree contour.
+    // The points are physical millimetres from the LiDAR origin, not screen pixels.
+    private void FitLidarBoundsToLearnedContour()
+    {
+        if (!_orientationStage || _lidar is null || _lidar.IsLearning
+            || LidarRotationCombo is null || LidarMirrorX is null || LidarMirrorY is null) return;
+        var contour = _lidar.GetLearnedDistances();
+        var coordinates = new List<(double X, double Y)>();
+        for (int i = 0; i < contour.Length; i++)
+        {
+            if (contour[i] is not { } distance || distance <= 0 || !float.IsFinite(distance)) continue;
+            var radians = (i + .5) * Math.PI / 180d;
+            double x = distance * Math.Cos(radians), y = distance * Math.Sin(radians);
+            for (int k = 0; k < LidarRotationCombo.SelectedIndex; k++) (x, y) = (-y, x);
+            if (LidarMirrorX.IsChecked == true) x = -x;
+            if (LidarMirrorY.IsChecked == true) y = -y;
+            coordinates.Add((x, y));
+        }
+        if (coordinates.Count < 2) return;
+        double ClampMm(double value) => Math.Clamp(Math.Round(value), -10000d, 10000d);
+        LidarLeftLimit.Value = ClampMm(coordinates.Min(p => p.X));
+        LidarRightLimit.Value = ClampMm(coordinates.Max(p => p.X));
+        LidarBottomLimit.Value = ClampMm(coordinates.Min(p => p.Y));
+        LidarTopLimit.Value = ClampMm(coordinates.Max(p => p.Y));
+        LidarNumericSlider_ValueChanged(this, new RoutedPropertyChangedEventArgs<double>(0, 0));
+    }
     private void LidarOrientation_Changed(object sender, RoutedEventArgs e)
     {
         if (_lidar is not null && LidarRotationCombo is not null && LidarMirrorX is not null && LidarMirrorY is not null)
             _lidar.SetOrientation(LidarRotationCombo.SelectedIndex * 90, LidarMirrorX.IsChecked == true, LidarMirrorY.IsChecked == true);
-        if (_orientationStage && _lidar?.IsLearning == false) DrawCalibration();
+        if (_orientationStage && _lidar?.IsLearning == false)
+        {
+            FitLidarBoundsToLearnedContour();
+            DrawCalibration();
+        }
     }
     private void BeginPointTraining_Click(object sender, RoutedEventArgs e)
     {
