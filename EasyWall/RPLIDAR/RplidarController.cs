@@ -34,6 +34,7 @@ public sealed class RplidarController : IRplidarController
     public float?[] GetLearningPreview() => _learning.LearningPreview();
     public int LearningAngleCount => _learning.LearningAngleCount;
     public int MeasuredAngleCount => _learning.MeasuredAngleCount;
+    public void SetOrientation(int rotationDegrees, bool mirrorX, bool mirrorY) => _learning.SetOrientation(rotationDegrees, mirrorX, mirrorY);
     public void SetBoxLimits(float left, float right, float top, float bottom) => _learning.SetBoxLimits(left, right, top, bottom);
     public void LoadLearnedDistances(float?[] distances)
     {
