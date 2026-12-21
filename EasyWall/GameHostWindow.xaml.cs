@@ -925,6 +925,8 @@ public partial class GameHostWindow : Window
         LidarRightLimit.Value = Math.Clamp(profile.RightLimit, -2000f, 12000f);
         LidarTopLimit.Value = Math.Clamp(profile.TopLimit, -2000f, 12000f);
         LidarBottomLimit.Value = Math.Clamp(profile.BottomLimit, -2000f, 12000f);
+        LidarMinimumDistance.Value = Math.Clamp(profile.MinimumDistanceMm, 0f, 1000f);
+        LidarThresholdSlider.Value = Math.Clamp(profile.DeviationThresholdMm, 0f, 1000f);
         UseDisplayScalingCheck.IsChecked = profile.UseDisplayScaling;
         LidarNumericSlider_ValueChanged(this, new RoutedPropertyChangedEventArgs<double>(0, 0));
     }
@@ -1523,7 +1525,8 @@ public partial class GameHostWindow : Window
             _calibration.Save(_lidar.SerialNumber, _settings.TargetDisplayId, _lidar.GetLearnedDistances(),
                 (float)LidarLeftLimit.Value, (float)LidarRightLimit.Value,
                 (float)LidarTopLimit.Value, (float)LidarBottomLimit.Value,
-                UseDisplayScalingCheck.IsChecked == true);
+                UseDisplayScalingCheck.IsChecked == true,
+                (float)LidarMinimumDistance.Value, (float)LidarThresholdSlider.Value);
             var profile = CalibrationSession.ListSaved(_lidar.SerialNumber, _settings.TargetDisplayId).FirstOrDefault().Profile;
             _activeCalibration = profile is null ? null : CreateCalibrationForCurrentProjection(profile);
             _activeProfile = profile;
