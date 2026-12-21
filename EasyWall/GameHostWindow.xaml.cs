@@ -1519,10 +1519,10 @@ public partial class GameHostWindow : Window
             var orientedBackground = new float?[360];
             for (int i = 0; i < contour.Length; i++) if (contour[i] is > 0)
             {
-                var a = (i + .5) * Math.PI / 180d;
-                var (x, y) = Oriented(Math.Cos(a), Math.Sin(a));
-                var angle = (int)Math.Floor((Math.Atan2(y, x) * 180 / Math.PI + 360) % 360);
-                orientedBackground[angle] = contour[i];
+                var backgroundRadians = (i + .5) * Math.PI / 180d;
+                var (x, y) = Oriented(Math.Cos(backgroundRadians), Math.Sin(backgroundRadians));
+                var backgroundIndex = (int)Math.Floor((Math.Atan2(y, x) * 180 / Math.PI + 360) % 360);
+                orientedBackground[backgroundIndex] = contour[i];
             }
             _projectionCalibration?.ShowOrientation(projected, orientedBackground,
                 LidarLeftLimit.Value, LidarRightLimit.Value, LidarTopLimit.Value, LidarBottomLimit.Value, maxDistance);
