@@ -22,6 +22,8 @@ public partial class GameHostWindow : Window
     private IRplidarController? _lidar;
     private MainWindow? _lidarControllerWindow;
     private readonly CalibrationSession _calibration = new();
+    private bool _orientationStage;
+    private System.Windows.Point? _calibrationMouse;
     private readonly LidarTouchDetector _touch = new();
     private readonly BuiltInGameInputTracker _gameInputTracker = new();
     private bool _embeddedBuiltInGame;
@@ -844,6 +846,7 @@ public partial class GameHostWindow : Window
             _externalGame.ReleasePointer();
             if (_lidar.IsLearning) _lidar.StopLearning();
             _calibration.Cancel();
+            _orientationStage = false;
             _touch.Reset();
             LidarGameClicksCheck.IsChecked = false;
             CloseProjectionCalibration();
@@ -925,6 +928,9 @@ public partial class GameHostWindow : Window
         LidarRightLimit.Value = Math.Clamp(profile.RightLimit, -2000f, 12000f);
         LidarTopLimit.Value = Math.Clamp(profile.TopLimit, -2000f, 12000f);
         LidarBottomLimit.Value = Math.Clamp(profile.BottomLimit, -2000f, 12000f);
+        LidarRotationCombo.SelectedIndex = Math.Clamp(profile.RotationDegrees / 90, 0, 3);
+        LidarMirrorX.IsChecked = profile.MirrorX;
+        LidarMirrorY.IsChecked = profile.MirrorY;
         LidarMinimumDistance.Value = Math.Clamp(profile.MinimumDistanceMm, 0f, 1000f);
         LidarThresholdSlider.Value = Math.Clamp(profile.DeviationThresholdMm, 0f, 1000f);
         UseDisplayScalingCheck.IsChecked = profile.UseDisplayScaling;
@@ -1209,6 +1215,9 @@ public partial class GameHostWindow : Window
             _lidar.DeviationThresholdMm = (float)LidarThresholdSlider.Value;
             lock (_lidarDiagnosticsGate) { _lastLidarDeviation = null; _lidarDeviationCount = 0; }
             _lidar.StartLearning();
+            _orientationStage = true;
+            BeginPointTrainingButton.IsEnabled = false;
+            OrientationControls.Visibility = Visibility.Visible;
             _learningUntil = DateTimeOffset.UtcNow.AddSeconds(10);
             CalibrationOverlay.Visibility = Visibility.Visible;
             AcceptCalibrationButton.IsEnabled = false;
@@ -1295,8 +1304,8 @@ public partial class GameHostWindow : Window
                         throw new InvalidOperationException($"Kevés valóban mért háttérszög ({_lidar.MeasuredAngleCount}/360). Ellenőrizd a LiDAR-t és indítsd újra.");
                     _sonarDisplayRange = Math.Max(1000d, _lidar.GetLearnedDistances().Where(x => x is > 0).Select(x => (double)x!.Value).DefaultIfEmpty(6000d).Max() * 1.08);
                     lock (_lidarDiagnosticsGate) { _lastLidarDeviation = null; _lidarDeviationCount = 0; }
-                    _calibration.Begin(_settings.ProjectionWidth, _settings.ProjectionHeight);
-                    CalibrationStatus.Text = "A háttértanulás kész. A pontméréshez nyomd meg a Pont mérésének indítása gombot.";
+                    BeginPointTrainingButton.IsEnabled = true;
+                    CalibrationStatus.Text = "1. szakasz: állítsd be a tájolást és az érzékelési keretet, majd indítsd a ponttanítást.";
                 }
                 catch (Exception ex)
                 {
@@ -1306,6 +1315,10 @@ public partial class GameHostWindow : Window
                     LidarStatus.Text = "Háttértanulás sikertelen: " + ex.Message;
                 }
             }
+        }
+        else if (_orientationStage)
+        {
+            DrawCalibration();
         }
         else if (_calibration.Active)
         {
@@ -1449,13 +1462,22 @@ public partial class GameHostWindow : Window
         var maxDistance = _sonarDisplayRange / (CalibrationZoomSlider?.Value ?? 1d);
         var radius = Math.Min(w, h) * .43;
         var cx = w / 2; var cy = h / 2;
+        (double X, double Y) Oriented(double x, double y)
+        {
+            var rot = LidarRotationCombo?.SelectedIndex ?? 0;
+            for (var k = 0; k < rot; k++) (x, y) = (-y, x);
+            if (LidarMirrorX?.IsChecked == true) x = -x;
+            if (LidarMirrorY?.IsChecked == true) y = -y;
+            return (x, y);
+        }
         void Mark(double angle, double distance, double size, System.Windows.Media.Brush fill)
         {
             var a = angle * Math.PI / 180d;
             var rr = Math.Min(radius, distance / maxDistance * radius);
             var dot = new Ellipse { Width = size, Height = size, Fill = fill };
-            Canvas.SetLeft(dot, cx + Math.Cos(a) * rr - size / 2);
-            Canvas.SetTop(dot, cy - Math.Sin(a) * rr - size / 2);
+            var (xx, yy) = Oriented(Math.Cos(a) * rr, Math.Sin(a) * rr);
+            Canvas.SetLeft(dot, cx + xx - size / 2);
+            Canvas.SetTop(dot, cy - yy - size / 2);
             CalibrationCanvas.Children.Add(dot);
         }
         var ring = new Ellipse { Width = radius * 2, Height = radius * 2,
@@ -1484,10 +1506,26 @@ public partial class GameHostWindow : Window
             if (contour[i] is not { } dist || dist <= 0) continue;
             var radians = (i + .5) * Math.PI / 180d;
             var rr = Math.Min(radius, dist / maxDistance * radius);
-            outline.Points.Add(new Point(cx + Math.Cos(radians) * rr, cy - Math.Sin(radians) * rr));
+            var (xx, yy) = Oriented(Math.Cos(radians) * rr, Math.Sin(radians) * rr);
+            outline.Points.Add(new Point(cx + xx, cy - yy));
         }
         CalibrationCanvas.Children.Add(outline);
         foreach (var p in scans) Mark(p.AngleDegrees, p.DistanceMillimeters, 2.5, Brushes.LightGreen);
+        if (_orientationStage && !_lidar.IsLearning)
+        {
+            var projected = scans.Select(p => { var a = p.AngleDegrees * Math.PI / 180d;
+                return Oriented(p.DistanceMillimeters * Math.Cos(a), p.DistanceMillimeters * Math.Sin(a)); }).ToArray();
+            var orientedBackground = new float?[360];
+            for (int i = 0; i < contour.Length; i++) if (contour[i] is > 0)
+            {
+                var a = (i + .5) * Math.PI / 180d;
+                var (x, y) = Oriented(Math.Cos(a), Math.Sin(a));
+                var angle = (int)Math.Floor((Math.Atan2(y, x) * 180 / Math.PI + 360) % 360);
+                orientedBackground[angle] = contour[i];
+            }
+            _projectionCalibration?.ShowOrientation(projected, orientedBackground,
+                LidarLeftLimit.Value, LidarRightLimit.Value, LidarTopLimit.Value, LidarBottomLimit.Value, maxDistance);
+        }
         RplidarDeviationEventArgs? recent;
         DateTimeOffset recentAt;
         lock (_lidarDiagnosticsGate) { recent = _lastLidarDeviation; recentAt = _lastLidarDeviationAt; }
@@ -1515,6 +1553,37 @@ public partial class GameHostWindow : Window
             Foreground = Brushes.White, Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(190, 12, 22, 36)),
             Padding = new Thickness(4), FontSize = 12 };
         Canvas.SetLeft(info, 4); Canvas.SetTop(info, 4); CalibrationCanvas.Children.Add(info);
+        if (_calibrationMouse is { } mouse)
+        {
+            var mmX = (mouse.X - cx) / radius * maxDistance;
+            var mmY = (cy - mouse.Y) / radius * maxDistance;
+            var pos = new TextBlock { Text = $"LiDAR: X {mmX:+0;-0;0} mm | Y {mmY:+0;-0;0} mm",
+                Foreground = Brushes.Yellow, Background = Brushes.Black, Padding = new Thickness(5) };
+            Canvas.SetLeft(pos, 4); Canvas.SetTop(pos, 50); CalibrationCanvas.Children.Add(pos);
+        }
+    }
+    private void CalibrationCanvas_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        _calibrationMouse = e.GetPosition(CalibrationCanvas);
+        DrawCalibration();
+    }
+    private void CalibrationCanvas_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        _calibrationMouse = null;
+    }
+    private void LidarOrientation_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_orientationStage && _lidar?.IsLearning == false) DrawCalibration();
+    }
+    private void BeginPointTraining_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_orientationStage || _lidar?.IsLearning != false) return;
+        _orientationStage = false;
+        BeginPointTrainingButton.IsEnabled = false;
+        OrientationControls.Visibility = Visibility.Collapsed;
+        _calibration.Begin(_settings.ProjectionWidth, _settings.ProjectionHeight);
+        CalibrationStatus.Text = "2. szakasz: ötpontos tanítás. Nyomd meg a Pont mérésének indítása gombot.";
+        DrawCalibration();
     }
     private void CalibrationCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => DrawCalibration();
     private void AcceptCalibration_Click(object sender, RoutedEventArgs e)
@@ -1526,7 +1595,8 @@ public partial class GameHostWindow : Window
                 (float)LidarLeftLimit.Value, (float)LidarRightLimit.Value,
                 (float)LidarTopLimit.Value, (float)LidarBottomLimit.Value,
                 UseDisplayScalingCheck.IsChecked == true,
-                (float)LidarMinimumDistance.Value, (float)LidarThresholdSlider.Value);
+                (float)LidarMinimumDistance.Value, (float)LidarThresholdSlider.Value,
+                LidarRotationCombo.SelectedIndex * 90, LidarMirrorX.IsChecked == true, LidarMirrorY.IsChecked == true);
             var profile = CalibrationSession.ListSaved(_lidar.SerialNumber, _settings.TargetDisplayId).FirstOrDefault().Profile;
             _activeCalibration = profile is null ? null : CreateCalibrationForCurrentProjection(profile);
             _activeProfile = profile;
