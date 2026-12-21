@@ -28,6 +28,8 @@ public sealed class RplidarController : IRplidarController
     public bool IsLearning => _learning.IsLearning;
     public int LearnedAngleCount => _learning.LearnedAngleCount;
     public float DeviationThresholdPercent { get => _learning.ThresholdPercent; set => _learning.ThresholdPercent = value; }
+    public float MinimumDistanceMm { get => _learning.MinimumDistanceMm; set => _learning.MinimumDistanceMm = value; }
+    public float DeviationThresholdMm { get => _learning.DeviationThresholdMm; set => _learning.DeviationThresholdMm = value; }
     public float?[] GetLearnedDistances() => _learning.Snapshot();
     public float?[] GetLearningPreview() => _learning.LearningPreview();
     public int LearningAngleCount => _learning.LearningAngleCount;
