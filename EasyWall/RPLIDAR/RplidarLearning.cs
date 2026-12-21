@@ -32,6 +32,13 @@ public sealed class RplidarLearning
     private float _minimumDistanceMm = 150f, _deviationThresholdMm = 40f;
     public float MinimumDistanceMm { get { lock (_sync) return _minimumDistanceMm; } set { if (!float.IsFinite(value) || value < 0 || value > 1000) throw new ArgumentOutOfRangeException(nameof(value)); lock (_sync) _minimumDistanceMm = value; } }
     public float DeviationThresholdMm { get { lock (_sync) return _deviationThresholdMm; } set { if (!float.IsFinite(value) || value < 0 || value > 1000) throw new ArgumentOutOfRangeException(nameof(value)); lock (_sync) _deviationThresholdMm = value; } }
+    private int _rotationDegrees;
+    private bool _mirrorX, _mirrorY;
+    public void SetOrientation(int rotationDegrees, bool mirrorX, bool mirrorY)
+    {
+        if (rotationDegrees is not (0 or 90 or 180 or 270)) throw new ArgumentOutOfRangeException(nameof(rotationDegrees));
+        lock (_sync) { _rotationDegrees = rotationDegrees; _mirrorX = mirrorX; _mirrorY = mirrorY; }
+    }
     private float _leftLimit = -6000, _rightLimit = 6000, _topLimit = 6000, _bottomLimit = -6000;
     public void SetBoxLimits(float left, float right, float top, float bottom)
     {
@@ -134,6 +141,9 @@ public sealed class RplidarLearning
             var radians = point.AngleDegrees * Math.PI / 180d;
             var px = point.DistanceMillimeters * Math.Cos(radians);
             var py = point.DistanceMillimeters * Math.Sin(radians);
+            for (int k = 0; k < _rotationDegrees / 90; k++) (px, py) = (-py, px);
+            if (_mirrorX) px = -px;
+            if (_mirrorY) py = -py;
             var minX = Math.Min(_leftLimit, _rightLimit);
             var maxX = Math.Max(_leftLimit, _rightLimit);
             var minY = Math.Min(_topLimit, _bottomLimit);
@@ -143,7 +153,7 @@ public sealed class RplidarLearning
             // If the origin is inside the box, its ray exit provides the stricter radial boundary.
             if (minX <= 0 && maxX >= 0 && minY <= 0 && maxY >= 0)
             {
-                var cosine = Math.Cos(radians); var sine = Math.Sin(radians);
+                var cosine = px / point.DistanceMillimeters; var sine = py / point.DistanceMillimeters;
                 var exit = double.PositiveInfinity;
                 if (cosine > 1e-6) exit = Math.Min(exit, maxX / cosine);
                 if (cosine < -1e-6) exit = Math.Min(exit, minX / cosine);
