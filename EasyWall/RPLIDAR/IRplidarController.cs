@@ -13,6 +13,7 @@ public interface IRplidarController : IAsyncDisposable, IDisposable
     int LearnedAngleCount { get; }
     int LearningAngleCount { get; }
     int MeasuredAngleCount { get; }
+    void SetOrientation(int rotationDegrees, bool mirrorX, bool mirrorY);
     void SetBoxLimits(float left, float right, float top, float bottom);
     float?[] GetLearningPreview();
     float DeviationThresholdPercent { get; set; }
