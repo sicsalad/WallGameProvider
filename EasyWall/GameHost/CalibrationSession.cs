@@ -9,7 +9,7 @@ public sealed record CalibrationSnapshot(bool Completed, string Description, IRe
 public sealed record CalibrationMeasurement(int Number, double ScreenX, double ScreenY, float Angle, float Distance, int Samples);
 public sealed record CalibrationProfile(string LidarSerial, string DisplayId, DateTimeOffset SavedAt, CalibrationMeasurement[] Points, float?[]? LearnedDistances = null, int ProjectionWidth = 0, int ProjectionHeight = 0,
     float LeftLimit = -6000, float RightLimit = 6000, float TopLimit = 6000, float BottomLimit = -6000,
-    bool UseDisplayScaling = true, float MinimumDistanceMm = 150, float DeviationThresholdMm = 40);
+    bool UseDisplayScaling = true, float MinimumDistanceMm = 150, float DeviationThresholdMm = 40, int RotationDegrees = 0, bool MirrorX = false, bool MirrorY = false);
 
 /// <summary>Collects learned-background deviations for as long as a finger remains in the scan plane.
 /// The controller supplies only real foreground deviations; the session owns release debouncing.</summary>
@@ -283,7 +283,7 @@ public sealed class CalibrationSession
     }
     public void Save(string serial, string displayId, float?[]? learnedDistances = null,
         float leftLimit = -6000, float rightLimit = 6000, float topLimit = 6000, float bottomLimit = -6000,
-        bool useDisplayScaling = true, float minimumDistanceMm = 150, float deviationThresholdMm = 40)
+        bool useDisplayScaling = true, float minimumDistanceMm = 150, float deviationThresholdMm = 40, int rotationDegrees = 0, bool mirrorX = false, bool mirrorY = false)
     {
         CalibrationMeasurement[] points;
         lock (_gate)
@@ -303,7 +303,7 @@ public sealed class CalibrationSession
         var path = Path.Combine(folder, safe + "_" + DisplayKey(displayId) + "_" + DateTimeOffset.UtcNow.ToString("yyyyMMdd_HHmmss_fff") + ".json");
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(new CalibrationProfile(serial, displayId, DateTimeOffset.UtcNow, points, learnedDistances, _width, _height,
-            leftLimit, rightLimit, topLimit, bottomLimit, useDisplayScaling, minimumDistanceMm, deviationThresholdMm),
+            leftLimit, rightLimit, topLimit, bottomLimit, useDisplayScaling, minimumDistanceMm, deviationThresholdMm, rotationDegrees, mirrorX, mirrorY),
             new JsonSerializerOptions { WriteIndented = true }));
         File.Move(tmp, path, true);
     }
