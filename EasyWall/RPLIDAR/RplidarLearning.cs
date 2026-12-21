@@ -29,10 +29,13 @@ public sealed class RplidarLearning
     private bool _learning;
     private int _measuredAngleCount;
     private float _thresholdPercent = 5f;
+    private float _minimumDistanceMm = 150f, _deviationThresholdMm = 40f;
+    public float MinimumDistanceMm { get { lock (_sync) return _minimumDistanceMm; } set { if (!float.IsFinite(value) || value < 0 || value > 1000) throw new ArgumentOutOfRangeException(nameof(value)); lock (_sync) _minimumDistanceMm = value; } }
+    public float DeviationThresholdMm { get { lock (_sync) return _deviationThresholdMm; } set { if (!float.IsFinite(value) || value < 0 || value > 1000) throw new ArgumentOutOfRangeException(nameof(value)); lock (_sync) _deviationThresholdMm = value; } }
     private float _leftLimit = -6000, _rightLimit = 6000, _topLimit = 6000, _bottomLimit = -6000;
     public void SetBoxLimits(float left, float right, float top, float bottom)
     {
-        if (new[] { left, right, top, bottom }.Any(v => !float.IsFinite(v) || v < -6000 || v > 6000))
+        if (new[] { left, right, top, bottom }.Any(v => !float.IsFinite(v) || v < -2000 || v > 12000))
             throw new ArgumentOutOfRangeException(nameof(left));
         lock (_sync) { _leftLimit = left; _rightLimit = right; _topLimit = top; _bottomLimit = bottom; }
     }
@@ -153,7 +156,7 @@ public sealed class RplidarLearning
             // A hit is an object closer than the learned minimum, not a farther return.
             // A foreground hit must be at least the configured percentage closer than the
             // measured/interpolated SonarMax contour at this exact angle.
-            if (percent > -_thresholdPercent) return null;
+            if (point.DistanceMillimeters < _minimumDistanceMm || baseline - point.DistanceMillimeters < _deviationThresholdMm) return null;
             return new RplidarDeviationEventArgs(point.AngleDegrees, point.DistanceMillimeters,
                 baseline, difference, percent);
         }
