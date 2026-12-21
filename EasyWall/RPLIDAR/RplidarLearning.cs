@@ -42,7 +42,7 @@ public sealed class RplidarLearning
     private float _leftLimit = -6000, _rightLimit = 6000, _topLimit = 6000, _bottomLimit = -6000;
     public void SetBoxLimits(float left, float right, float top, float bottom)
     {
-        if (new[] { left, right, top, bottom }.Any(v => !float.IsFinite(v) || v < -2000 || v > 12000))
+        if (new[] { left, right, top, bottom }.Any(v => !float.IsFinite(v) || v < -10000 || v > 10000))
             throw new ArgumentOutOfRangeException(nameof(left));
         lock (_sync) { _leftLimit = left; _rightLimit = right; _topLimit = top; _bottomLimit = bottom; }
     }
