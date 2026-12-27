@@ -14,3 +14,5 @@ jobs:
         run: dotnet build EasyWall/EasyWall.csproj -c Release
       - name: Validate projection geometry
         run: dotnet run --project EasyWall.GeometryTests/EasyWall.GeometryTests.csproj -c Release
+      - name: Validate new LiDAR controller without hardware
+        run: dotnet run --project EasyWall.LidarTests/EasyWall.LidarTests.csproj -c Release

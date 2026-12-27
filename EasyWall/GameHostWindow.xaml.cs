@@ -21,6 +21,8 @@ public partial class GameHostWindow : Window
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private IRplidarController? _lidar;
     private MainWindow? _lidarControllerWindow;
+    private Lidar.LidarWindow? _newLidarControllerWindow;
+    private bool _waitingForNewLidarShutdown;
     private readonly CalibrationSession _calibration = new();
     private bool _orientationStage;
     private System.Windows.Point? _calibrationMouse;
@@ -779,6 +781,24 @@ public partial class GameHostWindow : Window
         catch (Exception ex) { GameStatus.Text = $"Webes előnézet: {ex.Message}"; }
         finally { _webCaptureBusy = false; }
     }
+    /// <summary>Az új, önálló LiDAR kezelőablak megnyitása; nem cseréli le a játékvezérlő kapcsolatát.</summary>
+    private void OpenNewLidarController_Click(object sender, RoutedEventArgs e)
+    {
+        if (_newLidarControllerWindow is { IsLoaded: true } existing)
+        {
+            if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
+            existing.Activate();
+            return;
+        }
+        var window = new Lidar.LidarWindow { Owner = this };
+        _newLidarControllerWindow = window;
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_newLidarControllerWindow, window)) _newLidarControllerWindow = null;
+        };
+        window.Show();
+    }
+
     private void OpenLidarController_Click(object sender, RoutedEventArgs e)
     {
         if (_lidarControllerWindow is { IsLoaded: true })
@@ -1854,6 +1874,20 @@ public partial class GameHostWindow : Window
     }
     private async void Window_Closing(object? sender, CancelEventArgs e)
     {
+        // A főablak csak az új vezérlő portjának felszabadítása után záródhat be.
+        if (_newLidarControllerWindow is { } newLidarWindow)
+        {
+            e.Cancel = true;
+            if (_waitingForNewLidarShutdown) return;
+            _waitingForNewLidarShutdown = true;
+            await newLidarWindow.ShutdownAsync();
+            if (ReferenceEquals(_newLidarControllerWindow, newLidarWindow)) newLidarWindow.Close();
+            _newLidarControllerWindow = null;
+            _waitingForNewLidarShutdown = false;
+            // A Closing eseményből nem zárjuk újra szinkron módon ugyanazt az ablakot.
+            Dispatcher.BeginInvoke(new Action(Close));
+            return;
+        }
         _timer.Stop();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplaySettingsChanged;
         _projectionRecorder.Dispose();
