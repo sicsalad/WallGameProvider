@@ -10,6 +10,7 @@
     <Compile Include="..\EasyWall\Lidar\LidarModels.cs" Link="Lidar\LidarModels.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarCommands.cs" Link="Lidar\LidarCommands.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarController.cs" Link="Lidar\LidarController.cs"/>
+    <Compile Include="..\EasyWall\Lidar\LidarControllerBase.cs" Link="Lidar\LidarControllerBase.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarPacketDecoder.cs" Link="Lidar\LidarPacketDecoder.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarSerialTransport.cs" Link="Lidar\LidarSerialTransport.cs"/>
     <PackageReference Include="System.Management" Version="10.0.0" />

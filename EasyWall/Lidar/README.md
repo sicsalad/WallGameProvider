@@ -16,6 +16,8 @@ A fő EasyWall játékablak tetején az **Új LiDAR kezelő** gomb nyitja meg a 
 
 `ILidarController` / `LidarController`: `Info` (`ILidarInfo?`), `State` (`ILidarState`), `PointReceived`, `Command()` és az aszinkron felszabadítás. A `LidarInfo` és `LidarState` immutábilis pillanatképek, nem közvetlenül szerkesztendő vezérlőobjektumok.
 
+A `LidarController` a rövid publikus felület. Az absztrakt `LidarControllerBase` tartalmazza a teljes belső működést: a fizikai kommunikációt, a parancsok sorosítását, a szkennelést, az állapotkezelést, a mintagyűjtést és a port felszabadítását. A publikus metódusok a védett alaposztálybeli műveletekre delegálnak; a zárolások és az állapotmezők privátak maradnak.
+
 ```csharp
 using EasyWall.Lidar;
 
