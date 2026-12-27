@@ -104,18 +104,26 @@
             <Border Grid.Column="2" Background="#0B1722" BorderBrush="#CDDCE5" BorderThickness="1" CornerRadius="5" Padding="12">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <DockPanel LastChildFill="True" Margin="0,0,0,6">
-                        <CheckBox DockPanel.Dock="Right" x:Name="ShowPointReceived" IsChecked="True" Content="PointReceived"
-                                  Foreground="#E1EBF1" Margin="15,0,0,0" VerticalAlignment="Center"
-                                  ToolTip="Pontok megjelenítése a szonáron. Nem állítja le a mérést vagy a pontlistát."
-                                  Checked="SonarOption_Changed" Unchecked="SonarOption_Changed"/>
-                        <TextBlock DockPanel.Dock="Left" Text="Zoom" Foreground="#E1EBF1" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <TextBlock DockPanel.Dock="Right" x:Name="ZoomText" Text="1,0×" Foreground="#E1EBF1" Width="55" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                        <Slider x:Name="ZoomSlider" Minimum="0.5" Maximum="8" Value="1" TickFrequency="0.5"
-                                VerticalAlignment="Center" ValueChanged="SonarOption_Changed"/>
-                    </DockPanel>
+                    <StackPanel Margin="0,0,0,6">
+                        <DockPanel LastChildFill="True">
+                            <TextBlock DockPanel.Dock="Left" Text="Zoom" Foreground="#E1EBF1" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <TextBlock DockPanel.Dock="Right" x:Name="ZoomText" Text="1,0×" Foreground="#E1EBF1" Width="55" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                            <Slider x:Name="ZoomSlider" Minimum="0.5" Maximum="8" Value="1" TickFrequency="0.5"
+                                    VerticalAlignment="Center" ValueChanged="SonarOption_Changed"/>
+                        </DockPanel>
+                        <WrapPanel Margin="0,8,0,0">
+                            <CheckBox x:Name="ShowPointReceived" IsChecked="True" Content="PointReceived (nyers)"
+                                      Foreground="#57FDA9" Margin="0,0,20,0" VerticalAlignment="Center"
+                                      ToolTip="A nyers pontok rajzolása; nem állítja le a mérést vagy a pontlistát."
+                                      Checked="SonarOption_Changed" Unchecked="SonarOption_Changed"/>
+                            <CheckBox x:Name="ShowFilteredPointReceived" IsChecked="False" Content="FilteredPointReceived (szűrt X/Y)"
+                                      Foreground="#FFBF62" VerticalAlignment="Center"
+                                      ToolTip="Az X/Y koordinátás, minden szűrőn átjutott pontok rajzolása."
+                                      Checked="SonarOption_Changed" Unchecked="SonarOption_Changed"/>
+                        </WrapPanel>
+                    </StackPanel>
                     <lidar:LidarSonarView Grid.Row="1" x:Name="Sonar" ClipToBounds="True"/>
-                    <TextBlock Grid.Row="2" x:Name="SonarInfo" Text="Külső kör: 6000 mm · Világoszöld: aktuális fordulat · Zöld: előző fordulat"
+                    <TextBlock Grid.Row="2" x:Name="SonarInfo" Text="Külső kör: 6000 mm · Zöld: nyers · Narancssárga: szűrt X/Y"
                                Foreground="#A8BCCB" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
                 </Grid>
             </Border>

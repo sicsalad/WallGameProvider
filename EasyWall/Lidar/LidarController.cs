@@ -24,6 +24,16 @@ public sealed class LidarController : LidarControllerBase, ILidarController
     }
 
     /// <inheritdoc />
+    public LidarPointFilterPipeline PointFilters => PointFiltersCore;
+
+    /// <inheritdoc />
+    public event EventHandler<LidarPointXYEventArgs>? FilteredPointReceived
+    {
+        add => PointFiltersCore.FilteredPointReceived += value;
+        remove => PointFiltersCore.FilteredPointReceived -= value;
+    }
+
+    /// <inheritdoc />
     public Task<LidarCommandResult> Command(
         LidarCommand command,
         IReadOnlyDictionary<LidarCommandArgument, string>? arguments = null,

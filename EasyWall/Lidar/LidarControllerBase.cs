@@ -26,6 +26,8 @@ public abstract class LidarControllerBase
     private CancellationTokenSource? _scanCancellation;
     /// <summary>A háttérben futó mérőfeladat, amelyet leállításkor bevárunk.</summary>
     private Task? _scanTask;
+    /// <summary>Vezérlőnként külön szűrőlánc; minden nyers ponthoz meghívjuk a nyers esemény után.</summary>
+    private readonly LidarPointFilterPipeline _pointFilters = new();
 
     /// <summary>Az A1 standard soros kommunikációval létrehozott, kezdetben bontott vezérlő.</summary>
     protected LidarControllerBase() : this(new LidarSerialTransport()) { }
@@ -41,6 +43,9 @@ public abstract class LidarControllerBase
 
     /// <summary>A belső mérőszál ponteseménye; a publikus vezérlő erre irányítja a feliratkozásokat.</summary>
     protected event EventHandler<LidarPointEventArgs>? PointReceivedCore;
+    
+    /// <summary>A publikus vezérlő által továbbadott, állandó szűrőlánc.</summary>
+    protected LidarPointFilterPipeline PointFiltersCore => _pointFilters;
 
     /// <summary>Aszinkron parancs. A siker, hiba és megszakítás egyaránt eredményobjektumot ad.
     /// A callbacket a parancszár felengedése után pontosan egyszer hívja meg, így onnan új parancs is indítható.
@@ -273,7 +278,7 @@ public abstract class LidarControllerBase
         _scanTask = Task.Run(() => ReadLoop(cancellation.Token));
     }
 
-    /// <summary>Minden dekódolt pontot azonnal közzétesz; nincs minőségi vagy távolságszűrés.
+    /// <summary>Minden dekódolt pontot nyersen közzétesz, majd a külön szűrőláncot is lefuttatja.
     /// A külön gyűjtési puffer csak akkor fogad mintát, ha a gyűjtés be van kapcsolva.</summary>
     private void ReadLoop(CancellationToken ct)
     {
@@ -298,13 +303,19 @@ public abstract class LidarControllerBase
 
                 // A feliratkozók kivételei nem állíthatják le a fizikai szkennelést.
                 var handlers = PointReceivedCore;
-                if (handlers is null) continue;
-                var e = new LidarPointEventArgs(point);
-                foreach (EventHandler<LidarPointEventArgs> handler in handlers.GetInvocationList())
+                if (handlers is not null)
                 {
-                    try { handler(this, e); }
-                    catch (Exception) { }
+                    var e = new LidarPointEventArgs(point);
+                    foreach (EventHandler<LidarPointEventArgs> handler in handlers.GetInvocationList())
+                    {
+                        try { handler(this, e); }
+                        catch (Exception) { }
+                    }
                 }
+
+                // A lánc nem egy külső feliratkozótól függ. Minden nyers pont után lefut,
+                // még akkor is, ha senki nem figyeli a nyers eseményt.
+                _pointFilters.Process(this, point);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }

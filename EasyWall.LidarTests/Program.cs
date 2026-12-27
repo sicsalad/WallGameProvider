@@ -19,6 +19,51 @@ frame[4] = 0;
 Check(LidarPacketDecoder.TryDecode(frame, out var zero) && zero.DistanceMillimeters == 0,
     "A nulla távolságú nyers mintát is továbbítani kell.");
 
+// A koordinátás réteg önálló, nem változtatja meg a nyers mérést.
+var pipeline = new LidarPointFilterPipeline();
+var emitted = new List<LidarPointXYEventArgs>();
+var order = new List<string>();
+pipeline.FilteredPointReceived += (_, _) => throw new InvalidOperationException("Teszt feliratkozói kivétel.");
+pipeline.FilteredPointReceived += (_, e) => emitted.Add(e);
+pipeline.Process(pipeline, decoded);
+Check(emitted.Count == 1 && emitted[0].Point == decoded
+    && Math.Abs(emitted[0].X) < 1e-8 && Math.Abs(emitted[0].Y - 1000) < 1e-8,
+    "Hibás XY átalakítás vagy szűrő nélküli esemény.");
+var left = new LidarPointXYEventArgs(decoded with { AngleDegrees = 180 });
+var down = new LidarPointXYEventArgs(decoded with { AngleDegrees = 270 });
+Check(Math.Abs(left.X + 1000) < 1e-8 && Math.Abs(left.Y) < 1e-8
+    && Math.Abs(down.X) < 1e-8 && Math.Abs(down.Y + 1000) < 1e-8, "Hibás előjel vagy mértékegység.");
+
+LidarPointFilter distance = p => { order.Add("distance"); return p.Point.DistanceMillimeters > 0; };
+LidarPointFilter quality = p => { order.Add("quality"); return p.Point.Quality >= 40; };
+Check(pipeline.AddFilter(distance) && pipeline.AddFilter(quality) && !pipeline.AddFilter(distance),
+    "Szűrő hozzáadás vagy duplikáció kezelése hibás.");
+pipeline.Process(pipeline, zero);
+Check(order.SequenceEqual(new[] { "distance" }) && emitted.Count == 1,
+    "Az elutasított pont nem juthat a következő szűrőhöz.");
+order.Clear();
+pipeline.Process(pipeline, decoded);
+Check(order.SequenceEqual(new[] { "distance", "quality" }) && emitted.Count == 2,
+    "A szűrők hozzáadási sorrendje vagy továbbítás hibás.");
+order.Clear();
+Check(pipeline.RemoveFilter(distance) && !pipeline.RemoveFilter(distance), "Szűrő eltávolítási hiba.");
+pipeline.Process(pipeline, decoded);
+Check(order.SequenceEqual(new[] { "quality" }) && emitted.Count == 3, "Eltávolított szűrő még futott.");
+pipeline.ClearFilters();
+var customFilter = new TestPointFilter();
+Check(pipeline.AddFilter(customFilter), "Az objektumalapú szűrő nem regisztrálható.");
+pipeline.Process(pipeline, decoded);
+Check(emitted.Count == 4 && customFilter.CallCount == 1, "Az objektumalapú szűrő nem futott.");
+Check(pipeline.RemoveFilter(customFilter), "Az objektumalapú szűrő nem távolítható el.");
+LidarPointFilter failing = _ => throw new InvalidOperationException("Teszt szűrőhiba");
+pipeline.AddFilter(failing);
+pipeline.Process(pipeline, decoded);
+Check(emitted.Count == 4 && pipeline.FilterErrorCount == 1 && pipeline.LastFilterError == "Teszt szűrőhiba",
+    "Kivételt dobó szűrő nem utasította el a pontot.");
+pipeline.RemoveFilter(failing);
+pipeline.Process(pipeline, decoded);
+Check(emitted.Count == 5, "A szűrőhiba után nem folytatódott a továbbítás.");
+
 var transport = new FakeTransport();
 await using var controller = new LidarController(transport);
 Check(controller.State.ConnectionState == LidarConnectionState.Disconnected, "Hibás kezdeti állapot.");
@@ -39,12 +84,31 @@ Check(controller.State is { ConnectionState: LidarConnectionState.Scanning, Oper
     "QuickSetup állapota hibás.");
 Check(!(await controller.Command(LidarCommand.StopMotor)).Success, "Scan alatt nem állhat le közvetlenül a motor.");
 
+// A szűrt esemény akkor is működik, ha nincs egyetlen nyers feliratkozó sem.
+using var filteredArrival = new SemaphoreSlim(0);
+var filteredEvents = new ConcurrentQueue<LidarPointXYEventArgs>();
+EventHandler<LidarPointXYEventArgs> filteredHandler = (sender, e) =>
+{
+    if (ReferenceEquals(sender, controller))
+    {
+        filteredEvents.Enqueue(e);
+        filteredArrival.Release();
+    }
+};
+controller.FilteredPointReceived += filteredHandler;
+transport.Feed(decoded);
+Check(await filteredArrival.WaitAsync(TimeSpan.FromSeconds(2)), "Nyers feliratkozó nélkül nincs koordinátás esemény.");
+Check(filteredEvents.TryDequeue(out var firstFiltered) && firstFiltered.Point == decoded,
+    "A koordinátás esemény adatai vagy a küldő hibás.");
+controller.PointFilters.AddFilter(distance);
+
 var events = new ConcurrentQueue<LidarPoint>();
 using var arrival = new SemaphoreSlim(0);
 controller.PointReceived += (_, _) => throw new InvalidOperationException("Szándékos feliratkozói kivétel.");
 controller.PointReceived += (_, e) => { events.Enqueue(e.Point); arrival.Release(); };
 transport.Feed(decoded);
 Check(await arrival.WaitAsync(TimeSpan.FromSeconds(2)), "Mérés nem érkezett.");
+Check(await filteredArrival.WaitAsync(TimeSpan.FromSeconds(2)), "Szűrt mérés nem érkezett.");
 Check(events.Count == 1 && controller.State.CollectedPointCount == 0, "A kikapcsolt gyűjtésnek nem szabad mintát tárolnia.");
 Check((await controller.Command(LidarCommand.StartDataCollection)).Success, "Nem indult adatgyűjtés.");
 transport.Feed(zero);
@@ -54,6 +118,11 @@ Check(collected.Points?.Count == 1 && collected.Points[0] == zero
     && !controller.State.IsCollectingData, "Hibás gyűjtött adat.");
 transport.Feed(decoded);
 Check(await arrival.WaitAsync(TimeSpan.FromSeconds(2)), "A pontesemény nem maradt aktív gyűjtés nélkül.");
+Check(await filteredArrival.WaitAsync(TimeSpan.FromSeconds(2)), "Az adatgyűjtéstől független szűrt esemény hiányzik.");
+Check(filteredEvents.Count == 2 && filteredEvents.All(e => e.Point.DistanceMillimeters > 0),
+    "A nyers nulla távolságú pont szűrés után is megjelent.");
+controller.FilteredPointReceived -= filteredHandler;
+controller.PointFilters.RemoveFilter(distance);
 Check((await controller.Command(LidarCommand.GetCollectedData)).Points?.Count == 1, "A befagyasztott gyűjtés megváltozott.");
 Check((await controller.Command(LidarCommand.StopScan)).Success, "Nem állt le a szkennelés.");
 Check((await controller.Command(LidarCommand.StartForceScan)).Success && transport.ScanMode == LidarScanMode.Force, "Force scan hiba.");

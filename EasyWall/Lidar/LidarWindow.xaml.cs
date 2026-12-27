@@ -20,6 +20,14 @@ public partial class LidarWindow : Window
     private readonly List<LidarPoint> _currentSweep = new();
     /// <summary>A legutóbbi lezárt fordulat független rajzolási másolata.</summary>
     private LidarPoint[] _previousSweep = [];
+    /// <summary>A szűrőlánc aktuális nyers fordulathoz tartozó túlélő pontjai.</summary>
+    private readonly List<LidarPointXYEventArgs> _currentFilteredSweep = new();
+    /// <summary>Az előző nyers fordulat teljes szűrt pontkészlete, akár üres is lehet.</summary>
+    private LidarPointXYEventArgs[] _previousFilteredSweep = [];
+    /// <summary>Az utolsó nyers eseményhez tartozhat a következő szűrt esemény; törléskor érvénytelenítjük.</summary>
+    private LidarPoint? _lastRawPoint;
+    /// <summary>A szűrt események száma a felületi számláló legutóbbi törlése óta.</summary>
+    private long _totalFilteredPoints;
     /// <summary>Védelmi korlát, ha a hardver nem küld újfordulat-jelzőt.</summary>
     private const int SweepCapacity = 8192;
     /// <summary>Az összes beérkezett nyers pont száma és a puffer változásjelzése.</summary>
@@ -49,6 +57,7 @@ public partial class LidarWindow : Window
         InitializeComponent();
         Closed += (_, _) => _closed = true;
         _controller.PointReceived += OnPointReceived;
+        _controller.FilteredPointReceived += OnFilteredPointReceived;
         _ready = true;
         _timer.Tick += (_, _) => RenderTick();
         _timer.Start();
@@ -64,19 +73,43 @@ public partial class LidarWindow : Window
             if (_history.Count >= HistoryCapacity) _history.Dequeue();
             _history.Enqueue(e.Point);
             _totalPoints++;
-            if (e.Point.NewRevolution && _currentSweep.Count > 0)
+            // Mindkét réteg fordulathatára a NYERS eseményé, akkor is, ha a határpontot
+            // vagy a következő teljes fordulatot a szűrők elutasítják.
+            if ((e.Point.NewRevolution && _currentSweep.Count > 0) || _currentSweep.Count >= SweepCapacity)
             {
                 _previousSweep = _currentSweep.ToArray();
                 _currentSweep.Clear();
-            }
-            if (_currentSweep.Count >= SweepCapacity)
-            {
-                _previousSweep = _currentSweep.ToArray();
-                _currentSweep.Clear();
+                _previousFilteredSweep = _currentFilteredSweep.ToArray();
+                _currentFilteredSweep.Clear();
             }
             _currentSweep.Add(e.Point);
+            _lastRawPoint = e.Point;
             _pointsChanged = true;
         }
+    }
+
+    /// <summary>A nyers pont után érkező szűrt X/Y esemény fogadása ugyanazon a háttérszálon.
+    /// A fordulathatárokat a nyers esemény kezeli; nem a szűrt pont NewRevolution bitjére hagyatkozunk.</summary>
+    private void OnFilteredPointReceived(object? sender, LidarPointXYEventArgs e)
+    {
+        lock (_pointGate)
+        {
+            if (_lastRawPoint != e.Point) return; // A felület közben törölhette a régi mérést.
+            if (_currentFilteredSweep.Count < SweepCapacity) _currentFilteredSweep.Add(e);
+            _totalFilteredPoints++;
+            _pointsChanged = true;
+        }
+    }
+
+    /// <summary>Mindkét szonárréteg ürítése. A hívó tartja a pontpuffer zárolását.</summary>
+    private void ClearSweepsLocked()
+    {
+        _currentSweep.Clear();
+        _previousSweep = [];
+        _currentFilteredSweep.Clear();
+        _previousFilteredSweep = [];
+        _lastRawPoint = null;
+        _pointsChanged = true;
     }
 
     /// <summary>Az enum nevét a gomb Tag mezőjéből olvassa ki, a küldést és a callback eredményét naplózza.</summary>
@@ -104,9 +137,7 @@ public partial class LidarWindow : Window
         {
             lock (_pointGate)
             {
-                _currentSweep.Clear();
-                _previousSweep = [];
-                _pointsChanged = true;
+                ClearSweepsLocked();
             }
         }
 
@@ -178,7 +209,8 @@ public partial class LidarWindow : Window
         if (!_ready || _closing) return;
         LidarPoint[]? history = null;
         LidarPoint[]? previous = null, current = null;
-        long total;
+        LidarPointXYEventArgs[]? filteredPrevious = null, filteredCurrent = null;
+        long total, filteredTotal;
         lock (_pointGate)
         {
             if (_pointsChanged)
@@ -190,18 +222,22 @@ public partial class LidarWindow : Window
             {
                 previous = _previousSweep;
                 current = _currentSweep.ToArray();
+                filteredPrevious = _previousFilteredSweep;
+                filteredCurrent = _currentFilteredSweep.ToArray();
             }
             total = _totalPoints;
+            filteredTotal = _totalFilteredPoints;
         }
         if (history is not null)
         {
             PointList.ItemsSource = history;
             PointCountText.Text = $"Összes: {total:N0} | listában: {history.Length:N0} (max. {HistoryCapacity:N0})";
         }
-        if (previous is not null && current is not null)
-            Sonar.Update(previous, current, ZoomSlider.Value, ShowPointReceived.IsChecked == true);
+        if (previous is not null && current is not null && filteredPrevious is not null && filteredCurrent is not null)
+            Sonar.Update(previous, current, filteredPrevious, filteredCurrent, ZoomSlider.Value,
+                ShowPointReceived.IsChecked == true, ShowFilteredPointReceived.IsChecked == true);
         ZoomText.Text = $"{ZoomSlider.Value:0.0}×";
-        SonarInfo.Text = $"Külső kör: {6000 / ZoomSlider.Value:0} mm · Világoszöld: aktuális fordulat · Zöld: előző fordulat";
+        SonarInfo.Text = $"Külső kör: {6000 / ZoomSlider.Value:0} mm · Zöld: nyers · Narancssárga: szűrt X/Y · Szűrt események: {filteredTotal:N0}";
 
         var info = _controller.Info;
         var state = _controller.State;
@@ -224,10 +260,9 @@ public partial class LidarWindow : Window
         lock (_pointGate)
         {
             _history.Clear();
-            _currentSweep.Clear();
-            _previousSweep = [];
+            ClearSweepsLocked();
             _totalPoints = 0;
-            _pointsChanged = true;
+            _totalFilteredPoints = 0;
         }
         RenderTick(force: true);
     }
@@ -251,6 +286,7 @@ public partial class LidarWindow : Window
         _closing = true;
         _timer.Stop();
         _controller.PointReceived -= OnPointReceived;
+        _controller.FilteredPointReceived -= OnFilteredPointReceived;
         _activeCommand?.Cancel();
         CommandPanel.IsEnabled = false;
         CancelCommandButton.IsEnabled = false;
