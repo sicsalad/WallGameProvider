@@ -21,21 +21,21 @@ Check(LidarPacketDecoder.TryDecode(frame, out var zero) && zero.DistanceMillimet
 
 // A koordinátás réteg önálló, nem változtatja meg a nyers mérést.
 var pipeline = new LidarPointFilterPipeline();
-var emitted = new List<LidarPointXYEventArgs>();
+var emitted = new List<LidarPointEventArgs>();
 var order = new List<string>();
 pipeline.FilteredPointReceived += (_, _) => throw new InvalidOperationException("Teszt feliratkozói kivétel.");
 pipeline.FilteredPointReceived += (_, e) => emitted.Add(e);
 pipeline.Process(pipeline, decoded);
 Check(emitted.Count == 1 && emitted[0].Point == decoded
-    && Math.Abs(emitted[0].X) < 1e-8 && Math.Abs(emitted[0].Y - 1000) < 1e-8,
+    && Math.Abs(emitted[0].Point.X) < 1e-8 && Math.Abs(emitted[0].Point.Y - 1000) < 1e-8,
     "Hibás XY átalakítás vagy szűrő nélküli esemény.");
-var left = new LidarPointXYEventArgs(decoded with { AngleDegrees = 180 });
-var down = new LidarPointXYEventArgs(decoded with { AngleDegrees = 270 });
+var left = decoded with { AngleDegrees = 180 };
+var up = decoded with { AngleDegrees = 270 };
 Check(Math.Abs(left.X + 1000) < 1e-8 && Math.Abs(left.Y) < 1e-8
-    && Math.Abs(down.X) < 1e-8 && Math.Abs(down.Y + 1000) < 1e-8, "Hibás előjel vagy mértékegység.");
+    && Math.Abs(up.X) < 1e-8 && Math.Abs(up.Y + 1000) < 1e-8, "Hibás előjel vagy mértékegység.");
 
-LidarPointFilter distance = p => { order.Add("distance"); return p.Point.DistanceMillimeters > 0; };
-LidarPointFilter quality = p => { order.Add("quality"); return p.Point.Quality >= 40; };
+LidarPointFilter distance = p => { order.Add("distance"); return p.DistanceMillimeters > 0; };
+LidarPointFilter quality = p => { order.Add("quality"); return p.Quality >= 40; };
 Check(pipeline.AddFilter(distance) && pipeline.AddFilter(quality) && !pipeline.AddFilter(distance),
     "Szűrő hozzáadás vagy duplikáció kezelése hibás.");
 pipeline.Process(pipeline, zero);
@@ -64,6 +64,101 @@ pipeline.RemoveFilter(failing);
 pipeline.Process(pipeline, decoded);
 Check(emitted.Count == 5, "A szűrőhiba után nem folytatódott a továbbítás.");
 
+// A számított nyers és a konvertált koordináták függetlenek.
+Check(Math.Abs(decoded.ConvertedY - decoded.Y) < 1e-8, "Kezdetben a konvertált és nyers Y eltér.");
+var qualityFilter = new LidarQualityFilter { Minimum = 40, Maximum = 50 };
+var orientation = new LidarOrientationFilter { ReverseAngle = true, AngleOffset = 90, OffsetX = 100, OffsetY = 200 };
+var transformed = decoded;
+Check(qualityFilter.Accept(ref transformed) && orientation.Accept(ref transformed)
+    && transformed.SameMeasurement(decoded) && Math.Abs(transformed.ConvertedX - 1100) < 1e-7
+    && Math.Abs(transformed.ConvertedY - 200) < 1e-7, "Orientáció vagy nyers pontmegőrzés hiba.");
+var threshold = new LidarThresholdFilter { Margin = 100 };
+threshold.SetStatus(LidarThresholdStatus.Collect);
+var background = decoded with { AngleDegrees = 12.9f, DistanceMillimeters = 1000 };
+threshold.Accept(ref background);
+var closer = background with { DistanceMillimeters = 900 };
+threshold.Accept(ref closer);
+Check(threshold.Distances[12] == 900 && threshold.Distances[13] is null, "Threshold minimum / szögrekesz hiba.");
+threshold.SetStatus(LidarThresholdStatus.Stable);
+var foreground = background with { DistanceMillimeters = 800 };
+Check(threshold.Accept(ref foreground) && threshold.Distances[12] == 900, "Stable nem szűrhet és nem tanulhat.");
+threshold.SetStatus(LidarThresholdStatus.Active);
+Check(!threshold.Accept(ref foreground), "A Threshold határérték egyenlősége nem elfogadott.");
+foreground = foreground with { DistanceMillimeters = 799 };
+Check(threshold.Accept(ref foreground), "A háttér előtti pont kiesett.");
+var unknown = foreground with { AngleDegrees = 14 };
+Check(!threshold.Accept(ref unknown), "Tanulatlan rekesz Active módban nem igazolt.");
+threshold.SetStatus(LidarThresholdStatus.Empty);
+Check(threshold.Distances.All(x => x is null), "Empty nem törölte a tanulást.");
+
+var converter = new LidarConverterFilter { RefX1 = 0, RefX2 = 2000, RefY1 = 0, RefY2 = 4000 };
+void FeedReference(LidarConverterStatus mode, double x, double y)
+{
+    converter.SetStatus(mode);
+    var p = decoded.WithConverted(x, y);
+    Check(converter.Accept(ref p) && p.ConvertedX == x && p.ConvertedY == y, "Get mód nem változtathat a ponton.");
+}
+for (int i = 0; i < 1002; i++) FeedReference(LidarConverterStatus.GetX1, 101, 0);
+FeedReference(LidarConverterStatus.GetX1, 750, 0);
+FeedReference(LidarConverterStatus.GetX2, 1101, 0);
+FeedReference(LidarConverterStatus.GetY1, 0, -199);
+FeedReference(LidarConverterStatus.GetY2, 0, 1801);
+converter.SetStatus(LidarConverterStatus.Stable);
+Check(converter.CountX1 == 1003 && converter.SamplesX1.Count == 1000
+    && converter.LearnedX1 == 101 && converter.LearnedY1 == -199, "Converter hisztogram vagy gördülő puffer hiba.");
+converter.SetStatus(LidarConverterStatus.Active);
+var middle = decoded.WithConverted(601, 801);
+Check(converter.Accept(ref middle) && Math.Abs(middle.ConvertedX - 1000) < 1e-8 && Math.Abs(middle.ConvertedY - 2000) < 1e-8
+    && middle.SameMeasurement(decoded), "Converter lineáris átszámítás hiba.");
+
+var cut = new LidarCutCountFilter();
+var t0 = DateTimeOffset.UtcNow;
+var hit = (decoded with { Timestamp = t0 }).WithConverted(100, 100);
+Check(cut.Accept(ref hit), "Az első találatnak át kell jutnia.");
+var near = (decoded with { Timestamp = t0.AddMilliseconds(500) }).WithConverted(150, 100);
+Check(!cut.Accept(ref near), "Ismételt közeli találat túl korán átjutott.");
+var later = near with { Timestamp = t0.AddSeconds(1) };
+Check(cut.Accept(ref later) && later.ConvertedX == 150, "A tiltási idő végén az eredeti converted koordinátát kell továbbítani.");
+var distant = near.WithConverted(500, 500);
+Check(cut.Accept(ref distant), "Távoli találat nem juthat ugyanabba a tiltási csoportba.");
+
+// A láncon végighaladó transzformáció komponálódik, és az átrendezés megtartja a szűrőpéldányokat.
+var compose = new LidarPointFilterPipeline();
+compose.SetFilters([orientation, converter]);
+Check(compose.MoveFilter(0, 1) && ReferenceEquals(compose.Filters[1], orientation), "Szűrősorrend áthelyezése hibás.");
+LidarPoint? composition = null;
+compose.FilteredPointReceived += (_, e) => composition = e.Point;
+compose.Process(compose, decoded.WithConverted(601, 801));
+Check(composition is LidarPoint composed && composed.SameMeasurement(decoded)
+    && Math.Abs(composed.ConvertedX - 2100) < 1e-7 && Math.Abs(composed.ConvertedY - 1200) < 1e-7,
+    "A második transzformáció nem az első eredményét kapta, vagy az eredeti mérés megváltozott.");
+
+threshold.SetStatus(LidarThresholdStatus.Collect);
+threshold.Accept(ref background);
+threshold.SetStatus(LidarThresholdStatus.Active);
+var profile = new LidarConfig
+{
+    Name = "Teszt", PortName = "COM7", Device = new("Teszt LiDAR", "ABCD", "COM7", 1, "1.02", 1),
+    ScanMode = LidarScanMode.Force, StartDataCollection = true, Zoom = 2, PanX = 200, PanY = -300,
+    Filters = [qualityFilter, threshold, orientation, converter, cut]
+};
+var roundtrip = LidarConfig.FromJson(profile.ToJson());
+Check(roundtrip.Filters.Count == 5 && roundtrip.Filters[1] is LidarThresholdFilter { Status: LidarThresholdStatus.Active } rt
+    && rt.Distances[12] == 1000 && roundtrip.Filters[3] is LidarConverterFilter rc && rc.LearnedX1 == 101
+    && rc.SamplesX1.Count == 1000 && roundtrip.ScanMode == LidarScanMode.Force && roundtrip.PanY == -300,
+    "A JSON nem őrzi meg a konfigurációt, a tanult értékeket vagy a sorrendet.");
+string temp = Path.Combine(Path.GetTempPath(), "EasyWallLidarTests-" + Guid.NewGuid().ToString("N"));
+try
+{
+    var store = new LidarConfigStore(temp);
+    store.Save(profile);
+    profile.Name = "Másik";
+    store.Save(profile);
+    Check(new LidarConfigStore(temp).LoadLast()?.Name == "Másik"
+        && store.ListNames().Count == 2 && store.Load("Teszt").Name == "Teszt", "A profilmentés/nevezés/újraindítás hibás.");
+}
+finally { if (Directory.Exists(temp)) Directory.Delete(temp, true); }
+
 var transport = new FakeTransport();
 await using var controller = new LidarController(transport);
 Check(controller.State.ConnectionState == LidarConnectionState.Disconnected, "Hibás kezdeti állapot.");
@@ -86,8 +181,8 @@ Check(!(await controller.Command(LidarCommand.StopMotor)).Success, "Scan alatt n
 
 // A szűrt esemény akkor is működik, ha nincs egyetlen nyers feliratkozó sem.
 using var filteredArrival = new SemaphoreSlim(0);
-var filteredEvents = new ConcurrentQueue<LidarPointXYEventArgs>();
-EventHandler<LidarPointXYEventArgs> filteredHandler = (sender, e) =>
+var filteredEvents = new ConcurrentQueue<LidarPointEventArgs>();
+EventHandler<LidarPointEventArgs> filteredHandler = (sender, e) =>
 {
     if (ReferenceEquals(sender, controller))
     {
@@ -163,6 +258,20 @@ var selected = await controller.Command(LidarCommand.QuickSetup, new Dictionary<
     [LidarCommandArgument.PortName] = "COM8"
 });
 Check(selected.Success && controller.Info?.PortName == "COM8", "A kiválasztott eszköz nem kapcsolódott.");
+// Konfiguráció betöltése már csatlakozott állapotból: régi eszköz bontása, pontos eszközazonosítás, új scan és filterek.
+var wrongDevice = roundtrip.Snapshot();
+wrongDevice.PortName = "COM8"; // itt más sorozatszámú fizikai eszköz válaszol
+var mismatch = await controller.ApplyConfigAsync(wrongDevice);
+Check(mismatch.Any(r => !r.Success) && !transport.IsOpen && !transport.MotorRunning,
+    "A konfiguráció nem indíthat el eltérő sorozatszámú eszközt.");
+var apply = await controller.ApplyConfigAsync(roundtrip);
+Check(apply.All(r => r.Success) && controller.Info?.PortName == "COM7"
+    && controller.State.ScanMode == LidarScanMode.Force && controller.State.IsCollectingData
+    && controller.PointFilters.Filters.Count == 5, "Automatikus profilbetöltés/újraindítás hibás.");
+var empty = await controller.ApplyConfigAsync(new LidarConfig());
+Check(empty.All(r => r.Success) && !transport.IsOpen && controller.Info is null
+    && controller.PointFilters.Filters.Count == 0 && controller.State.CollectedPointCount == 0,
+    "Az üres profil nem törölte a munkamenetet.");
 await controller.DisposeAsync();
 Check(controller.State.ConnectionState == LidarConnectionState.Disposed && !transport.IsOpen && !transport.MotorRunning,
     "A felszabadítás nem kapcsolta le a fizikai eszközt.");

@@ -1,6 +1,9 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Threading;
+using System.Windows.Input;
+using Wpf = System.Windows.Controls;
+using Media = System.Windows.Media;
 using Button = System.Windows.Controls.Button;
 
 namespace EasyWall.Lidar;
@@ -14,6 +17,15 @@ public partial class LidarWindow : Window
     private readonly object _pointGate = new();
     /// <summary>A pontlista gördülő története, érkezési sorrendben.</summary>
     private readonly Queue<LidarPoint> _history = new();
+    private readonly Queue<LidarPoint> _filteredHistory = new();
+    private readonly LidarConfigStore _configStore = new();
+    private LidarConfig _currentConfig = new();
+    private LidarInfo? _profileDevice;
+    private LidarScanMode _preferredScanMode = LidarScanMode.Normal;
+    private bool _changingProfiles;
+    private volatile bool _suspendPoints;
+    private readonly List<(LidarConfiguredFilter Filter, Wpf.TextBlock Summary)> _filterSummaries = new();
+    private const string FilterDragFormat = "EasyWall.Lidar.FilterIndex";
     /// <summary>Az élő lista memóriahatára; a teljes érkezésszám ettől függetlenül megmarad.</summary>
     private const int HistoryCapacity = 20_000;
     /// <summary>Az aktuális fordulat és a megelőző fordulat szonár-pufferei.</summary>
@@ -21,9 +33,9 @@ public partial class LidarWindow : Window
     /// <summary>A legutóbbi lezárt fordulat független rajzolási másolata.</summary>
     private LidarPoint[] _previousSweep = [];
     /// <summary>A szűrőlánc aktuális nyers fordulathoz tartozó túlélő pontjai.</summary>
-    private readonly List<LidarPointXYEventArgs> _currentFilteredSweep = new();
+    private readonly List<LidarPoint> _currentFilteredSweep = new();
     /// <summary>Az előző nyers fordulat teljes szűrt pontkészlete, akár üres is lehet.</summary>
-    private LidarPointXYEventArgs[] _previousFilteredSweep = [];
+    private LidarPoint[] _previousFilteredSweep = [];
     /// <summary>Az utolsó nyers eseményhez tartozhat a következő szűrt esemény; törléskor érvénytelenítjük.</summary>
     private LidarPoint? _lastRawPoint;
     /// <summary>A szűrt események száma a felületi számláló legutóbbi törlése óta.</summary>
@@ -63,6 +75,9 @@ public partial class LidarWindow : Window
         _timer.Start();
         RenderTick();
         Log("Új LiDAR vezérlő kész. Keress eszközt vagy indíts QuickSetup-ot.");
+        UpdateSections();
+        RefreshFilterCards();
+        Loaded += async (_, _) => await LoadLastProfileAsync();
     }
 
     /// <summary>A fizikai mérések fogadása háttérszálon; itt nincs WPF vezérlő-hozzáférés.</summary>
@@ -70,6 +85,7 @@ public partial class LidarWindow : Window
     {
         lock (_pointGate)
         {
+            if (_suspendPoints) return;
             if (_history.Count >= HistoryCapacity) _history.Dequeue();
             _history.Enqueue(e.Point);
             _totalPoints++;
@@ -90,12 +106,14 @@ public partial class LidarWindow : Window
 
     /// <summary>A nyers pont után érkező szűrt X/Y esemény fogadása ugyanazon a háttérszálon.
     /// A fordulathatárokat a nyers esemény kezeli; nem a szűrt pont NewRevolution bitjére hagyatkozunk.</summary>
-    private void OnFilteredPointReceived(object? sender, LidarPointXYEventArgs e)
+    private void OnFilteredPointReceived(object? sender, LidarPointEventArgs e)
     {
         lock (_pointGate)
         {
-            if (_lastRawPoint != e.Point) return; // A felület közben törölhette a régi mérést.
-            if (_currentFilteredSweep.Count < SweepCapacity) _currentFilteredSweep.Add(e);
+            if (_suspendPoints || _lastRawPoint is not LidarPoint raw || !raw.SameMeasurement(e.Point)) return;
+            if (_filteredHistory.Count >= HistoryCapacity) _filteredHistory.Dequeue();
+            _filteredHistory.Enqueue(e.Point);
+            if (_currentFilteredSweep.Count < SweepCapacity) _currentFilteredSweep.Add(e.Point);
             _totalFilteredPoints++;
             _pointsChanged = true;
         }
@@ -143,8 +161,7 @@ public partial class LidarWindow : Window
 
         var cts = new CancellationTokenSource();
         _activeCommand = cts;
-        CommandPanel.IsEnabled = false;
-        CancelCommandButton.IsEnabled = true;
+        SetBusy(true);
         Log($"> {command}" + (args.Count > 0 ? $" | {string.Join(", ", args.Select(p => $"{p.Key}={p.Value}"))}" : ""));
         try
         {
@@ -161,8 +178,7 @@ public partial class LidarWindow : Window
             cts.Dispose();
             if (!_closing)
             {
-                CommandPanel.IsEnabled = true;
-                CancelCommandButton.IsEnabled = false;
+                SetBusy(false);
                 RenderTick();
             }
         }
@@ -181,6 +197,10 @@ public partial class LidarWindow : Window
                 ?? (ports.Count == 1 ? ports[0] : null);
             foreach (var p in ports) Log($"  {p.PortName} | {p.Name} | SN: {p.SerialNumber} | FW: {p.Firmware}");
         }
+        if (result.Success && result.State.IsConnected && result.Info is LidarInfo actual)
+            _profileDevice = actual;
+        if (result.Success && result.State.ScanMode is LidarScanMode scanMode)
+            _preferredScanMode = scanMode;
         if (result.Info is { } info)
             Log($"  {info.Name} | {info.PortName} | SN: {info.SerialNumber} | modell: {info.ModelId} | FW: {info.Firmware} | HW: {info.HardwareVersion} | health: {info.Health?.Status.ToString() ?? "nincs"}, hibakód: {info.Health?.ErrorCode.ToString() ?? "–"}");
         Log($"  {result.State.ConnectionState} / {result.State.OperatingMode} | motor: {result.State.IsMotorRunning} | scan: {result.State.ScanMode?.ToString() ?? "KI"} | gyűjtés: {result.State.IsCollectingData} ({result.State.CollectedPointCount} pont, {result.State.DroppedCollectedPointCount} eldobva)");
@@ -207,18 +227,20 @@ public partial class LidarWindow : Window
     private void RenderTick(bool force = false)
     {
         if (!_ready || _closing) return;
-        LidarPoint[]? history = null;
+        LidarPoint[]? history = null, filteredHistory = null;
         LidarPoint[]? previous = null, current = null;
-        LidarPointXYEventArgs[]? filteredPrevious = null, filteredCurrent = null;
+        LidarPoint[]? filteredPrevious = null, filteredCurrent = null;
         long total, filteredTotal;
         lock (_pointGate)
         {
-            if (_pointsChanged)
+            if (_pointsChanged || force)
             {
-                history = _history.Reverse().ToArray();
+                if (RawExpander.IsExpanded) history = _history.Reverse().ToArray();
+                if (FilteredExpander.IsExpanded) filteredHistory = _filteredHistory.Reverse().ToArray();
+                force = true;
                 _pointsChanged = false;
             }
-            if (history is not null || force)
+            if (force)
             {
                 previous = _previousSweep;
                 current = _currentSweep.ToArray();
@@ -228,16 +250,19 @@ public partial class LidarWindow : Window
             total = _totalPoints;
             filteredTotal = _totalFilteredPoints;
         }
-        if (history is not null)
-        {
-            PointList.ItemsSource = history;
-            PointCountText.Text = $"Összes: {total:N0} | listában: {history.Length:N0} (max. {HistoryCapacity:N0})";
-        }
+        if (history is not null) PointList.ItemsSource = history;
+        if (filteredHistory is not null) FilteredPointList.ItemsSource = filteredHistory;
+        PointCountText.Text = $"Összes: {total:N0} · listában: {Math.Min(total, HistoryCapacity):N0}";
+        FilteredCountText.Text = $"Összes: {filteredTotal:N0} · listában: {Math.Min(filteredTotal, HistoryCapacity):N0}";
+        if (FiltersExpander.IsExpanded)
+            foreach (var item in _filterSummaries) item.Summary.Text = item.Filter.Summary();
         if (previous is not null && current is not null && filteredPrevious is not null && filteredCurrent is not null)
-            Sonar.Update(previous, current, filteredPrevious, filteredCurrent, ZoomSlider.Value,
-                ShowPointReceived.IsChecked == true, ShowFilteredPointReceived.IsChecked == true);
+            Sonar.Update(previous, current, filteredPrevious, filteredCurrent, ZoomSlider.Value, PanXSlider.Value, PanYSlider.Value,
+                ShowPointReceived.IsChecked == true, ShowFilteredPointReceived.IsChecked == true, ShowConverted.IsChecked == true);
         ZoomText.Text = $"{ZoomSlider.Value:0.0}×";
-        SonarInfo.Text = $"Külső kör: {6000 / ZoomSlider.Value:0} mm · Zöld: nyers · Narancssárga: szűrt X/Y · Szűrt események: {filteredTotal:N0}";
+        PanXText.Text = $"{PanXSlider.Value:0} mm";
+        PanYText.Text = $"{PanYSlider.Value:0} mm";
+        SonarInfo.Text = $"Kék: nyers · Narancs: szűrt X/Y · Zöld: konvertált X/Y · Szűrt események: {filteredTotal:N0}";
 
         var info = _controller.Info;
         var state = _controller.State;
@@ -257,13 +282,291 @@ public partial class LidarWindow : Window
     /// <summary>A felületi pontlista és szonár törlése; a vezérlő adatgyűjtési puffere ettől független.</summary>
     private void ClearPoints_Click(object sender, RoutedEventArgs e)
     {
+        ClearPointHistory();
+    }
+
+    /// <summary>Visszaállítja a nagyítást és a vászon eltolását; a kalibrációt nem érinti.</summary>
+    private void ResetView_Click(object sender, RoutedEventArgs e)
+    {
+        ZoomSlider.Value = 1; PanXSlider.Value = 0; PanYSlider.Value = 0;
+    }
+
+    /// <summary>A három kinyitott szekció azonos magasságot kap, a zárt csak a fejlécet foglalja.</summary>
+    private void Section_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        UpdateSections();
+        RenderTick(force: true);
+    }
+
+    private void UpdateSections()
+    {
+        RawSectionRow.Height = RawExpander.IsExpanded ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        FilteredSectionRow.Height = FilteredExpander.IsExpanded ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        FiltersSectionRow.Height = FiltersExpander.IsExpanded ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+    }
+
+    /// <summary>Mindkét pontlista és szonár előzményeinek közös törlése.</summary>
+    private void ClearPointHistory()
+    {
         lock (_pointGate)
         {
-            _history.Clear();
-            ClearSweepsLocked();
-            _totalPoints = 0;
-            _totalFilteredPoints = 0;
+            _history.Clear(); _filteredHistory.Clear(); ClearSweepsLocked();
+            _totalPoints = _totalFilteredPoints = 0;
         }
+        PointList.ItemsSource = null; FilteredPointList.ItemsSource = null;
+        RenderTick(force: true);
+    }
+
+    /// <summary>A hardverparancs alatt ne lehessen másik profilt vagy szűrőt betölteni.</summary>
+    private void SetBusy(bool busy)
+    {
+        CommandPanel.IsEnabled = !busy;
+        ConfigPanel.IsEnabled = !busy;
+        FiltersExpander.IsEnabled = !busy;
+        CancelCommandButton.IsEnabled = busy;
+    }
+
+    /// <summary>Profilnévlista frissítése anélkül, hogy az automatikus SelectionChanged újra csatlakozna.</summary>
+    private void ReloadProfileNames(string? name)
+    {
+        _changingProfiles = true;
+        try
+        {
+            ConfigPicker.ItemsSource = _configStore.ListNames();
+            ConfigPicker.SelectedItem = name;
+            ConfigPicker.Text = name ?? "";
+        }
+        finally { _changingProfiles = false; }
+    }
+
+    /// <summary>Induláskor a legutoljára mentett konfiguráció indítása, új gépindítás után is.</summary>
+    private async Task LoadLastProfileAsync()
+    {
+        try
+        {
+            ReloadProfileNames(null);
+            var profile = _configStore.LoadLast();
+            ReloadProfileNames(profile?.Name);
+            if (profile is not null) await ApplyProfileAsync(profile);
+        }
+        catch (Exception ex) { Log("Konfiguráció betöltési hiba: " + ex.Message); }
+    }
+
+    private async void Config_SelectionChanged(object sender, Wpf.SelectionChangedEventArgs e)
+    {
+        if (!_ready || _changingProfiles || _closing || _activeCommand is not null || ConfigPicker.SelectedItem is not string name) return;
+        try { await ApplyProfileAsync(_configStore.Load(name)); }
+        catch (Exception ex) { Log("Konfiguráció betöltési hiba: " + ex.Message); }
+    }
+
+    /// <summary>Az éppen látható hardver/beállítások és a szűrők konzisztens pillanatképe.</summary>
+    private LidarConfig CaptureProfile(string name)
+    {
+        var device = (_controller.State.IsConnected ? _controller.Info as LidarInfo : null)
+            ?? PortPicker.SelectedItem as LidarInfo ?? _profileDevice;
+        var filters = _controller.PointFilters.Filters;
+        if (filters.Any(f => f is not LidarConfiguredFilter))
+            throw new InvalidOperationException("Egy saját, nem szerializálható szűrő van a láncban.");
+        return new LidarConfig
+        {
+            Name = name, Device = device, PortName = device?.PortName ?? _currentConfig.PortName,
+            StartMotor = _currentConfig.StartMotor || _controller.State.IsMotorRunning,
+            StartScan = _currentConfig.StartScan || _controller.State.ScanMode.HasValue,
+            ScanMode = _controller.State.ScanMode ?? _preferredScanMode,
+            StartDataCollection = _controller.State.IsCollectingData,
+            Filters = filters.Cast<LidarConfiguredFilter>().Select(f => f.Snapshot()).ToList(),
+            Zoom = ZoomSlider.Value, PanX = PanXSlider.Value, PanY = PanYSlider.Value,
+            ShowRaw = ShowPointReceived.IsChecked == true, ShowFiltered = ShowFilteredPointReceived.IsChecked == true,
+            ShowConverted = ShowConverted.IsChecked == true,
+            RawExpanded = RawExpander.IsExpanded, FilteredExpanded = FilteredExpander.IsExpanded,
+            FiltersExpanded = FiltersExpander.IsExpanded
+        };
+    }
+
+    /// <summary>Új név új JSON-t készít; meglévő név a hozzátartozó profilt frissíti.</summary>
+    private void SaveConfig_Click(object sender, RoutedEventArgs e)
+    {
+        if (_closing || _activeCommand is not null) return;
+        try
+        {
+            var config = CaptureProfile(ConfigPicker.Text);
+            _configStore.Save(config);
+            _currentConfig = config;
+            ReloadProfileNames(config.Name);
+            Log($"Mentett konfiguráció: {config.Name} | {_configStore.DirectoryPath}");
+        }
+        catch (Exception ex) { Log("Konfiguráció mentési hiba: " + ex.Message); }
+    }
+
+    /// <summary>A lemezen mentett profilt újraolvassa, majd bontja és újraépíti a kapcsolatot.</summary>
+    private async void RefreshConfig_Click(object sender, RoutedEventArgs e)
+    {
+        if (_closing || _activeCommand is not null) return;
+        try
+        {
+            string name = ConfigPicker.Text.Trim();
+            var existing = _configStore.ListNames().FirstOrDefault(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+            await ApplyProfileAsync(existing is null ? CaptureProfile(name) : _configStore.Load(existing));
+        }
+        catch (Exception ex) { Log("Konfiguráció frissítési hiba: " + ex.Message); }
+    }
+
+    /// <summary>Üres munkaprofil: bontás, szűrők/pontok és felületi beállítások törlése.
+    /// A lemezen lévő, már mentett profilokat nem töröljük.</summary>
+    private async void ResetConfig_Click(object sender, RoutedEventArgs e)
+    {
+        if (_closing || _activeCommand is not null) return;
+        try
+        {
+            ReloadProfileNames(null);
+            await ApplyProfileAsync(new LidarConfig());
+            Log("Üres aktuális konfiguráció. A mentett profilok megmaradtak.");
+        }
+        catch (Exception ex) { Log("Konfiguráció törlési hiba: " + ex.Message); }
+    }
+
+    /// <summary>Konfiguráció beolvasása és hardver újraindítása. A régi pontokat nem keverjük az új rendszerrel.</summary>
+    private async Task ApplyProfileAsync(LidarConfig config)
+    {
+        if (_closing || _activeCommand is not null) return;
+        var cts = new CancellationTokenSource();
+        _activeCommand = cts;
+        SetBusy(true);
+        _suspendPoints = true;
+        Log($"> Konfiguráció alkalmazása: {(string.IsNullOrEmpty(config.Name) ? "(üres)" : config.Name)}");
+        try
+        {
+            config.Validate();
+            _currentConfig = config;
+            _profileDevice = config.Device;
+            _preferredScanMode = config.ScanMode;
+            PortPicker.ItemsSource = config.Device is null ? Array.Empty<LidarInfo>() : new[] { config.Device };
+            PortPicker.SelectedItem = config.Device;
+            ZoomSlider.Value = config.Zoom; PanXSlider.Value = config.PanX; PanYSlider.Value = config.PanY;
+            ShowPointReceived.IsChecked = config.ShowRaw; ShowFilteredPointReceived.IsChecked = config.ShowFiltered; ShowConverted.IsChecked = config.ShowConverted;
+            RawExpander.IsExpanded = config.RawExpanded; FilteredExpander.IsExpanded = config.FilteredExpanded; FiltersExpander.IsExpanded = config.FiltersExpanded;
+            var results = await _controller.ApplyConfigAsync(config, cts.Token);
+            if (_closing) return;
+            foreach (var result in results) ApplyResult(result);
+            if (_controller.State.IsConnected && _controller.Info is LidarInfo actual)
+            {
+                PortPicker.ItemsSource = new[] { actual };
+                PortPicker.SelectedItem = actual;
+            }
+            Log(results.All(r => r.Success) ? "Konfiguráció alkalmazva." : "A konfiguráció alkalmazása nem sikerült teljesen; a naplóban látható a hibás lépés.");
+        }
+        catch (Exception ex) { if (!_closing) Log("Konfiguráció hiba: " + ex.Message); }
+        finally
+        {
+            _activeCommand = null; cts.Dispose();
+            if (!_closing)
+            {
+                ClearPointHistory();
+                _suspendPoints = false;
+                RefreshFilterCards();
+                SetBusy(false);
+                RenderTick(force: true);
+            }
+        }
+    }
+
+    /// <summary>Új, önálló szűrőpéldány a lánc végén.</summary>
+    private void AddFilter_Click(object sender, RoutedEventArgs e)
+    {
+        LidarConfiguredFilter? filter = FilterTypePicker.SelectedIndex switch
+        {
+            0 => new LidarQualityFilter(), 1 => new LidarThresholdFilter(), 2 => new LidarOrientationFilter(),
+            3 => new LidarConverterFilter(), 4 => new LidarCutCountFilter(), _ => null
+        };
+        if (filter is null) return;
+        _controller.PointFilters.AddFilter(filter);
+        RefreshFilterCards();
+        ClearFilteredView();
+    }
+
+    /// <summary>A tárolt sorrendből építi fel a kártyákat, konfiguráló/törlőgombbal és húzható fejléccel.</summary>
+    private void RefreshFilterCards()
+    {
+        FilterCards.Children.Clear();
+        _filterSummaries.Clear();
+        var filters = _controller.PointFilters.Filters;
+        for (int index = 0; index < filters.Count; index++)
+        {
+            if (filters[index] is not LidarConfiguredFilter filter) continue;
+            int currentIndex = index;
+            var card = new Wpf.Border
+            {
+                BorderBrush = Brushes.LightSteelBlue, BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(5), Padding = new Thickness(5), Margin = new Thickness(0, 3, 0, 3),
+                Background = Brushes.AliceBlue, AllowDrop = true
+            };
+            var row = new Wpf.DockPanel();
+            var remove = new Button { Content = "🗑", ToolTip = "Eltávolítás az aktív láncból", Padding = new Thickness(3), Margin = new Thickness(2) };
+            Wpf.DockPanel.SetDock(remove, Wpf.Dock.Right); row.Children.Add(remove);
+            remove.Click += (_, _) => { _controller.PointFilters.RemoveFilter(filter); RefreshFilterCards(); ClearFilteredView(); };
+            var edit = new Button { Content = "⚙", ToolTip = "Szűrő paraméterei", Padding = new Thickness(3), Margin = new Thickness(2) };
+            Wpf.DockPanel.SetDock(edit, Wpf.Dock.Right); row.Children.Add(edit);
+            edit.Click += (_, _) => EditFilter(filter);
+            var label = new Wpf.StackPanel();
+            var header = new Wpf.TextBlock { Text = $"☰  {filter.Name}", FontWeight = FontWeights.SemiBold, Cursor = System.Windows.Input.Cursors.SizeAll, ToolTip = "Húzd másik szűrő helyére." };
+            Point? dragStart = null;
+            header.PreviewMouseLeftButtonDown += (_, e) => dragStart = e.GetPosition(header);
+            header.PreviewMouseLeftButtonUp += (_, _) => dragStart = null;
+            header.PreviewMouseMove += (_, e) =>
+            {
+                if (dragStart is not Point start || e.LeftButton != MouseButtonState.Pressed) return;
+                Point at = e.GetPosition(header);
+                if (Math.Abs(at.X - start.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(at.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+                dragStart = null;
+                System.Windows.DragDrop.DoDragDrop(header, new System.Windows.DataObject(FilterDragFormat, currentIndex), System.Windows.DragDropEffects.Move);
+            };
+            label.Children.Add(header);
+            var summary = new Wpf.TextBlock { Text = filter.Summary(), FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DarkSlateGray };
+            label.Children.Add(summary); row.Children.Add(label);
+            _filterSummaries.Add((filter, summary));
+            card.Child = row;
+            card.DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(FilterDragFormat) ? System.Windows.DragDropEffects.Move : System.Windows.DragDropEffects.None; e.Handled = true; };
+            card.Drop += (_, e) =>
+            {
+                if (e.Data.GetData(FilterDragFormat) is int from && _controller.PointFilters.MoveFilter(from, currentIndex))
+                { RefreshFilterCards(); ClearFilteredView(); }
+                e.Handled = true;
+            };
+            FilterCards.Children.Add(card);
+        }
+    }
+
+    /// <summary>A tanuló szűrők szerkesztési másolata a lánc azonos pozíciójában élő adatokat kap.
+    /// Cancel esetén az eredeti példányt állítjuk vissza; a többi szűrő állapota megmarad.</summary>
+    private void EditFilter(LidarConfiguredFilter filter)
+    {
+        var draft = filter.Snapshot();
+        bool learningPreview = draft is LidarThresholdFilter or LidarConverterFilter;
+        if (learningPreview && !_controller.PointFilters.ReplaceFilter(filter, draft)) return;
+        bool accepted = false;
+        try
+        {
+            var window = new LidarFilterEditorWindow(draft) { Owner = this };
+            accepted = window.ShowDialog() == true;
+            if (accepted && !learningPreview) _controller.PointFilters.ReplaceFilter(filter, draft);
+        }
+        finally
+        {
+            if (learningPreview && !accepted) _controller.PointFilters.ReplaceFilter(draft, filter);
+            RefreshFilterCards(); ClearFilteredView();
+        }
+    }
+
+    /// <summary>Szűrőváltozás után az előző konverziós eredményeket ne jelenítsük meg tovább.</summary>
+    private void ClearFilteredView()
+    {
+        lock (_pointGate)
+        {
+            _filteredHistory.Clear(); _currentFilteredSweep.Clear(); _previousFilteredSweep = [];
+            _lastRawPoint = null; _totalFilteredPoints = 0; _pointsChanged = true;
+        }
+        FilteredPointList.ItemsSource = null;
         RenderTick(force: true);
     }
 
@@ -289,6 +592,8 @@ public partial class LidarWindow : Window
         _controller.FilteredPointReceived -= OnFilteredPointReceived;
         _activeCommand?.Cancel();
         CommandPanel.IsEnabled = false;
+        ConfigPanel.IsEnabled = false;
+        FiltersExpander.IsEnabled = false;
         CancelCommandButton.IsEnabled = false;
         _shutdown = CloseControllerAsync();
         return _shutdown;

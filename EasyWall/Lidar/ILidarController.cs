@@ -13,7 +13,9 @@ public interface ILidarController : IAsyncDisposable
     LidarPointFilterPipeline PointFilters { get; }
     /// <summary>Az összes szűrőn átjutott, X/Y koordinátával kiegészített pontok eseménye.
     /// A nyers PointReceived után fut, az adatgyűjtési üzemmódtól függetlenül.</summary>
-    event EventHandler<LidarPointXYEventArgs>? FilteredPointReceived;
+    event EventHandler<LidarPointEventArgs>? FilteredPointReceived;
+    /// <summary>Lezárja a régi munkamenetet, betölti a rendezett szűrőket, és a profil alapján újraindítja a hardvert.</summary>
+    Task<IReadOnlyList<LidarCommandResult>> ApplyConfigAsync(LidarConfig config, CancellationToken cancellationToken = default);
     /// <summary>Végrehajt egy parancsot, visszaadja az eredményt, és az opcionális callbacket egyszer meghívja.
     /// A callback aszinkron, a vezérlési zároláson kívül fut. A megszakítás csak a parancs végrehajtására vonatkozik.</summary>
     Task<LidarCommandResult> Command(

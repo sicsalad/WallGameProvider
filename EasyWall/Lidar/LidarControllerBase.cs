@@ -87,6 +87,68 @@ public abstract class LidarControllerBase
         return result;
     }
 
+    /// <summary>A teljes konfiguráció alkalmazása egyetlen hardverparancs-zár alatt.
+    /// Előbb a régi scan/port áll le, majd a szűrőlánc cseréje után csatlakozik és indít.
+    /// Hiba vagy megszakítás után nem hagy félig elindított eszközt.</summary>
+    protected async Task<IReadOnlyList<LidarCommandResult>> ApplyConfigCoreAsync(LidarConfig config,
+        CancellationToken cancellationToken = default)
+    {
+        var snapshot = config.Snapshot();
+        var results = new List<LidarCommandResult>();
+        await _commandGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (StateCore.ConnectionState == LidarConnectionState.Disposed)
+                throw new ObjectDisposedException(GetType().Name);
+            await Task.Run(async () =>
+            {
+                LidarCommand step = LidarCommand.Disconnect;
+                var args = new Dictionary<LidarCommandArgument, string>();
+                try
+                {
+                    // A Disconnect takarítása nem szakítható félbe.
+                    await DisconnectCoreAsync().ConfigureAwait(false);
+                    // A profilok külön munkamenetek: a régi mérést és eszközazonosítót is töröljük.
+                    lock (_stateGate)
+                    {
+                        _collectedPoints.Clear(); _droppedPoints = 0; _info = null;
+                    }
+                    results.Add(Result(step, true, "Régi kapcsolat bontva."));
+                    cancellationToken.ThrowIfCancellationRequested();
+                    _pointFilters.SetFilters(snapshot.Filters);
+                    string? port = snapshot.PortName ?? snapshot.Device?.PortName;
+                    string? serial = snapshot.Device?.SerialNumber;
+                    if (!string.IsNullOrWhiteSpace(port)) args[LidarCommandArgument.PortName] = port;
+                    if (!string.IsNullOrWhiteSpace(serial)) args[LidarCommandArgument.SerialNumber] = serial;
+                    if (args.Count == 0) return; // Üres profil: bontott állapot.
+                    async Task Run(LidarCommand command, IReadOnlyDictionary<LidarCommandArgument, string>? arguments = null)
+                    {
+                        step = command;
+                        var result = await ExecuteAsync(command, arguments ?? new Dictionary<LidarCommandArgument, string>(), cancellationToken).ConfigureAwait(false);
+                        if (!result.Success) throw new InvalidOperationException(result.Message);
+                        results.Add(result);
+                    }
+                    await Run(LidarCommand.Connect, args).ConfigureAwait(false);
+                    if (snapshot.StartMotor) await Run(LidarCommand.StartMotor).ConfigureAwait(false);
+                    if (snapshot.StartScan) await Run(LidarCommand.StartScan, new Dictionary<LidarCommandArgument, string>
+                    {
+                        [LidarCommandArgument.ScanMode] = snapshot.ScanMode.ToString()
+                    }).ConfigureAwait(false);
+                    if (snapshot.StartDataCollection) await Run(LidarCommand.StartDataCollection).ConfigureAwait(false);
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+                catch (Exception ex)
+                {
+                    try { await DisconnectCoreAsync().ConfigureAwait(false); }
+                    catch (Exception cleanup) { results.Add(Result(LidarCommand.Disconnect, false, cleanup.Message)); }
+                    results.Add(Result(step, false, ex.Message, cancelled: ex is OperationCanceledException));
+                }
+            }).ConfigureAwait(false);
+            return results;
+        }
+        finally { _commandGate.Release(); }
+    }
+
     /// <summary>Csak a kiválasztott parancshoz tartozó szöveges paramétereket engedélyezi.</summary>
     private static void ValidateArguments(LidarCommand command, IReadOnlyDictionary<LidarCommandArgument, string> args)
     {

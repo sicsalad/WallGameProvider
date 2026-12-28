@@ -14,22 +14,32 @@
     <Compile Include="..\EasyWall\Lidar\LidarCommand.cs" Link="Lidar\LidarCommand.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarCommandArgument.cs" Link="Lidar\LidarCommandArgument.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarCommandResult.cs" Link="Lidar\LidarCommandResult.cs"/>
+    <Compile Include="..\EasyWall\Lidar\LidarConfig.cs" Link="Lidar\LidarConfig.cs"/>
+    <Compile Include="..\EasyWall\Lidar\LidarConfigStore.cs" Link="Lidar\LidarConfigStore.cs"/>
+    <Compile Include="..\EasyWall\Lidar\LidarConfiguredFilter.cs" Link="Lidar\LidarConfiguredFilter.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarConnectionState.cs" Link="Lidar\LidarConnectionState.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarController.cs" Link="Lidar\LidarController.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarControllerBase.cs" Link="Lidar\LidarControllerBase.cs"/>
+    <Compile Include="..\EasyWall\Lidar\LidarConverterFilter.cs" Link="Lidar\LidarConverterFilter.cs"/>
+    <Compile Include="..\EasyWall\Lidar\LidarConverterStatus.cs" Link="Lidar\LidarConverterStatus.cs"/>
+    <Compile Include="..\EasyWall\Lidar\LidarCutCountFilter.cs" Link="Lidar\LidarCutCountFilter.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarHealth.cs" Link="Lidar\LidarHealth.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarHealthStatus.cs" Link="Lidar\LidarHealthStatus.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarInfo.cs" Link="Lidar\LidarInfo.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarOperatingMode.cs" Link="Lidar\LidarOperatingMode.cs"/>
+    <Compile Include="..\EasyWall\Lidar\LidarOrientationFilter.cs" Link="Lidar\LidarOrientationFilter.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarPacketDecoder.cs" Link="Lidar\LidarPacketDecoder.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarPoint.cs" Link="Lidar\LidarPoint.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarPointEventArgs.cs" Link="Lidar\LidarPointEventArgs.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarPointFilter.cs" Link="Lidar\LidarPointFilter.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarPointFilterPipeline.cs" Link="Lidar\LidarPointFilterPipeline.cs"/>
-    <Compile Include="..\EasyWall\Lidar\LidarPointXYEventArgs.cs" Link="Lidar\LidarPointXYEventArgs.cs"/>
+    <Compile Include="..\EasyWall\Lidar\LidarPredicateFilter.cs" Link="Lidar\LidarPredicateFilter.cs"/>
+    <Compile Include="..\EasyWall\Lidar\LidarQualityFilter.cs" Link="Lidar\LidarQualityFilter.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarScanMode.cs" Link="Lidar\LidarScanMode.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarSerialTransport.cs" Link="Lidar\LidarSerialTransport.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarState.cs" Link="Lidar\LidarState.cs"/>
+    <Compile Include="..\EasyWall\Lidar\LidarThresholdFilter.cs" Link="Lidar\LidarThresholdFilter.cs"/>
+    <Compile Include="..\EasyWall\Lidar\LidarThresholdStatus.cs" Link="Lidar\LidarThresholdStatus.cs"/>
     <PackageReference Include="System.Management" Version="10.0.0" />
     <PackageReference Include="System.IO.Ports" Version="10.0.0" />
   </ItemGroup>

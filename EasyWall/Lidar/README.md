@@ -1,146 +1,230 @@
-# Új LiDAR kezelő (EasyWall.Lidar)
+# EasyWall – új LiDAR modul
 
-Az új modul önálló, nem hivatkozik az EasyWall.RPLIDAR névtérre, és nem cseréli le a GameHost meglévő kalibrációját vagy játékbemenetét. A soros implementáció az A1/A1M8 standard Normal/Force protokolljára készült. A fizikai USB-soros portot egyszerre csak egy kezelő használhatja.
+A `EasyWall/Lidar` önálló modul, a korábbi RPLIDAR implementációtól elválasztva.
+Minden osztály, interfész, enum és delegált a saját nevű fájlban található.
+A publikus belépési pont a `LidarController`, szerződése az `ILidarController`.
 
-## Használati felület
+## Diagnosztikai ablak
 
-A fő EasyWall játékablak tetején az **Új LiDAR kezelő** gomb nyitja meg a külön diagnosztikai ablakot.
+A főablak új LiDAR kezelő gombja nyitja meg a modult. A bal oldalon a konfiguráció
+választója, parancsok, COM-port lista és napló található. A középső oszlop három
+egymástól függetlenül összecsukható szekciója:
 
-- Balra parancsok, COM-port-választó és alul időbélyeges parancsnapló.
-- Középen a PointReceived nyers mintái (legújabb elöl), szög, távolság, Quality és NewRevolution.
-- Jobbra a terület 60 része a 100-ból: szonár valós polárkoordinátákkal. A zoom 0,5–8×; 1× esetén a külső kör 6000 mm. A PointReceived (nyers) és a FilteredPointReceived (szűrt X/Y) jelölőnégyzet egymástól függetlenül kapcsolja a két réteget. A zöld nyers és a narancssárga szűrt pontok akár egyszerre is megjeleníthetők. A kapcsolók a hardvert, a mérési listát és a szűrők futását nem állítják le. Alapesetben a nyers réteg látható, a szűrt réteget külön lehet bekapcsolni.
-- A lista a legutóbbi 20 000 mintát tartja meg, az összes beérkezett mérést külön számolja. A szonár mindkét rétegnél az aktuális és az előző nyers fordulatot mutatja, akkor is helyesen, ha a szűrő a fordulathatár pontját is elutasítja. A lista törlése nem törli a vezérlő külön adatgyűjtési pufferét.
-- A bezárás bevárja a vezérlő portjának felszabadítását.
+- PointReceived: a nyers mérési lista (elöl a legújabb).
+- FilteredPointReceived: a szűrőkön átjutott pontok, eredeti és converted X/Y értékeikkel.
+- Filterek: az aktív láncszemek sorrendje. A + gombbal új példány adható hozzá,
+  a fogaskerék megnyitja a paraméterablakot, a szemetes eltávolítja a láncból.
+  A ☰ fejléc másik kártyára húzásával a sorrend változik; a többi példány tanult állapota megmarad.
 
-## Publikus API
+A két lista egyenként az utolsó 20 000 pontot tárolja. Mindhárom nyitott szekció
+azonos magasságú; összecsukva csak a fejléce foglal helyet. A mérőszál és az UI
+szétválasztott: a felület 100 ms-os ütemben kap pillanatképet, nem pontonként
+Dispatcher-hívást.
 
-`ILidarController` / `LidarController`: `Info` (`ILidarInfo?`), `State` (`ILidarState`), `PointReceived`, `PointFilters`, `FilteredPointReceived`, `Command()` és az aszinkron felszabadítás. A `LidarInfo` és `LidarState` immutábilis pillanatképek, nem közvetlenül szerkesztendő vezérlőobjektumok.
+A jobb oldali szonár függetlenül kapcsolható rétegei:
 
-A `LidarController` a rövid publikus felület. Az absztrakt `LidarControllerBase` tartalmazza a teljes belső működést: a fizikai kommunikációt, a parancsok sorosítását, a szkennelést, az állapotkezelést, a mintagyűjtést és a port felszabadítását. A publikus metódusok a védett alaposztálybeli műveletekre delegálnak; a zárolások és az állapotmezők privátak maradnak.
+- kék: nyers pontok;
+- narancssárga: a láncon átjutott pontok eredeti X/Y-ja;
+- zöld: ugyanazoknak a pontoknak a végleges ConvertedX/Y-ja.
+
+A fehér kereszt a **fizikai LiDAR (0,0)** helye, nem a konvertált origó.
+A két eltolás mm-ben a teljes rajzot mozgatja, a zoom azonos léptéket használ X és Y
+irányban. A vásznon túlnyúló pontokat a téglalap alakú viewport vágja le; sem
+a pontokat, sem a koordinátákat nem torzítja, nincs kör alakú vágás. A nézet
+alaphelyzet gombja a zoomot 1×-re és mindkét eltolást nullára állítja.
+
+## Parancsok és hardver
 
 ```csharp
-using EasyWall.Lidar;
-
-await using ILidarController lidar = new LidarController();
-
-lidar.PointReceived += (_, e) =>
-{
-    // Háttérszál: itt gyors feldolgozás történjen, ne közvetlen UI-frissítés.
-    var point = e.Point; // AngleDegrees, DistanceMillimeters, Quality, NewRevolution, Timestamp
-};
-
+await using var lidar = new LidarController();
 var result = await lidar.Command(LidarCommand.QuickSetup);
-if (!result.Success)
-{
-    Console.WriteLine(result.Message);
-    return;
-}
-
-await lidar.Command(LidarCommand.GetInfo, onCompleted: result =>
-{
-    Console.WriteLine(result.Info?.SerialNumber);
-    Console.WriteLine(result.Info?.Health);
-    return Task.CompletedTask;
-});
+if (!result.Success) Console.WriteLine(result.Message);
 ```
 
-A `Command` argumentumai enum-kulcsú, string-értékű kulcs/érték párok. A callback a `LidarCommandResult` típusos eredményét kapja. Sikernél, hibánál vagy megszakításnál egyszer hívódik meg, a vezérlési zároláson kívül; a callback saját kivétele a hívóhoz jut. A callback és a pontesemény nem garantáltan az UI-szálon fut. Ponteseményből ne várjunk szinkron módon vezérlési parancsra (különösen STOP-ra, mert a leállítás bevárja az olvasót).
+- ListPorts: válaszoló LiDAR-ok felderítése.
+- Connect: PortName és opcionális SerialNumber ellenőrzése.
+- Disconnect: scan, motor és port leállítása/felszabadítása.
+- GetInfo / GetState: eszköz- és állapot-pillanatkép.
+- StartMotor / StopMotor: forgómotor vezérlése; előbb StopScan szükséges.
+- StartScan / StartForceScan / StopScan: normál vagy force mérés.
+- StartDataCollection / StopDataCollection / GetCollectedData: külön nyers gyűjtés
+  (max. 100 000 pont, a mérési események ettől függetlenek).
+- QuickSetup: csak egyértelműen azonosítható eszköznél csatlakozik, motor és Normal scan indul.
+
+A `Command` argumentumai `IReadOnlyDictionary<LidarCommandArgument,string>` típusúak.
+Az opcionális aszinkron callback a parancs befejezésekor, a parancszár felengedése után
+fut. A cancellation token a parancsot szakítja meg, nem a sikeresen elindult folyamatos scant.
+
+## Konfiguráció mentése és betöltése
+
+A konfiguráció választó szerkeszthető. Mentett névre kattintva a profil azonnal
+betöltődik és az eszköz elindul a konfiguráció szerint. A mentés ikon a **jelenlegi**
+szűrősorrendet, paramétereket, megtanult adatokat, kiválasztott/csatlakozott LiDAR-t
+(port, sorozatszám, eszközadatok), a scan módját, gyűjtési és szonár-beállításokat
+rögzíti. Új név beírásával új profil készül, a korábbi név érintetlen marad.
+Azonos név esetén a meglévő profil frissül. Az alapértelmezett profil motor- és
+scan-indítási beállítása BE; a ScanMode a legutóbbi Normal/Force mód.
+A `StartMotor`, `StartScan`, `StartDataCollection` mezők a JSON-ban külön állíthatók.
+
+- ↻: újraolvassa a kiválasztott mentett profilt a lemezről; ha nincs ilyen nevű
+  profil, az aktuális beállításokat alkalmazza újra. Bontja a korábbi kapcsolatot,
+  megvárja a scan végét, kicseréli a filterláncot, azonosítja a megadott eszközt,
+  és indítja a motort, scant, szükség esetén a nyers adatgyűjtést. Eltérő
+  sorozatszámú eszközt nem indít el.
+- ×: üres aktuális munkaprofil, bontott kapcsolat, törölt szűrők, tanult
+  állapotok, mérési előzmények, alaphelyzetű szonár. **Nem törli a korábban mentett
+  JSON fájlokat.**
+- A legutoljára sikeresen mentett profil induláskor automatikusan
+  visszatöltődik és csatlakozik, a Windows újraindítása után is.
+- Ha nincs COM-port/eszköz megadva, a profil betöltése bontott állapotban marad.
+  Hibás hardverindítás esetén a kapcsolatot takarítjuk, a hiba a naplóban látható.
+
+Tárolási hely: `%LOCALAPPDATA%\EasyWall\Lidar\Configs\`. Minden profil külön
+JSON-fájl, a fájlnév a profilnév hash-e (a felhasználói név a JSON Name mezője).
+A `last-saved.txt` az utolsó mentés nevét rögzíti. Íráskor ideiglenes
+fájl és csere védi a korábbi fájlt. A JSON a típusjelzővel együtt minden filter
+konkrét típusát helyes sorrendben visszaállítja.
+
+Programból:
 
 ```csharp
-var result = await lidar.Command(LidarCommand.Connect,
-    new Dictionary<LidarCommandArgument, string>
-    {
-        [LidarCommandArgument.PortName] = "COM3",
-        // Opcionális: [LidarCommandArgument.SerialNumber] = "..."
-    },
-    onCompleted: result =>
-    {
-        Console.WriteLine($"{result.Success}: {result.Message}");
-        return Task.CompletedTask;
-    },
-    cancellationToken: cancellationToken);
+var store = new LidarConfigStore();
+var config = new LidarConfig
+{
+    Name = "Fal 1",
+    PortName = "COM3",
+    ScanMode = LidarScanMode.Normal,
+    Filters =
+    [
+        new LidarQualityFilter { Minimum = 10, Maximum = 63 },
+        new LidarOrientationFilter { AngleOffset = 90, OffsetX = 1200 },
+        new LidarCutCountFilter { MaxDistance = 100, MaxTimeDiff = 1 }
+    ]
+};
+store.Save(config);
+var loaded = store.Load("Fal 1");
+var steps = await lidar.ApplyConfigAsync(loaded);
+if (steps.Any(s => !s.Success)) Console.WriteLine("Indítási hiba.");
+// Külön fájlba exportálás: config.ToJson(); importálás: LidarConfig.FromJson(json);
 ```
 
-## X/Y koordinátás szűrőlánc
+## Koordináták és események
 
-A `PointReceived` nyers esemény változatlan. Minden nyers mérés publikálása után ugyanazon a mérőszálon a `LidarPointFilterPipeline` is feldolgozza a pontot; akkor is fut, ha a nyers eseményre senki nem iratkozott fel.
-
-A `LidarPointXYEventArgs` a `LidarPointEventArgs` leszármazottja. Az eredeti `Point` (szög, távolság, Quality, NewRevolution, időbélyeg) változatlanul elérhető, mellette `double X` és `double Y` található. Az origó a LiDAR középpontja, a koordináták milliméterben vannak: X = r × cos(szög), Y = r × sin(szög); a szöget radiánra váltjuk. Ezek nem ötponthoz tartozó kalibrált vászonpixelek.
+Mindkét esemény argumentuma `LidarPointEventArgs`; nincs külön
+LidarPointXYEventArgs. A `LidarPoint` értéktípus a szöget, távolságot, Quality-t,
+NewRevolution-t és időbélyeget megőrzi. Az eredeti X, Y csak lekérdezéskor
+számolódik: X = r cos(angle), Y = r sin(angle). Az origó a LiDAR, pozitív Y lefelé,
+0° jobbra, 90° lefelé, 180° balra, 270° felfelé. A ConvertedX és ConvertedY
+kezdetben az eredeti koordináta lusta lekérdezése; `WithConverted(x,y)` új
+pontértéket készít, anélkül, hogy az eredeti mérés megváltozna.
 
 ```csharp
-ILidarController lidar = new LidarController();
-
-// Szűrés hozzáadási sorrendben. Igaz: továbbengedjük, hamis: kiesik.
-LidarPointFilter minimumDistance = p => p.Point.DistanceMillimeters >= 150;
-LidarPointFilter quality = p => p.Point.Quality >= 15;
-LidarPointFilter area = p => p.X >= -2000 && p.X <= 2000
-                            && p.Y >= -1000 && p.Y <= 3000;
-
-lidar.PointFilters.AddFilter(minimumDistance);
-lidar.PointFilters.AddFilter(quality);
-lidar.PointFilters.AddFilter(area);
-
+lidar.PointReceived += (_, e) => { /* minden nyers minta */ };
 lidar.FilteredPointReceived += (_, e) =>
 {
-    Console.WriteLine($"X={e.X:F1} mm, Y={e.Y:F1} mm");
+    var p = e.Point;
+    Console.WriteLine($"{p.X:F1}, {p.Y:F1} → {p.ConvertedX:F1}, {p.ConvertedY:F1}");
 };
-
-// Ugyanazt a delegáltat lehet eltávolítani.
-lidar.PointFilters.RemoveFilter(quality);
+LidarPointFilter valid = p => p.DistanceMillimeters > 0;
+lidar.PointFilters.AddFilter(valid);
+lidar.PointFilters.RemoveFilter(valid);
 ```
 
-A szűrők saját osztályként is megvalósíthatók:
+A szűrőlánc automatikusan, minden dekódolt pont után fut. A nyers esemény és
+a nyers gyűjtési puffer nem változik. Minden szűrő a korábbi szűrő eredményét
+kapja, az első elutasításnál megáll a lánc. Egyedi szűrőobjektum a
+`ILidarPointFilter.Accept(ref LidarPoint point)` metódussal átalakíthatja
+a ConvertedX/Y-t, vagy hamisat adhat. A `LidarPointFilter` egyszerű, csak olvasó
+predikátum. A beépített, szerializálható szűrők `LidarConfiguredFilter`
+leszármazottak; a tetszőleges futásidejű delegáltak nem menthetők JSON-ként.
+A parancsszál és a mérőszál biztonságos sorrend-pillanatképet használ;
+a szűrők változtatása a következő feldolgozandó pontot érinti. A hibás szűrő pontja
+kiesik, a `FilterErrorCount` és `LastFilterError` jelzi a hibát. A szűrők és a
+pontesemények a mérőszálon futnak, ne végezzenek blokkoló műveletet.
 
-```csharp
-public sealed class MinimumDistanceFilter(float minimumMm) : ILidarPointFilter
-{
-    public bool Accept(LidarPointXYEventArgs point)
-        => point.Point.DistanceMillimeters >= minimumMm;
-}
+## Beépített szűrők és tanítás
 
-// Felhasználás:
-var filter = new MinimumDistanceFilter(150);
-lidar.PointFilters.AddFilter(filter);
-lidar.PointFilters.RemoveFilter(filter);
-```
+### Quality
 
-A lánc mindig a regisztrálás sorrendjében halad. Ha az első szűrő hamisat ad, a második és harmadik már nem fut le az adott pontra. Csak az összes szűrőn átjutott pont vált ki `FilteredPointReceived` eseményt. Szűrő nélkül minden nyers pont átjut, így az érvénytelen nulla távolságú csomag is; a szonár nem rajzolja ki a nulla távolságú pontokat. A példában szereplő határértékek nem alapértelmezett beállítások, csak használati minták.
+Minimum és Maximum egész Quality érték, 0–63 között (mindkét határ beleértve).
+Csak az intervallumba eső értékeket továbbítja.
 
-A `PointFilters.Filters` az aktuális szűrők sorrendtartó, csak olvasható pillanatképe; `ClearFilters()` minden szűrőt eltávolít. Azonos szűrő ismételt hozzáadása nem duplikálja a láncot. A hozzáadás és eltávolítás a következő ponthoz készített szűrőpillanatképet érinti, a korábban elfogadott pontokat nem szűri visszamenőleg. Ha egy szűrő kivételt dob, az adott pont kiesik, a `FilterErrorCount` és `LastFilterError` jelzi a hibát; a nyers mérés és a későbbi pontok feldolgozása folytatódik.
+### Threshold – háttértanulás
 
-A nyers adatgyűjtési puffer nem változik, és szűrőtől függetlenül megőrzi a nyers mérési mintákat. A két esemény és a szűrők a mérőszálon futnak, ezért szűrőben vagy eseménykezelőben nem szabad blokkolni a szkennelést. A szűrt esemény a vezérlő és a `PointFilters` property eseményén keresztül is elérhető (ugyanaz az esemény, nem két külön adatfolyam).
+1. A háttér legyen üres, zavaró kéz/labda nélkül. A minőségi szűrőt célszerű elé tenni.
+2. Collect: a nyers szög egész fokos rekeszében (0–359; 360° = 0°) a legkisebb
+   eddig látott távolságot tartja meg, egész mm-re lefelé kerekítve. Nulla
+   távolságot nem tanul. Közben minden pontot továbbenged.
+3. Stable: a 360 rekesz megmarad; nem tanul és nem szűr.
+4. Adjuk meg a Margin értéket mm-ben, majd Active. Csak akkor továbbít,
+   ha distance < tanultDistance − Margin. Egyenlőség vagy tanulatlan (null)
+   rekesz esetén elutasít. A határ nyers polaritásban van, nem converted térben.
+5. Empty: minden tanult távolság nullra áll, nincs szűrés.
+6. Save a popupban, majd a konfiguráció mentése, hogy a tanult háttér megmaradjon.
 
-Minden interfész, enum, record, delegate és C# osztály külön, a típus nevének megfelelő fájlban található a Lidar mappában.
+### Orientáció
 
-## Parancsok
+A bemenő **converted** (x,y) párra először a szögirány megfordítása (y → −y),
+majd forgatás, végül eltolás kerül. A forgatás képlete:
+x' = x cos(a) − y sin(a) + OffsetX, y' = x sin(a) + y cos(a) + OffsetY.
+A szög 0–360° között 0,1°-os lépésekben adható meg számmezővel, fok- és tizedfok
+csúszkával, valamint 0/90/180/270 gombokkal. X és Y eltolás 0–12000 mm, számmező,
+méter- és mm-csúszka. Az eredeti X/Y érintetlen.
 
-| Parancs | Argumentum | Eredmény/feladat |
-| --- | --- | --- |
-| ListPorts | – | Ports: igazolt, válaszoló LiDAR-ok; a már saját kezelésben lévő eszközt nem nyitja meg még egyszer |
-| Connect | PortName vagy SerialNumber (az utóbbi ellenőrizhető a PortName mellett is) | Info és State, nyitott kapcsolat |
-| Disconnect | – | Scan, motor és port leállítása, puffer megőrzése |
-| GetInfo | – | Nyitott, nem szkennelő porton friss health; szkennelés közben vagy bontás után az utolsó ismert adatok |
-| GetState | – | A kapcsolat, logikai üzemmód, motor, scan és gyűjtés állapotképe |
-| StartMotor / StopMotor | – | Motor vezérlése; StopMotor előtt Scan KI |
-| StartScan | ScanMode = Normal vagy Force (opcionális, alapérték Normal) | Szkennelés és élő pontesemény |
-| StartForceScan | – | Force szkennelés |
-| StopScan | – | Scan és aktív gyűjtés leállítása, motor és port megmarad |
-| StartDataCollection | – | Futó scan mellett új külön gyűjtési munkamenet (ismételt BE nem törli az aktív gyűjtést) |
-| StopDataCollection | – | Points: befagyasztott nyers minták érkezési sorrendben |
-| GetCollectedData | – | Points: a gyűjtés másolata, aktív gyűjtés alatt is |
-| QuickSetup | opcionális PortName, SerialNumber | Keresés, csatlakozás, motor BE, Normal scan BE; egyértelmű eszköz esetén automatikus, több találat esetén választást kér |
+### Converter – négy tengelyreferencia
 
-A gyűjtés a legutóbbi 100 000 pontot tárolja memóriában, a legrégebbiek eldobásakor a State számlálója nő. Fájlba exportálás, tanulás és kalibrálás még nincs implementálva. Az OperatingMode Idle vagy Normal; Learning és Calibration későbbi bővítésre fenntartott értékek. A nyers PointReceived nem találat- vagy háttérszűrt esemény: a nulla távolságú csomag is érkezik, de a szonáron azt nem rajzoljuk ki.
+A Converter a láncban **az előző szűrő ConvertedX/Y értékét** kapja. Célszerű az
+Orientáció után helyezni. A négy referencia tanítása előtt a háttérszűrő legyen
+aktív, hogy csak a célpont mérései érkezzenek.
 
-A CancellationToken a konkrét parancsra vonatkozik. A sikeresen elindult scan saját megszakítási forrással fut, a StopScan állítja le. Sikertelen vagy megszakított scan-indításkor a vezérlő STOP parancsot próbál küldeni; ha ez sem lehetséges, hibás állapotba vált és bontja a portot. A friss QuickSetup sikertelenségekor a saját megnyitott kapcsolatot visszabontja.
+1. Empty törli mind a négy mintatárolót, számlálót és tanult értéket.
+2. GetX1: az X első fizikai referenciahelyén tartsuk a célt. Az X koordinátát
+   gyűjti. GetX2: a másik X referenciahely. GetY1 és GetY2 hasonlóan a Y tengelyre.
+3. Mindegyikhez az összes beérkezett érvényes minta száma és a legutolsó 1000 érték
+   tárolódik. Az ismét kiválasztott Get állapot folytatja az adott gyűjtést;
+   a többi referencia érintetlen.
+4. Tolerance alapértéke 10 mm. Stable állapotba lépéskor a mintákat
+   `[k*Tolerance, (k+1)*Tolerance)` rekeszekbe sorolja; a legtöbb mintát
+   tartalmazó rekesz átlagát veszi, döntetlennél az alacsonyabb rekeszt.
+   A popup mutatja mind a négy darabszámot, tárolt mintaszámot és tanult értéket.
+5. Adjuk meg RefX1, RefX2, RefY1, RefY2 célértékeket (mm, vagy a felhasználó
+   választott koordinátaegysége). Alapértékük 0/1000 mindkét tengelyen.
+6. Active módban két független lineáris átszámítás történik:
+   `ConvertedX = RefX1 + (x − LearnedX1) / (LearnedX2 − LearnedX1) * (RefX2 − RefX1)`,
+   ugyanez Y-ra. Ez az eredeti és az előző konvertált koordinátát nem keveri;
+   a két különböző megtanult végpontnak pontosan a megadott referencia felel meg.
+   A tartományon kívüli koordinátát extrapolálja, nem vágja le. Az Active
+   négy érvényes, tengelyenként eltérő tanult végpont nélkül nem választható.
+   Minden üzemmódban továbbengedi a pontot; csak Active változtatja a converted értéket.
+7. Save a popupban, majd profilmentés. A négy mintapuffer/érték/számláló a JSON-ban marad.
+
+A Threshold és Converter popup a szerkesztési másolatot ideiglenesen a lánc
+azonos helyére teszi, így a tanulás és a státusz élő. Cancel visszaállítja az
+eredeti szűrőt és adatait; Save megtartja a szerkesztett példányt. A nézet
+és a későbbi szűrők feldolgozása a próba alatt is az aktuális láncot követi.
+
+### CutCount – térbeli ismétlésszűrés
+
+Alapérték: MaxDistance 100 mm, MaxTimeDiff 1 másodperc. Legfeljebb 100
+térbeli csoportot tart nyilván. A ConvertedX/Y és az eltárolt csoportközéppont
+euklideszi távolságát méri; a határon belüli legközelebbi csoportot választja.
+Új csoportnál a pontot átengedi és megjegyzi a koordinátát és a mérés idejét.
+Meglévő csoportnál az utolsó **elfogadott** mérés idejétől számolja a tiltást:
+a határidő előtt elutasít, a határidő elérésekor továbbít és frissíti az időt.
+A továbbított converted koordináta mindig az aktuális ponté, nem a csoport
+középpontja. A 101. csoportnál a legrégebben elfogadott csoportot váltja le.
+A cache csak a futó munkamenetben él, konfiguráció újratöltésekor üres; a
+beállított távolság és idő viszont megmarad.
 
 ## Ellenőrzés
 
-Hardver nélküli tesztprojekt a csomagdekóderhez, parancsokhoz, callbackhez, gyűjtéshez, scan megszakításához, QuickSetup-hoz, X/Y számításhoz és a sorrendtartó szűrőlánchoz:
-
 ```powershell
-dotnet run --project EasyWall.LidarTests/EasyWall.LidarTests.csproj -c Release
 dotnet build EasyWall/EasyWall.csproj -c Release
+dotnet run --project EasyWall.LidarTests/EasyWall.LidarTests.csproj -c Release
 ```
 
-A fizikai kommunikáció ellenőrzéséhez valódi eszköz kell. A régi RPLIDAR kezelőből előbb bontsd a kapcsolatot, majd az új ablakban próbáld ki a QuickSetup funkciót.
+A hardver nélküli tesztek a dekódolás, parancsok, scan leállítása, eseménysorrend,
+szűrőlánc, X/Y és konverzió, Threshold, Converter, CutCount, profil JSON,
+utolsó mentett profil és a konfigurációs újracsatlakozás ellenőrzését végzik.
+A tényleges COM-portos LiDAR-on és WPF ablakban külön érdemes kipróbálni a
+mentést, tanítást és nézetmozgatást.

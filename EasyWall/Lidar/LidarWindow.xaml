@@ -44,6 +44,14 @@
                     <Grid.RowDefinitions><RowDefinition Height="3*"/><RowDefinition Height="2*"/></Grid.RowDefinitions>
                     <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
+                            <Grid x:Name="ConfigPanel" Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <ComboBox x:Name="ConfigPicker" IsEditable="True" IsTextSearchEnabled="False" VerticalContentAlignment="Center"
+                                          SelectionChanged="Config_SelectionChanged" ToolTip="Válassz mentett konfigurációt, vagy írj be új nevet a mentéshez."/>
+                                <Button Grid.Column="1" Content="💾" Padding="4" Margin="3,0,0,0" Click="SaveConfig_Click" ToolTip="Konfiguráció mentése"/>
+                                <Button Grid.Column="2" Content="↻" Padding="5,2" Margin="3,0,0,0" Click="RefreshConfig_Click" ToolTip="Újratöltés és újracsatlakozás"/>
+                                <Button Grid.Column="3" Content="×" Padding="5,2" Margin="3,0,0,0" Click="ResetConfig_Click" ToolTip="Új, üres aktuális konfiguráció (a mentett profilok megmaradnak)"/>
+                            </Grid>
                             <TextBlock Text="Parancsok" Style="{StaticResource SectionTitle}"/>
                             <StackPanel x:Name="CommandPanel">
                                 <Button Content="QuickSetup" Tag="QuickSetup" Click="Command_Click" Background="#B8E5D2" FontWeight="SemiBold"/>
@@ -79,26 +87,63 @@
                 </Grid>
             </Border>
             <Border Grid.Column="1" Background="White" BorderBrush="#CDDCE5" BorderThickness="1" CornerRadius="5" Padding="9" Margin="0,0,8,0">
-                <Grid>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                    <DockPanel>
-                        <Button Content="Törlés" Click="ClearPoints_Click" DockPanel.Dock="Right" Padding="7,4" Margin="4,0,0,0"/>
-                        <TextBlock Text="PointReceived" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
-                    </DockPanel>
-                    <TextBlock Grid.Row="1" x:Name="PointCountText" Text="0 mérés" TextWrapping="Wrap" Foreground="#496476" Margin="0,4,0,8"/>
-                    <ListView Grid.Row="2" x:Name="PointList" FontFamily="Consolas" FontSize="11"
-                              ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
-                        <ListView.View>
-                            <GridView>
-                                <GridViewColumn Header="Idő (UTC)" Width="84" DisplayMemberBinding="{Binding Timestamp, StringFormat=HH:mm:ss.fff}"/>
-                                <GridViewColumn Header="Fok" Width="52" DisplayMemberBinding="{Binding AngleDegrees, StringFormat=F2}"/>
-                                <GridViewColumn Header="mm" Width="65" DisplayMemberBinding="{Binding DistanceMillimeters, StringFormat=F1}"/>
-                                <GridViewColumn Header="Q" Width="30" DisplayMemberBinding="{Binding Quality}"/>
-                                <GridViewColumn Header="Új kör" Width="53" DisplayMemberBinding="{Binding NewRevolution}"/>
-                            </GridView>
-                        </ListView.View>
-                    </ListView>
+                <Grid x:Name="PointSections">
+                    <Grid.RowDefinitions>
+                        <RowDefinition x:Name="RawSectionRow" Height="*"/>
+                        <RowDefinition x:Name="FilteredSectionRow" Height="*"/>
+                        <RowDefinition x:Name="FiltersSectionRow" Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Expander HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" x:Name="RawExpander" Grid.Row="0" Header="PointReceived" IsExpanded="True" Expanded="Section_Changed" Collapsed="Section_Changed" Margin="0,0,0,4">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top">
+                                <Button DockPanel.Dock="Right" Content="Törlés" Click="ClearPoints_Click" Padding="5,3"/>
+                                <TextBlock x:Name="PointCountText" Text="0 mérés" TextWrapping="Wrap" Foreground="#496476" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <ListView x:Name="PointList" FontFamily="Consolas" FontSize="11" ScrollViewer.CanContentScroll="True"
+                                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                                <ListView.View><GridView>
+                                    <GridViewColumn Header="Idő (UTC)" Width="84" DisplayMemberBinding="{Binding Timestamp, StringFormat=HH:mm:ss.fff}"/>
+                                    <GridViewColumn Header="Fok" Width="52" DisplayMemberBinding="{Binding AngleDegrees, StringFormat=F2}"/>
+                                    <GridViewColumn Header="mm" Width="65" DisplayMemberBinding="{Binding DistanceMillimeters, StringFormat=F1}"/>
+                                    <GridViewColumn Header="Q" Width="30" DisplayMemberBinding="{Binding Quality}"/>
+                                    <GridViewColumn Header="X" Width="65" DisplayMemberBinding="{Binding X, StringFormat=F1}"/>
+                                    <GridViewColumn Header="Y" Width="65" DisplayMemberBinding="{Binding Y, StringFormat=F1}"/>
+                                    <GridViewColumn Header="Új kör" Width="53" DisplayMemberBinding="{Binding NewRevolution}"/>
+                                </GridView></ListView.View>
+                            </ListView>
+                        </DockPanel>
+                    </Expander>
+                    <Expander HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" x:Name="FilteredExpander" Grid.Row="1" Header="FilteredPointReceived" IsExpanded="True" Expanded="Section_Changed" Collapsed="Section_Changed" Margin="0,0,0,4">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" x:Name="FilteredCountText" Text="0 szűrt mérés" TextWrapping="Wrap" Foreground="#496476" Margin="0,4"/>
+                            <ListView x:Name="FilteredPointList" FontFamily="Consolas" FontSize="11" ScrollViewer.CanContentScroll="True"
+                                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                                <ListView.View><GridView>
+                                    <GridViewColumn Header="Idő (UTC)" Width="84" DisplayMemberBinding="{Binding Timestamp, StringFormat=HH:mm:ss.fff}"/>
+                                    <GridViewColumn Header="Q" Width="30" DisplayMemberBinding="{Binding Quality}"/>
+                                    <GridViewColumn Header="X" Width="65" DisplayMemberBinding="{Binding X, StringFormat=F1}"/>
+                                    <GridViewColumn Header="Y" Width="65" DisplayMemberBinding="{Binding Y, StringFormat=F1}"/>
+                                    <GridViewColumn Header="Conv. X" Width="75" DisplayMemberBinding="{Binding ConvertedX, StringFormat=F1}"/>
+                                    <GridViewColumn Header="Conv. Y" Width="75" DisplayMemberBinding="{Binding ConvertedY, StringFormat=F1}"/>
+                                    <GridViewColumn Header="mm" Width="65" DisplayMemberBinding="{Binding DistanceMillimeters, StringFormat=F1}"/>
+                                </GridView></ListView.View>
+                            </ListView>
+                        </DockPanel>
+                    </Expander>
+                    <Expander HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" x:Name="FiltersExpander" Grid.Row="2" Header="Filterek" IsExpanded="True" Expanded="Section_Changed" Collapsed="Section_Changed">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,4">
+                                <Button DockPanel.Dock="Right" Content="+" Padding="9,4" Click="AddFilter_Click" ToolTip="Szűrő hozzáadása"/>
+                                <ComboBox x:Name="FilterTypePicker" SelectedIndex="0">
+                                    <ComboBoxItem Content="Quality"/><ComboBoxItem Content="Threshold"/><ComboBoxItem Content="Orientáció"/>
+                                    <ComboBoxItem Content="Converter"/><ComboBoxItem Content="CutCount"/>
+                                </ComboBox>
+                            </DockPanel>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel x:Name="FilterCards" AllowDrop="True"/>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Expander>
                 </Grid>
             </Border>
             <Border Grid.Column="2" Background="#0B1722" BorderBrush="#CDDCE5" BorderThickness="1" CornerRadius="5" Padding="12">
@@ -108,22 +153,31 @@
                         <DockPanel LastChildFill="True">
                             <TextBlock DockPanel.Dock="Left" Text="Zoom" Foreground="#E1EBF1" VerticalAlignment="Center" Margin="0,0,10,0"/>
                             <TextBlock DockPanel.Dock="Right" x:Name="ZoomText" Text="1,0×" Foreground="#E1EBF1" Width="55" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                            <Slider x:Name="ZoomSlider" Minimum="0.5" Maximum="8" Value="1" TickFrequency="0.5"
+                            <Slider x:Name="ZoomSlider" Minimum="0.1" Maximum="20" Value="1" TickFrequency="0.5"
                                     VerticalAlignment="Center" ValueChanged="SonarOption_Changed"/>
+                        </DockPanel>
+                        <DockPanel Margin="0,4,0,0">
+                            <TextBlock DockPanel.Dock="Left" Text="X eltolás" Width="68" Foreground="#E1EBF1" VerticalAlignment="Center"/>
+                            <TextBlock DockPanel.Dock="Right" x:Name="PanXText" Width="83" Foreground="#E1EBF1" VerticalAlignment="Center" TextAlignment="Right"/>
+                            <Slider x:Name="PanXSlider" Minimum="-24000" Maximum="24000" Value="0" TickFrequency="100" ValueChanged="SonarOption_Changed"/>
+                        </DockPanel>
+                        <DockPanel Margin="0,4,0,0">
+                            <TextBlock DockPanel.Dock="Left" Text="Y eltolás" Width="68" Foreground="#E1EBF1" VerticalAlignment="Center"/>
+                            <TextBlock DockPanel.Dock="Right" x:Name="PanYText" Width="83" Foreground="#E1EBF1" VerticalAlignment="Center" TextAlignment="Right"/>
+                            <Slider x:Name="PanYSlider" Minimum="-24000" Maximum="24000" Value="0" TickFrequency="100" ValueChanged="SonarOption_Changed"/>
                         </DockPanel>
                         <WrapPanel Margin="0,8,0,0">
                             <CheckBox x:Name="ShowPointReceived" IsChecked="True" Content="PointReceived (nyers)"
-                                      Foreground="#57FDA9" Margin="0,0,20,0" VerticalAlignment="Center"
-                                      ToolTip="A nyers pontok rajzolása; nem állítja le a mérést vagy a pontlistát."
+                                      Foreground="#80C9FF" Margin="0,0,16,0" Checked="SonarOption_Changed" Unchecked="SonarOption_Changed"/>
+                            <CheckBox x:Name="ShowFilteredPointReceived" IsChecked="False" Content="FilteredPointReceived (X/Y)"
+                                      Foreground="#FFBF62" Margin="0,0,16,0" Checked="SonarOption_Changed" Unchecked="SonarOption_Changed"/>
+                            <CheckBox x:Name="ShowConverted" IsChecked="True" Content="ConvertedX/Y" Foreground="#57FDA9"
                                       Checked="SonarOption_Changed" Unchecked="SonarOption_Changed"/>
-                            <CheckBox x:Name="ShowFilteredPointReceived" IsChecked="False" Content="FilteredPointReceived (szűrt X/Y)"
-                                      Foreground="#FFBF62" VerticalAlignment="Center"
-                                      ToolTip="Az X/Y koordinátás, minden szűrőn átjutott pontok rajzolása."
-                                      Checked="SonarOption_Changed" Unchecked="SonarOption_Changed"/>
+                            <Button Content="Nézet alaphelyzet" Padding="5,2" Margin="8,0,0,0" Click="ResetView_Click"/>
                         </WrapPanel>
                     </StackPanel>
                     <lidar:LidarSonarView Grid.Row="1" x:Name="Sonar" ClipToBounds="True"/>
-                    <TextBlock Grid.Row="2" x:Name="SonarInfo" Text="Külső kör: 6000 mm · Zöld: nyers · Narancssárga: szűrt X/Y"
+                    <TextBlock Grid.Row="2" x:Name="SonarInfo" Text="Kék: nyers · Narancssárga: szűrt X/Y · Zöld: converted"
                                Foreground="#A8BCCB" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
                 </Grid>
             </Border>

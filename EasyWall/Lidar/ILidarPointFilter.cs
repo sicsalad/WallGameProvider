@@ -1,9 +1,8 @@
 namespace EasyWall.Lidar;
 
-/// <summary>Saját, akár állapotot is tároló pontszűrő osztályok szerződése.
-/// A szűrés a nyers mérésből képzett X/Y koordinátás pontot kapja.</summary>
+/// <summary>Sorrendtartó pontszűrő; a konvertált koordinátákat módosíthatja, a nyers mérést nem.</summary>
 public interface ILidarPointFilter
 {
-    /// <summary>Igaz, ha a pont továbbengedhető; hamis esetén a következő szűrő már nem kapja meg.</summary>
-    bool Accept(LidarPointXYEventArgs point);
+    /// <summary>Igaz esetén a (esetleg transzformált) pont továbbjut, hamis esetén kiesik.</summary>
+    bool Accept(ref LidarPoint point);
 }

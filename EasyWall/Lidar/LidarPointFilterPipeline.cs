@@ -1,98 +1,116 @@
 namespace EasyWall.Lidar;
 
-/// <summary>A nyers mérésekből X/Y koordinátás eseményt előállító, sorrendtartó szűrőlánc.
-/// Minden nyers pontot feldolgoz, a szűrők hozzáadási sorrendben futnak.
-/// Csak az összes szűrőn átjutott pont vált ki szűrt eseményt.</summary>
+/// <summary>Sorrendtartó szűrőlánc; az eredeti pont másolatát kapja, a nyers eseményt nem módosítja.</summary>
 public sealed class LidarPointFilterPipeline
 {
-    /// <summary>A szűrők hozzáadását és eltávolítását sorosítja. A mérőszál nem tartja ezt a zárat.</summary>
-    private readonly object _filterGate = new();
-    /// <summary>Változtathatatlan tömbpillanatkép, amelyet módosításkor új tömbbel cserélünk le.</summary>
-    private LidarPointFilter[] _filters = [];
-    /// <summary>A kivételt dobó szűrők miatt elutasított pontok száma.</summary>
+    // A módosításokat sorosítjuk, az olvasó változtathatatlan tömbpillanatképpel dolgozik.
+    private readonly object _gate = new();
+    private ILidarPointFilter[] _filters = [];
     private long _filterErrorCount;
-    /// <summary>Az utolsó szűrőhiba rövid leírása.</summary>
     private string? _lastFilterError;
-
-    /// <summary>A jelenleg regisztrált szűrők független másolata, végrehajtási sorrendben.</summary>
-    public IReadOnlyList<LidarPointFilter> Filters => Array.AsReadOnly(Volatile.Read(ref _filters));
-
-    /// <summary>Szűrőhibák száma; kivételt dobó szűrő esetén az adott pont nem jut tovább.</summary>
+    public IReadOnlyList<ILidarPointFilter> Filters => Array.AsReadOnly(Volatile.Read(ref _filters));
     public long FilterErrorCount => Interlocked.Read(ref _filterErrorCount);
-
-    /// <summary>Az utolsó szűrőhiba üzenete; hiba hiányában null.</summary>
     public string? LastFilterError => Volatile.Read(ref _lastFilterError);
+    public event EventHandler<LidarPointEventArgs>? FilteredPointReceived;
 
-    /// <summary>Az összes szűrőn átjutott X/Y koordinátás pont eseménye a mérőszálon.</summary>
-    public event EventHandler<LidarPointXYEventArgs>? FilteredPointReceived;
-
-    /// <summary>A szűrőt a lánc végére fűzi. Azonos delegált ismételt regisztrálása nem módosítja a sorrendet.
-    /// A változás a következő feldolgozandó ponttól érvényes.</summary>
+    /// <summary>Egyszerű predikátum regisztrálása; azonos delegált nem kerül be kétszer.</summary>
     public bool AddFilter(LidarPointFilter filter)
     {
         ArgumentNullException.ThrowIfNull(filter);
-        // Egy több függvényt tartalmazó multicast delegate csak az utolsó visszatérési értéket adná.
-        // Minden szűrőt önálló láncszemként kell regisztrálni.
-        if (filter.GetInvocationList().Length != 1)
-            throw new ArgumentException("Egyszerre egy szűrőfüggvényt regisztrálj.", nameof(filter));
-        lock (_filterGate)
+        if (filter.GetInvocationList().Length != 1) throw new ArgumentException("Egyetlen szűrőfüggvény szükséges.");
+        lock (_gate)
         {
-            if (Array.IndexOf(_filters, filter) >= 0) return false;
-            LidarPointFilter[] next = [.. _filters, filter];
-            Volatile.Write(ref _filters, next);
-            return true;
+            if (_filters.OfType<LidarPredicateFilter>().Any(x => x.Predicate == filter)) return false;
+            return AddFilter(new LidarPredicateFilter(filter));
         }
     }
 
-    /// <summary>Állapotot tároló szűrőobjektum regisztrálása; ugyanazt az objektumot a RemoveFilter-rel lehet eltávolítani.</summary>
+    /// <summary>Szűrőobjektum hozzáadása a lánc végéhez.</summary>
     public bool AddFilter(ILidarPointFilter filter)
     {
         ArgumentNullException.ThrowIfNull(filter);
-        return AddFilter(filter.Accept);
-    }
-
-    /// <summary>Eltávolítja a korábban hozzáadott szűrőt; a többi relatív sorrendje megmarad.</summary>
-    public bool RemoveFilter(LidarPointFilter filter)
-    {
-        ArgumentNullException.ThrowIfNull(filter);
-        lock (_filterGate)
+        lock (_gate)
         {
-            int index = Array.IndexOf(_filters, filter);
-            if (index < 0) return false;
-            var next = new LidarPointFilter[_filters.Length - 1];
-            Array.Copy(_filters, 0, next, 0, index);
-            Array.Copy(_filters, index + 1, next, index, _filters.Length - index - 1);
+            if (_filters.Any(x => ReferenceEquals(x, filter))) return false;
+            ILidarPointFilter[] next = [.. _filters, filter];
             Volatile.Write(ref _filters, next);
             return true;
         }
     }
 
-    /// <summary>A korábban regisztrált szűrőobjektum eltávolítása, az eredeti objektumpéldány alapján.</summary>
+    public bool RemoveFilter(LidarPointFilter filter)
+    {
+        lock (_gate)
+        {
+            var match = _filters.OfType<LidarPredicateFilter>().FirstOrDefault(x => x.Predicate == filter);
+            return match is not null && RemoveFilter(match);
+        }
+    }
+
     public bool RemoveFilter(ILidarPointFilter filter)
     {
-        ArgumentNullException.ThrowIfNull(filter);
-        return RemoveFilter(filter.Accept);
+        lock (_gate)
+        {
+            int index = Array.FindIndex(_filters, x => ReferenceEquals(x, filter));
+            if (index < 0) return false;
+            Volatile.Write(ref _filters, _filters.Where((_, i) => i != index).ToArray());
+            return true;
+        }
     }
 
-    /// <summary>Az összes szűrőt eltávolítja. Ettől kezdve minden nyers pont átjut a láncon.</summary>
-    public void ClearFilters()
+    /// <summary>Kicserél egy láncszemet, a többi helyét és állapotát megtartva.</summary>
+    public bool ReplaceFilter(ILidarPointFilter oldFilter, ILidarPointFilter newFilter)
     {
-        lock (_filterGate) Volatile.Write(ref _filters, Array.Empty<LidarPointFilter>());
+        ArgumentNullException.ThrowIfNull(newFilter);
+        lock (_gate)
+        {
+            int index = Array.FindIndex(_filters, x => ReferenceEquals(x, oldFilter));
+            if (index < 0 || _filters.Any(x => ReferenceEquals(x, newFilter))) return false;
+            var next = _filters.ToArray();
+            next[index] = newFilter;
+            Volatile.Write(ref _filters, next);
+            return true;
+        }
     }
 
-    /// <summary>A vezérlő minden nyers pontja után fut, akkor is, ha a nyers eseményre senki nem iratkozott fel.
-    /// A pillanatkép sorrendjében vizsgálja a pontot; az első hamis eredmény vagy szűrőhiba megállítja a láncot.
-    /// A szűrő és eseménykezelő kivételei nem állíthatják le a fizikai szkennelést.</summary>
+    /// <summary>Áthelyezés a végleges indexre, anélkül, hogy a szűrő tanult állapotát elveszítenénk.</summary>
+    public bool MoveFilter(int from, int to)
+    {
+        lock (_gate)
+        {
+            if (from < 0 || from >= _filters.Length || to < 0 || to >= _filters.Length) return false;
+            var next = _filters.ToList();
+            var filter = next[from];
+            next.RemoveAt(from);
+            next.Insert(to, filter);
+            Volatile.Write(ref _filters, next.ToArray());
+            return true;
+        }
+    }
+
+    /// <summary>Konfiguráció betöltésekor a teljes láncot egyszerre cseréli.</summary>
+    public void SetFilters(IEnumerable<ILidarPointFilter> filters)
+    {
+        var next = filters.ToArray();
+        if (next.Any(x => x is null) || next.Distinct(ReferenceEqualityComparer.Instance).Count() != next.Length)
+            throw new ArgumentException("Null vagy ismételt szűrőpéldány.");
+        lock (_gate) Volatile.Write(ref _filters, next);
+    }
+
+    public void ClearFilters() => SetFilters([]);
+
+    /// <summary>Az első elutasítás vagy kivétel megállítja a láncot; minden továbbjutó pont egyetlen eseményt vált ki.</summary>
     internal void Process(object sender, LidarPoint point)
     {
-        var filters = Volatile.Read(ref _filters);
-        var e = new LidarPointXYEventArgs(point);
-
-        foreach (var filter in filters)
+        var original = point;
+        foreach (var filter in Volatile.Read(ref _filters))
         {
             try
             {
-                if (!filter(e)) return;
+                if (!filter.Accept(ref point)) return;
+                // Egy saját szűrő sem írhatja át a fizikai mérést.
+                if (!point.SameMeasurement(original))
+                    throw new InvalidOperationException("A szűrő megváltoztatta a nyers mérést.");
             }
             catch (Exception ex)
             {
@@ -101,10 +119,10 @@ public sealed class LidarPointFilterPipeline
                 return;
             }
         }
-
         var handlers = FilteredPointReceived;
         if (handlers is null) return;
-        foreach (EventHandler<LidarPointXYEventArgs> handler in handlers.GetInvocationList())
+        var e = new LidarPointEventArgs(point);
+        foreach (EventHandler<LidarPointEventArgs> handler in handlers.GetInvocationList())
         {
             try { handler(sender, e); }
             catch (Exception) { }

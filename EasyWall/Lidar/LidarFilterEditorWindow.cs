@@ -1,0 +1,254 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Threading;
+using Wpf = System.Windows.Controls;
+
+namespace EasyWall.Lidar;
+
+/// <summary>A konkrét szűrőtípus paraméterablaka. A caller független szerkesztési példányt ad át;
+/// tanuláskor ez az aktuális láncszem, ezért a státuszváltás és a mintaszám élőben látható.
+/// Save megtartja, Cancel eldobja ezt a példányt.</summary>
+public sealed class LidarFilterEditorWindow : Window
+{
+    private readonly LidarConfiguredFilter _filter;
+    private readonly Wpf.StackPanel _fields = new() { Margin = new Thickness(14) };
+    private readonly Wpf.TextBlock _live = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DarkSlateGray, Margin = new Thickness(0, 8, 0, 8) };
+    private readonly Wpf.TextBlock _error = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Firebrick, Margin = new Thickness(0, 6, 0, 0) };
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private Action _apply = () => { };
+    private Action? _refreshExtra;
+
+    public LidarFilterEditorWindow(LidarConfiguredFilter filter)
+    {
+        _filter = filter;
+        Title = $"{filter.Name} – konfiguráció";
+        Width = 560; Height = 650; MinWidth = 390; MinHeight = 340;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        var root = new Wpf.DockPanel { Margin = new Thickness(6) };
+        var buttons = new Wpf.StackPanel { Orientation = Wpf.Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Right, Margin = new Thickness(10) };
+        var cancel = new Wpf.Button { Content = "Cancel", IsCancel = true, Padding = new Thickness(15, 7, 15, 7), Margin = new Thickness(4) };
+        var save = new Wpf.Button { Content = "Save", IsDefault = true, Padding = new Thickness(15, 7, 15, 7), Margin = new Thickness(4) };
+        save.Click += (_, _) =>
+        {
+            if (TryApply()) DialogResult = true;
+        };
+        buttons.Children.Add(cancel); buttons.Children.Add(save);
+        Wpf.DockPanel.SetDock(buttons, Wpf.Dock.Bottom); root.Children.Add(buttons);
+        root.Children.Add(new Wpf.ScrollViewer { Content = _fields, VerticalScrollBarVisibility = Wpf.ScrollBarVisibility.Auto });
+        Content = root;
+        switch (filter)
+        {
+            case LidarQualityFilter q: BuildQuality(q); break;
+            case LidarThresholdFilter t: BuildThreshold(t); break;
+            case LidarOrientationFilter o: BuildOrientation(o); break;
+            case LidarConverterFilter c: BuildConverter(c); break;
+            case LidarCutCountFilter k: BuildCutCount(k); break;
+            default: throw new NotSupportedException(filter.GetType().Name);
+        }
+        _fields.Children.Add(_live);
+        _fields.Children.Add(_error);
+        RefreshLive();
+        _timer.Tick += (_, _) => RefreshLive();
+        _timer.Start();
+        Closed += (_, _) => _timer.Stop();
+    }
+
+    private void RefreshLive()
+    {
+        _live.Text = _filter.Summary();
+        _refreshExtra?.Invoke();
+    }
+
+    /// <summary>A paraméterek ellenőrzése és alkalmazása a szűrő zárán belül.</summary>
+    private bool TryApply()
+    {
+        try
+        {
+            _filter.Edit(() => { _apply(); _filter.Validate(); });
+            _error.Text = ""; RefreshLive();
+            return true;
+        }
+        catch (Exception ex) { _error.Text = ex.Message; return false; }
+    }
+
+    private void Label(string text)
+    {
+        _fields.Children.Add(new Wpf.TextBlock { Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 3) });
+    }
+    private void Note(string text)
+    {
+        _fields.Children.Add(new Wpf.TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 5), Foreground = Brushes.DarkSlateGray });
+    }
+    private Wpf.TextBox Number(string label, double value)
+    {
+        Label(label);
+        var box = new Wpf.TextBox { Text = value.ToString("0.########", CultureInfo.CurrentCulture), Padding = new Thickness(5) };
+        _fields.Children.Add(box);
+        return box;
+    }
+    private static double Read(Wpf.TextBox box, string name, double min = double.MinValue, double max = double.MaxValue)
+    {
+        if ((!double.TryParse(box.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out double value)
+            && !double.TryParse(box.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+            || !double.IsFinite(value) || value < min || value > max)
+            throw new ArgumentException($"{name}: {min:G} és {max:G} közötti szám szükséges.");
+        return value;
+    }
+    private static int Int(Wpf.TextBox box, string name, int min, int max)
+    {
+        double value = Read(box, name, min, max);
+        if (value != Math.Truncate(value)) throw new ArgumentException($"{name}: egész szám szükséges.");
+        return (int)value;
+    }
+
+    /// <summary>Közös számmező és két, egymással szinkronizált durva/finom csúszka.
+    /// Például 12 m + 0 mm vagy 359° + 9 tizedfok; az elérhető maximumot nem lépi túl.</summary>
+    private Wpf.TextBox Pair(string label, double value, int coarseMax, int fineMax, double coarseScale, double fineScale,
+        string coarseLabel, string fineLabel, double max, bool angleButtons = false)
+    {
+        var box = Number(label, value);
+        var coarse = new Wpf.Slider { Minimum = 0, Maximum = coarseMax, TickFrequency = 1, IsSnapToTickEnabled = true, Margin = new Thickness(0, 4, 0, 0) };
+        var fine = new Wpf.Slider { Minimum = 0, Maximum = fineMax, TickFrequency = 1, IsSnapToTickEnabled = true, Margin = new Thickness(0, 4, 0, 0) };
+        _fields.Children.Add(new Wpf.TextBlock { Text = coarseLabel }); _fields.Children.Add(coarse);
+        _fields.Children.Add(new Wpf.TextBlock { Text = fineLabel }); _fields.Children.Add(fine);
+        bool changing = false;
+        void Sync(double v)
+        {
+            changing = true;
+            double whole = Math.Floor(v / coarseScale + 1e-8);
+            coarse.Value = whole;
+            fine.Value = Math.Round((v - whole * coarseScale) / fineScale);
+            box.Text = v.ToString("0.########", CultureInfo.CurrentCulture);
+            changing = false;
+        }
+        void SlidersChanged()
+        {
+            if (changing) return;
+            Sync(Math.Min(max, coarse.Value * coarseScale + fine.Value * fineScale));
+        }
+        coarse.ValueChanged += (_, _) => SlidersChanged();
+        fine.ValueChanged += (_, _) => SlidersChanged();
+        box.LostFocus += (_, _) =>
+        {
+            try { Sync(Read(box, label, 0, max)); } catch (ArgumentException) { }
+        };
+        Sync(value);
+        if (angleButtons)
+        {
+            var buttons = new Wpf.WrapPanel();
+            foreach (int angle in new[] { 0, 90, 180, 270 })
+            {
+                var button = new Wpf.Button { Content = $"{angle}°", Padding = new Thickness(9, 3, 9, 3), Margin = new Thickness(0, 3, 5, 0) };
+                button.Click += (_, _) => Sync(angle);
+                buttons.Children.Add(button);
+            }
+            _fields.Children.Add(buttons);
+        }
+        return box;
+    }
+
+    /// <summary>A státusz élőben vált; hibás paramétereknél az előző státusz marad.</summary>
+    private void Status<T>(T current, Action<T> setStatus) where T : struct, Enum
+    {
+        Label("Státusz");
+        var combo = new Wpf.ComboBox { ItemsSource = Enum.GetValues<T>(), SelectedItem = current };
+        _fields.Children.Add(combo);
+        T previous = current;
+        bool changing = false;
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (changing || combo.SelectedItem is not T selected) return;
+            if (TryApply())
+            {
+                try { setStatus(selected); previous = selected; RefreshLive(); return; }
+                catch (Exception ex) { _error.Text = ex.Message; }
+            }
+            changing = true; combo.SelectedItem = previous; changing = false;
+        };
+    }
+
+    private void BuildQuality(LidarQualityFilter f)
+    {
+        Note("A két szélső érték is elfogadott. Az A1 minőségmezője 0–63.");
+        var min = Number("Minimum Quality", f.Minimum);
+        var max = Number("Maximum Quality", f.Maximum);
+        _apply = () =>
+        {
+            int a = Int(min, "Minimum", 0, 63), b = Int(max, "Maximum", 0, 63);
+            if (a > b) throw new ArgumentException("A minimum nem lehet nagyobb a maximumnál.");
+            f.Minimum = a; f.Maximum = b;
+        };
+    }
+
+    private void BuildThreshold(LidarThresholdFilter f)
+    {
+        Note("Collect: fokonként a legkisebb távolságot tanulja. Stable: megőrzi a tanult értékeket, nem szűr. Active: a határ mínusz margin előtti pontokat engedi át. Empty: tanult adatok törlése.");
+        var margin = Number("Margin (mm)", f.Margin);
+        _apply = () => f.Margin = Int(margin, "Margin", 0, int.MaxValue);
+        Status(f.Status, f.SetStatus);
+        Label("Tanult távolságok (fok: mm)");
+        var data = new Wpf.TextBox { IsReadOnly = true, Height = 160, VerticalScrollBarVisibility = Wpf.ScrollBarVisibility.Auto, TextWrapping = TextWrapping.Wrap, FontFamily = new System.Windows.Media.FontFamily("Consolas") };
+        _fields.Children.Add(data);
+        _refreshExtra = () =>
+        {
+            string text = "";
+            f.Edit(() => text = string.Join("  ", f.Distances.Select((d, i) => $"{i:000}°:{d?.ToString() ?? "–"}")));
+            if (data.Text != text) data.Text = text;
+        };
+    }
+
+    private void BuildOrientation(LidarOrientationFilter f)
+    {
+        Note("A ConvertedX/Y értéket tükrözi és forgatja, majd X/Y irányban eltolja; a nyers koordináta változatlan.");
+        var reverse = new Wpf.CheckBox { Content = "Szög irányának megfordítása", IsChecked = f.ReverseAngle, Margin = new Thickness(0, 5, 0, 5) };
+        _fields.Children.Add(reverse);
+        var angle = Pair("Szögeltolás (°)", f.AngleOffset, 360, 9, 1, .1, "Egész fok", "Tizedfok", 360, true);
+        var x = Pair("X eltolás (mm)", f.OffsetX, 12, 999, 1000, 1, "Méter", "Milliméter", 12000);
+        var y = Pair("Y eltolás (mm)", f.OffsetY, 12, 999, 1000, 1, "Méter", "Milliméter", 12000);
+        _apply = () =>
+        {
+            double a = Math.Round(Read(angle, "Szög", 0, 360), 1, MidpointRounding.AwayFromZero);
+            int dx = Int(x, "X", 0, 12000), dy = Int(y, "Y", 0, 12000);
+            f.ReverseAngle = reverse.IsChecked == true; f.AngleOffset = a; f.OffsetX = dx; f.OffsetY = dy;
+        };
+    }
+
+    private void BuildConverter(LidarConverterFilter f)
+    {
+        Note("GetX1/GetX2/GetY1/GetY2: folyamatos mintavétel (referenciánként az utolsó 1000). Stable: a legnépesebb tolerance-intervallum átlagát rögzíti. Active: számít, de nem szűr. Empty: minden tanult adatot töröl.");
+        var tolerance = Number("Tolerance (mm)", f.Tolerance);
+        var x1 = Number("refX1", f.RefX1); var x2 = Number("refX2", f.RefX2);
+        var y1 = Number("refY1", f.RefY1); var y2 = Number("refY2", f.RefY2);
+        _apply = () =>
+        {
+            int t = Int(tolerance, "Tolerance", 1, int.MaxValue);
+            double a = Read(x1, "refX1"), b = Read(x2, "refX2"), c = Read(y1, "refY1"), d = Read(y2, "refY2");
+            f.Tolerance = t; f.RefX1 = a; f.RefX2 = b; f.RefY1 = c; f.RefY2 = d;
+            if (f.Status == LidarConverterStatus.Stable) f.SetStatus(LidarConverterStatus.Stable);
+        };
+        Status(f.Status, f.SetStatus);
+        Label("Tanulási adatok (beérkezett / tárolt / tanult mm)");
+        var counts = new Wpf.TextBlock { TextWrapping = TextWrapping.Wrap, FontFamily = new System.Windows.Media.FontFamily("Consolas") };
+        _fields.Children.Add(counts);
+        _refreshExtra = () => f.Edit(() =>
+        {
+            string Row(string name, long count, int buffered, double? learned) => $"{name}: {count} / {buffered} / {learned?.ToString("F2") ?? "–"}";
+            counts.Text = string.Join(Environment.NewLine, Row("X1", f.CountX1, f.SamplesX1.Count, f.LearnedX1),
+                Row("X2", f.CountX2, f.SamplesX2.Count, f.LearnedX2), Row("Y1", f.CountY1, f.SamplesY1.Count, f.LearnedY1),
+                Row("Y2", f.CountY2, f.SamplesY2.Count, f.LearnedY2));
+        });
+    }
+
+    private void BuildCutCount(LidarCutCountFilter f)
+    {
+        Note("Legfeljebb 100 találati csoport. A megadott távolságon belül az utolsó elfogadott pont időpontjától számítja a tiltási időt; a továbbított koordináta nem változik.");
+        var distance = Number("max_distance (mm)", f.MaxDistance);
+        var time = Number("max_time_diff (másodperc)", f.MaxTimeDiff);
+        _apply = () =>
+        {
+            int d = Int(distance, "Távolság", 0, int.MaxValue);
+            double t = Read(time, "Idő", 0, double.MaxValue);
+            f.MaxDistance = d; f.MaxTimeDiff = t;
+        };
+    }
+}

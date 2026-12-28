@@ -27,7 +27,7 @@ public sealed class LidarController : LidarControllerBase, ILidarController
     public LidarPointFilterPipeline PointFilters => PointFiltersCore;
 
     /// <inheritdoc />
-    public event EventHandler<LidarPointXYEventArgs>? FilteredPointReceived
+    public event EventHandler<LidarPointEventArgs>? FilteredPointReceived
     {
         add => PointFiltersCore.FilteredPointReceived += value;
         remove => PointFiltersCore.FilteredPointReceived -= value;
@@ -40,6 +40,10 @@ public sealed class LidarController : LidarControllerBase, ILidarController
         Func<LidarCommandResult, Task>? onCompleted = null,
         CancellationToken cancellationToken = default)
         => CommandCoreAsync(command, arguments, onCompleted, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<LidarCommandResult>> ApplyConfigAsync(LidarConfig config, CancellationToken cancellationToken = default)
+        => ApplyConfigCoreAsync(config, cancellationToken);
 
     /// <summary>Leállítja a szkennelést, a motort és végleg felszabadítja a fizikai kapcsolatot.</summary>
     public ValueTask DisposeAsync() => DisposeCoreAsync();

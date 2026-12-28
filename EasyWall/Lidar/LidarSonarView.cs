@@ -7,141 +7,107 @@ using Pen = System.Windows.Media.Pen;
 
 namespace EasyWall.Lidar;
 
-/// <summary>Hatékony WPF rajzfelület: pontonként nem hoz létre külön vezérlőt, hanem egyetlen rajzolási menetben jeleníti meg a szonárt.</summary>
+/// <summary>A fizikai és transzformált pontok egy közös, izotrop (azonos X/Y léptékű) vásznon.
+/// Az eltolás az egész nézetet mozgatja, a pontokat nem szorítjuk sem körbe, sem a vászon szélére.</summary>
 public sealed class LidarSonarView : FrameworkElement
 {
-    /// <summary>A legutóbbi teljes és a jelenlegi fordulat nyers mérései.</summary>
-    private LidarPoint[] _previous = [], _current = [];
-    /// <summary>A szűrőláncon átjutott előző és aktuális fordulat koordinátás pontjai.</summary>
-    private LidarPointXYEventArgs[] _filteredPrevious = [], _filteredCurrent = [];
-    /// <summary>A nagyítás nélküli milliméteres sugár.</summary>
+    private LidarPoint[] _previous = [], _current = [], _filteredPrevious = [], _filteredCurrent = [];
     private const double BaseRange = 6000;
-    /// <summary>A felületen állított optikai nagyítás (a LiDAR mérését nem változtatja meg).</summary>
-    private double _zoom = 1;
-    /// <summary>A nyers pontok megjelenítésének kapcsolója.</summary>
-    private bool _showPoints = true;
-    /// <summary>A szűrt X/Y réteg független megjelenítési kapcsolója.</summary>
-    private bool _showFilteredPoints;
-    /// <summary>A radar sötét háttere, a skála és a pontok rajzeszközei.</summary>
+    private double _zoom = 1, _panX, _panY;
+    private bool _showPoints = true, _showFilteredPoints, _showConverted = true;
     private static readonly Brush BackgroundBrush = FrozenBrush(0x0B, 0x17, 0x22);
-    /// <summary>A skálafeliratok színe.</summary>
     private static readonly Brush ScaleBrush = FrozenBrush(0x92, 0xA8, 0xBA);
-    /// <summary>Az előző kör mérési pontjainak színe.</summary>
-    private static readonly Brush PreviousBrush = FrozenBrush(0x25, 0x86, 0x72);
-    /// <summary>Az aktuális fordulat új mérési pontjainak színe.</summary>
-    private static readonly Brush CurrentBrush = FrozenBrush(0x57, 0xFD, 0xA9);
-    /// <summary>Az előző kör szűrt pontjainak sötétebb narancssárga színe.</summary>
-    private static readonly Brush FilteredPreviousBrush = FrozenBrush(0xB5, 0x71, 0x2D);
-    /// <summary>Az aktuális szűrt pontok jól megkülönböztethető világos narancssárga színe.</summary>
-    private static readonly Brush FilteredCurrentBrush = FrozenBrush(0xFF, 0xBF, 0x62);
-    /// <summary>A szonárrács vonalainak rajzeszköze.</summary>
+    private static readonly Brush RawPrevious = FrozenBrush(0x35, 0x6A, 0x9E);
+    private static readonly Brush RawCurrent = FrozenBrush(0x80, 0xC9, 0xFF);
+    private static readonly Brush FilteredPrevious = FrozenBrush(0xB5, 0x71, 0x2D);
+    private static readonly Brush FilteredCurrent = FrozenBrush(0xFF, 0xBF, 0x62);
+    private static readonly Brush ConvertedPrevious = FrozenBrush(0x25, 0x86, 0x72);
+    private static readonly Brush ConvertedCurrent = FrozenBrush(0x57, 0xFD, 0xA9);
     private static readonly Pen GridPen = FrozenPen(FrozenBrush(0x2A, 0x43, 0x55), 1);
+    private static readonly Pen OriginPen = FrozenPen(Brushes.White, 2);
 
-    /// <summary>A jelenlegi szonár-pillanatkép és megjelenítési beállítások alkalmazása az UI-szálról.</summary>
-    internal void Update(LidarPoint[] previous, LidarPoint[] current,
-        LidarPointXYEventArgs[] filteredPrevious, LidarPointXYEventArgs[] filteredCurrent,
-        double zoom, bool showPoints, bool showFilteredPoints)
+    /// <summary>A UI-szálról átvett változtathatatlan pillanatképek, eltolás mm-ben.</summary>
+    internal void Update(LidarPoint[] previous, LidarPoint[] current, LidarPoint[] filteredPrevious,
+        LidarPoint[] filteredCurrent, double zoom, double panX, double panY, bool showPoints, bool showFilteredPoints, bool showConverted)
     {
-        _previous = previous;
-        _current = current;
-        _filteredPrevious = filteredPrevious;
-        _filteredCurrent = filteredCurrent;
-        _zoom = Math.Clamp(zoom, .5, 8);
-        _showPoints = showPoints;
-        _showFilteredPoints = showFilteredPoints;
+        _previous = previous; _current = current; _filteredPrevious = filteredPrevious; _filteredCurrent = filteredCurrent;
+        _zoom = Math.Clamp(zoom, .1, 20); _panX = panX; _panY = panY;
+        _showPoints = showPoints; _showFilteredPoints = showFilteredPoints; _showConverted = showConverted;
         InvalidateVisual();
     }
 
-    /// <summary>A háttér, milliméteres körskála, tengelyek és valós polárkoordinátájú pontok megrajzolása.</summary>
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
         double width = ActualWidth, height = ActualHeight;
         if (width <= 0 || height <= 0) return;
-        dc.DrawRectangle(BackgroundBrush, null, new Rect(0, 0, width, height));
-        double radius = Math.Min(width, height) / 2 - 31;
-        if (radius < 15) return;
-        var center = new Point(width / 2, height / 2);
-        double range = BaseRange / _zoom;
-        for (int i = 1; i <= 4; i++)
+        var bounds = new Rect(0, 0, width, height);
+        dc.DrawRectangle(BackgroundBrush, null, bounds);
+        double scale = Math.Max(1, Math.Min(width, height) / 2 - 20) / BaseRange * _zoom;
+        // A fizikai origo és a teljes rács ugyanazzal a közös eltolással mozog.
+        var center = new Point(width / 2 + _panX * scale, height / 2 + _panY * scale);
+        dc.PushClip(new RectangleGeometry(bounds));
+        // Állandó 1500 mm beosztás; zoomoláskor a körök mérete nő, nem deformálódik.
+        for (int i = 1; i <= 16; i++)
         {
-            double r = radius * i / 4;
+            double r = i * 1500 * scale;
             dc.DrawEllipse(null, GridPen, center, r, r);
-            DrawText(dc, $"{range * i / 4:0}", new Point(center.X + 5, center.Y - r + 2));
+            DrawText(dc, $"{i * 1500}", new Point(center.X + 5, center.Y - r + 2));
         }
-        dc.DrawLine(GridPen, new Point(center.X - radius, center.Y), new Point(center.X + radius, center.Y));
-        dc.DrawLine(GridPen, new Point(center.X, center.Y - radius), new Point(center.X, center.Y + radius));
-        DrawText(dc, "0°", new Point(center.X + radius + 4, center.Y - 19));
-        DrawText(dc, "90°", new Point(center.X - 12, center.Y - radius - 23));
-        DrawText(dc, "180°", new Point(Math.Max(1, center.X - radius - 33), center.Y - 19));
-        DrawText(dc, "270°", new Point(center.X - 15, center.Y + radius + 5));
-
-        if (_showPoints || _showFilteredPoints)
+        dc.DrawLine(GridPen, new Point(0, center.Y), new Point(width, center.Y));
+        dc.DrawLine(GridPen, new Point(center.X, 0), new Point(center.X, height));
+        DrawText(dc, "0° →", new Point(width - 43, center.Y + 4));
+        DrawText(dc, "180°", new Point(3, center.Y + 4));
+        DrawText(dc, "270° ↑", new Point(center.X + 5, 3));
+        DrawText(dc, "90°", new Point(center.X + 5, height - 19));
+        if (_showPoints)
         {
-            dc.PushClip(new EllipseGeometry(center, radius, radius));
-            if (_showPoints)
-            {
-                DrawPoints(dc, _previous, center, radius / range, range, PreviousBrush, 1.65);
-                DrawPoints(dc, _current, center, radius / range, range, CurrentBrush, 2.15);
-            }
-            if (_showFilteredPoints)
-            {
-                DrawFilteredPoints(dc, _filteredPrevious, center, radius / range, range, FilteredPreviousBrush, 2.0);
-                DrawFilteredPoints(dc, _filteredCurrent, center, radius / range, range, FilteredCurrentBrush, 2.7);
-            }
-            dc.Pop();
+            DrawPoints(dc, _previous, center, scale, RawPrevious, 1.65, false, bounds);
+            DrawPoints(dc, _current, center, scale, RawCurrent, 2.15, false, bounds);
         }
-        dc.DrawEllipse(Brushes.White, null, center, 3.5, 3.5);
+        if (_showFilteredPoints)
+        {
+            DrawPoints(dc, _filteredPrevious, center, scale, FilteredPrevious, 2, false, bounds);
+            DrawPoints(dc, _filteredCurrent, center, scale, FilteredCurrent, 2.7, false, bounds);
+        }
+        if (_showConverted)
+        {
+            DrawPoints(dc, _filteredPrevious, center, scale, ConvertedPrevious, 2, true, bounds);
+            DrawPoints(dc, _filteredCurrent, center, scale, ConvertedCurrent, 2.7, true, bounds);
+        }
+        // Ez mindig a hardver (0,0) pontja, nem a konvertált koordinátarendszer kezdőpontja.
+        dc.DrawLine(OriginPen, new Point(center.X - 8, center.Y), new Point(center.X + 8, center.Y));
+        dc.DrawLine(OriginPen, new Point(center.X, center.Y - 8), new Point(center.X, center.Y + 8));
+        DrawText(dc, "LiDAR (0,0)", new Point(center.X + 10, center.Y + 8));
+        dc.Pop();
     }
 
-    /// <summary>Nyers polárpontok rajzolása; az érvénytelen nulla távolságok és a zoomkörön kívüli pontok nem kerülnek a vászonra.</summary>
     private static void DrawPoints(DrawingContext dc, IEnumerable<LidarPoint> points, Point center,
-        double scale, double range, Brush brush, double dotRadius)
+        double scale, Brush brush, double dotRadius, bool converted, Rect bounds)
     {
         foreach (var p in points)
         {
-            if (p.DistanceMillimeters <= 0 || p.DistanceMillimeters > range) continue;
-            double radians = p.AngleDegrees * Math.PI / 180;
-            double distance = p.DistanceMillimeters * scale;
-            var at = new Point(center.X + Math.Cos(radians) * distance, center.Y - Math.Sin(radians) * distance);
+            if (p.DistanceMillimeters <= 0) continue;
+            double x = converted ? p.ConvertedX : p.X, y = converted ? p.ConvertedY : p.Y;
+            if (!double.IsFinite(x) || !double.IsFinite(y)) continue;
+            var at = new Point(center.X + x * scale, center.Y + y * scale);
+            // Csak valóban kilógó pontot hagyunk ki; semmilyen koordinátát nem clampelünk.
+            if (at.X < -dotRadius || at.Y < -dotRadius || at.X > bounds.Width + dotRadius || at.Y > bounds.Height + dotRadius) continue;
             dc.DrawEllipse(brush, null, at, dotRadius, dotRadius);
         }
     }
 
-    /// <summary>A szűrt eseményben kapott X/Y koordinátákat közvetlenül rajzolja;
-    /// a matematikai pozitív Y felfelé, a WPF pozitív Y lefelé mutat. Érvénytelen vagy skálán kívüli pontot kihagy.</summary>
-    private static void DrawFilteredPoints(DrawingContext dc, IEnumerable<LidarPointXYEventArgs> points,
-        Point center, double scale, double range, Brush brush, double dotRadius)
-    {
-        foreach (var p in points)
-        {
-            if (p.Point.DistanceMillimeters <= 0 || !double.IsFinite(p.X) || !double.IsFinite(p.Y)
-                || p.X * p.X + p.Y * p.Y > range * range) continue;
-            var at = new Point(center.X + p.X * scale, center.Y - p.Y * scale);
-            dc.DrawEllipse(brush, null, at, dotRadius, dotRadius);
-        }
-    }
-
-    /// <summary>Skálafelirat a kijelző aktuális DPI-jával.</summary>
     private void DrawText(DrawingContext dc, string text, Point position)
     {
         dc.DrawText(new FormattedText(text, CultureInfo.CurrentCulture, System.Windows.FlowDirection.LeftToRight,
             new Typeface("Segoe UI"), 11, ScaleBrush, VisualTreeHelper.GetDpi(this).PixelsPerDip), position);
     }
-
-    /// <summary>Megosztható, változtathatatlan ecset készítése.</summary>
     private static Brush FrozenBrush(byte r, byte g, byte b)
     {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b)); brush.Freeze(); return brush;
     }
-
-    /// <summary>Megosztható, változtathatatlan toll készítése.</summary>
     private static Pen FrozenPen(Brush brush, double width)
     {
-        var pen = new Pen(brush, width);
-        pen.Freeze();
-        return pen;
+        var pen = new Pen(brush, width); pen.Freeze(); return pen;
     }
 }

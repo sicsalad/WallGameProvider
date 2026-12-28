@@ -5,9 +5,9 @@ sealed class TestPointFilter : ILidarPointFilter
 {
     public int CallCount { get; private set; }
 
-    public bool Accept(LidarPointXYEventArgs point)
+    public bool Accept(ref LidarPoint point)
     {
         CallCount++;
-        return point.Point.DistanceMillimeters > 0;
+        return point.DistanceMillimeters > 0;
     }
 }
