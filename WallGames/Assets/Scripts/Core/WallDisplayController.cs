@@ -146,7 +146,7 @@ namespace WallGames.Core
                 {
                     Screen.fullScreenMode = FullScreenMode.FullScreenWindow;
                     yield return null;
-                    yield return Screen.MoveMainWindowTo(ref display, Vector2Int.zero);
+                    yield return Screen.MoveMainWindowTo(in display, Vector2Int.zero);
                     yield return null;
                     var actual = Screen.mainWindowDisplayInfo;
                     Screen.SetResolution(Mathf.Max(1, actual.width), Mathf.Max(1, actual.height), FullScreenMode.FullScreenWindow);
@@ -158,7 +158,7 @@ namespace WallGames.Core
                     int h = Mathf.Min(800, Mathf.Max(1, display.workArea.height - 100));
                     Screen.SetResolution(w, h, FullScreenMode.Windowed);
                     yield return null;
-                    yield return Screen.MoveMainWindowTo(ref display, new Vector2Int(Mathf.Max(0, (display.width - w) / 2), Mathf.Max(0, (display.height - h) / 2)));
+                    yield return Screen.MoveMainWindowTo(in display, new Vector2Int(Mathf.Max(0, (display.width - w) / 2), Mathf.Max(0, (display.height - h) / 2)));
                     yield return null;
                 }
                 var selected = Screen.mainWindowDisplayInfo;
