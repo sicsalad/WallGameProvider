@@ -18,7 +18,9 @@ namespace WallGames.Core.Results
         public static event Action<WallGameResult> Completed;
         public static WallGameResult Last { get; private set; }
         public static string LastSaveError { get; private set; }
-        public static string Folder => Path.Combine(Application.persistentDataPath,"Results");
+        public static string Folder => global::WallGames.SharedTeamLocation.IsManaged
+            ? Path.GetFullPath(Path.Combine(global::WallGames.SharedTeamLocation.Resolve(), "..", "..", "WallGames", "Results"))
+            : Path.Combine(Application.persistentDataPath,"Results");
         public static void Submit(WallGameResult result)
         {
             if (result == null) throw new ArgumentNullException(nameof(result));

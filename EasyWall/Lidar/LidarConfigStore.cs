@@ -12,7 +12,7 @@ public sealed class LidarConfigStore
     private string LastPath => Path.Combine(DirectoryPath, "last-saved.txt");
 
     public LidarConfigStore(string? directory = null) =>
-        DirectoryPath = directory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EasyWall", "Lidar", "Configs");
+        DirectoryPath = directory ?? Path.Combine(EasyWallPaths.DataRoot, "Lidar", "Configs");
 
     // A név felhasználói szöveg, ezért nem használjuk közvetlenül elérési útként.
     private string ProfilePath(string name) =>

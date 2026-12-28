@@ -2,7 +2,7 @@ using System.IO;
 using System.Text.Json;
 
 namespace EasyWall.GameHost;
-public enum GameSourceKind { Web, MiniGame, Application }
+public enum GameSourceKind { Web, MiniGame, Application, WallGames }
 public enum ImageFitMode { Fit, Fill, Stretch }
 public enum ExternalMouseMode { Background = 0, WindowsMouse = 1, NamedPipe = 2 }
 public sealed class GameHostSettings
@@ -36,10 +36,20 @@ public sealed class GameHostSettings
     public ExternalMouseMode MouseMode { get; set; } = ExternalMouseMode.Background;
     public ImageFitMode PreviewMode { get; set; } = ImageFitMode.Fit;
     public ImageFitMode ProjectionMode { get; set; } = ImageFitMode.Fit;
-    private static readonly string PathName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EasyWall", "game-host.json");
+    private static readonly string PathName = Path.Combine(EasyWallPaths.DataRoot, "game-host.json");
     public static GameHostSettings Load()
     {
-        try { return File.Exists(PathName) ? JsonSerializer.Deserialize<GameHostSettings>(File.ReadAllText(PathName)) ?? new() : new(); }
+        try
+        {
+            var settings = File.Exists(PathName) ? JsonSerializer.Deserialize<GameHostSettings>(File.ReadAllText(PathName)) ?? new() : new();
+            if (EasyWallPaths.IsInstalled)
+                foreach (var key in settings.LastCalibrations.Keys.ToArray())
+                {
+                    var path = Path.Combine(EasyWallPaths.DataRoot, "GameHost", "Calibrations", Path.GetFileName(settings.LastCalibrations[key]));
+                    if (File.Exists(path)) settings.LastCalibrations[key] = path;
+                }
+            return settings;
+        }
         catch (JsonException) { return new(); }
     }
     public void Save()

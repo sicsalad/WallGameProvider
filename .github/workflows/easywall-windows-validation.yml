@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'EasyWall/**'
+      - 'Install/**'
+      - 'install.ps1'
+      - 'WallGames/Assets/Scripts/**'
       - 'EasyWall.GeometryTests/**'
       - 'EasyWall.LidarTests/**'
       - '.github/workflows/easywall-windows-validation.yml'
@@ -23,3 +26,22 @@ jobs:
         run: dotnet run --project EasyWall.GeometryTests/EasyWall.GeometryTests.csproj -c Release
       - name: Validate new LiDAR controller without hardware
         run: dotnet run --project EasyWall.LidarTests/EasyWall.LidarTests.csproj -c Release
+      - name: Validate PowerShell packaging script syntax
+        shell: pwsh
+        run: |
+          $tokens = $null; $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'install.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Out-String | Write-Error }
+      - name: Build and verify single-file installer with test payload
+        shell: pwsh
+        run: |
+          $testRoot = Join-Path $env:RUNNER_TEMP 'EasyWallSetupTest'
+          New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
+          Set-Content -Path (Join-Path $testRoot 'test.txt') -Value 'Test payload'
+          $zip = Join-Path $testRoot 'payload.zip'
+          Compress-Archive -Path (Join-Path $testRoot 'test.txt') -DestinationPath $zip
+          $out = Join-Path $testRoot 'out'
+          dotnet publish Install/Bootstrapper/EasyWall.Installer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true "-p:PayloadPath=$zip" -o $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $process = Start-Process -FilePath (Join-Path $out 'EasyWall.exe') -ArgumentList '--verify-payload' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installer payload test failed: $($process.ExitCode)" }

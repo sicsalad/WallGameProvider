@@ -89,7 +89,7 @@ namespace WallGames.Games.BalloonPop3D
         {
             get
             {
-                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"EasyWall","MiniGames","Teams");
+                return global::WallGames.SharedTeamLocation.Resolve();
             }
         }
         public string[] AvailableTeams()
@@ -107,6 +107,7 @@ namespace WallGames.Games.BalloonPop3D
         }
         public BalloonPreferences Load()
         {
+            global::WallGames.SharedTeamLocation.InitializeActiveTeam();
             var selected=PlayerPrefs.GetString(ActiveTeamKey,"");
             if(!string.IsNullOrWhiteSpace(selected) && TryLoadTeam(selected,out var settings)) return settings;
             var teams=AvailableTeams();

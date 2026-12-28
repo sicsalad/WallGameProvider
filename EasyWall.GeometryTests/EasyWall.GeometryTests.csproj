@@ -9,6 +9,7 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../EasyWall/EasyWallPaths.cs" Link="EasyWallPaths.cs"/>
     <Compile Include="../EasyWall/GameHost/ProjectionGeometry.cs" Link="ProjectionGeometry.cs"/>
     <Compile Include="../EasyWall/GameHost/CalibrationMeasurement.cs" Link="CalibrationMeasurement.cs"/>
     <Compile Include="../EasyWall/GameHost/CalibrationSession.cs" Link="CalibrationSession.cs"/>

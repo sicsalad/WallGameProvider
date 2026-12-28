@@ -55,3 +55,8 @@ sysinfo.txt
 
 # Keep Unity project source, settings and .meta files tracked
 # Assets/, Packages/, ProjectSettings/ and *.meta are intentionally NOT ignored.
+
+# Local installer outputs and prerequisite cache
+/Install/EasyWall.exe
+/Install/Prerequisites/
+!/Install/Bootstrapper/EasyWall.Installer.csproj

@@ -8,7 +8,7 @@ namespace EasyWall.GameHost;
 public static class MiniGameResultLog
 {
     public static string RootDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"EasyWall","MiniGames","Teams");
+        EasyWallPaths.DataRoot,"MiniGames","Teams");
     public static string TeamName { get; private set; } = "Alapértelmezett";
     public static string TeamDirectory => Path.Combine(RootDirectory,SafeFolder(TeamName));
     public static string FilePath => Path.Combine(TeamDirectory,"Results.md");

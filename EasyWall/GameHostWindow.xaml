@@ -37,6 +37,7 @@
 <Button Grid.Column="10" Content="Újraindítás" Click="RestartLidar_Click" Style="{StaticResource CompactButton}" ToolTip="Leválasztás, eszközkeresés, mentett kalibráció betöltése és mérés indítása." Tag="{StaticResource Icon.Refresh}" ContentTemplate="{StaticResource EasyWall.ButtonIconContent}"/>
 <CheckBox Grid.Column="11" x:Name="LidarGameClicksCheck" Content="Játék kattintás engedélyezése" IsChecked="True" Checked="GameClicks_Changed" Unchecked="GameClicks_Changed" Margin="7,0,0,0" VerticalAlignment="Center" ToolTip="Csak érvényes kalibráció mellett továbbítunk. Kalibráláskor ideiglenesen mindig letiltva."/>
 </Grid>
+<WrapPanel HorizontalAlignment="Right" Margin="0,4,0,0"><Button x:Name="WallGamesQuickButton" Content="WallGames indítása" Click="WallGamesQuick_Click" Style="{StaticResource CompactPrimary}" Tag="{StaticResource Icon.Play}" ContentTemplate="{StaticResource EasyWall.ButtonIconContent}"/><Button Content="?" Click="Help_Click" Style="{StaticResource CompactButton}" ToolTip="Telepítési és használati súgó" AutomationProperties.Name="Súgó"/></WrapPanel>
 <ScrollViewer MaxHeight="240" Margin="5,8,5,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsChecked, ElementName=LidarDetailsToggle, Converter={StaticResource BoolVisibility}}"><StackPanel>
 <TextBlock x:Name="DisplayDetectedInfo" Visibility="Collapsed"/>
 <DockPanel LastChildFill="True" Margin="0,0,0,5">
@@ -86,11 +87,11 @@
 <Border Style="{StaticResource SectionRow}"><Grid>
 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="135"/><ColumnDefinition Width="*"/><ColumnDefinition Width="1.5*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource Icon.Play}" Style="{StaticResource SectionIcon}"/><TextBlock Text="Alkalmazás vezérlése" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/></StackPanel>
-<ComboBox Grid.Column="1" x:Name="ApplicationTypeCombo" Style="{StaticResource CompactCombo}" SelectionChanged="ApplicationType_Changed"><ComboBoxItem Content="Webes"/><ComboBoxItem Content="Minijáték"/><ComboBoxItem Content="Alkalmazás"/></ComboBox>
+<ComboBox Grid.Column="1" x:Name="ApplicationTypeCombo" Style="{StaticResource CompactCombo}" SelectionChanged="ApplicationType_Changed"><ComboBoxItem Content="Webes"/><ComboBoxItem Content="Minijáték"/><ComboBoxItem Content="Alkalmazás"/><ComboBoxItem Content="WallGames"/></ComboBox>
 <TextBlock Grid.Column="2" x:Name="ApplicationNameText" Text="–" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
 <Grid Grid.Column="3"><ComboBox x:Name="UrlCombo" IsEditable="True" Style="{StaticResource CompactCombo}" ToolTip="Webcím vagy korábban betöltött URL" KeyDown="UrlCombo_KeyDown"/>
 <ComboBox x:Name="MiniGamesCombo" Style="{StaticResource CompactCombo}" Visibility="Collapsed" SelectionChanged="ApplicationSelection_Changed"/>
-<ComboBox x:Name="RunningGamesCombo" Style="{StaticResource CompactCombo}" Visibility="Collapsed" DropDownOpened="RunningGames_DropDownOpened" SelectionChanged="ApplicationSelection_Changed"/></Grid>
+<ComboBox x:Name="RunningGamesCombo" Style="{StaticResource CompactCombo}" Visibility="Collapsed" DropDownOpened="RunningGames_DropDownOpened" SelectionChanged="ApplicationSelection_Changed"/><TextBlock x:Name="WallGamesPathText" Visibility="Collapsed" Text="WallGames.exe" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="6,0"/></Grid>
 <Button Grid.Column="4" x:Name="ApplicationStartButton" Content="Indítás" Click="StartApplication_Click" Style="{StaticResource CompactPrimary}" Tag="{StaticResource Icon.Play}" ContentTemplate="{StaticResource EasyWall.ButtonIconContent}"/>
 <Button Grid.Column="5" x:Name="ApplicationStopButton" Content="Leállítás" Click="StopApplication_Click" Style="{StaticResource CompactButton}" Tag="{StaticResource Icon.Stop}" ContentTemplate="{StaticResource EasyWall.ButtonIconContent}"/>
 </Grid></Border>

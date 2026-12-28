@@ -26,7 +26,8 @@ namespace WallGames.Launcher
             Application.runInBackground = true;
             page = SceneManager.GetActiveScene().name;
             if (page == "MainMenu") BuildWindowControls();
-            folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EasyWall", "MiniGames", "Teams");
+            folder = global::WallGames.SharedTeamLocation.Resolve();
+            global::WallGames.SharedTeamLocation.InitializeActiveTeam();
             team = PlayerPrefs.GetString(TeamKey, "");
             LoadTeam();
             if(page=="MainMenu") BuildTeamInput();
@@ -259,6 +260,13 @@ namespace WallGames.Launcher
         {
             var input = FindInput("FolderInput");
             if (input == null || string.IsNullOrWhiteSpace(input.text)) return;
+            if (global::WallGames.SharedTeamLocation.IsManaged)
+            {
+                folder = global::WallGames.SharedTeamLocation.Resolve();
+                input.text = folder;
+                SetStatus("A telepített EasyWall közös csapatmappája rögzített.");
+                return;
+            }
             folder = input.text.Trim();
             PlayerPrefs.SetString(FolderKey, folder);
             PlayerPrefs.Save();

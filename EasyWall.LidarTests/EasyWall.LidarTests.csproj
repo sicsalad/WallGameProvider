@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../EasyWall/EasyWallPaths.cs" Link="EasyWallPaths.cs"/>
     <Compile Include="..\EasyWall\Lidar\ILidarController.cs" Link="Lidar\ILidarController.cs"/>
     <Compile Include="..\EasyWall\Lidar\ILidarInfo.cs" Link="Lidar\ILidarInfo.cs"/>
     <Compile Include="..\EasyWall\Lidar\ILidarPointFilter.cs" Link="Lidar\ILidarPointFilter.cs"/>

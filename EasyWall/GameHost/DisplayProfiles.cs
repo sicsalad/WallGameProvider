@@ -40,7 +40,7 @@ public sealed class DisplayProfile
 
 public static class DisplayProfiles
 {
-    private static readonly string FilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EasyWall", "displays.json");
+    private static readonly string FilePath = Path.Combine(EasyWallPaths.DataRoot, "displays.json");
     public static List<DisplayProfile> Load()
     {
         try { return File.Exists(FilePath) ? JsonSerializer.Deserialize<List<DisplayProfile>>(File.ReadAllText(FilePath)) ?? [] : []; }

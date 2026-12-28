@@ -61,9 +61,10 @@ public partial class GameHostWindow : Window
     private bool _ready;
     private bool _updatingLidarSelectors, _lidarFault, _refreshingTeams, _applicationBusy, _updatingProjection;
     private GameSourceKind? _activeSource;
+    private Process? _ownedWallGames;
     private string? _activeMiniGameId, _activeWebUrl;
     private string _activeApplicationName = "";
-    private GameSourceKind SelectedSource => (GameSourceKind)Math.Clamp(ApplicationTypeCombo.SelectedIndex, 0, 2);
+    private GameSourceKind SelectedSource => (GameSourceKind)Math.Clamp(ApplicationTypeCombo.SelectedIndex, 0, 3);
     private string CalibrationKey(string serial) => serial + "|" + _settings.TargetDisplayId;
     private sealed record SavedCalibrationChoice(string Path, CalibrationProfile Profile)
     {
@@ -107,7 +108,7 @@ public partial class GameHostWindow : Window
         ApplyPreviewStretch();
         PreviewMode.SelectedIndex = (int)_settings.PreviewMode;
         ProjectionMode.SelectedIndex = (int)_settings.ProjectionMode;
-        ApplicationTypeCombo.SelectedIndex = Math.Clamp((int)_settings.SourceKind, 0, 2);
+        ApplicationTypeCombo.SelectedIndex = Math.Clamp((int)_settings.SourceKind, 0, 3);
         LidarGameClicksCheck.IsChecked = _settings.LidarGameClicksEnabled;
         SetScanModeRadio(_settings.LidarForceScan == true ? LidarScanMode.Force : LidarScanMode.Normal);
         CalibrationSamplesText.Text = Math.Clamp(_settings.CalibrationRequiredSamples,1,1000).ToString();
@@ -498,6 +499,9 @@ public partial class GameHostWindow : Window
         UrlCombo.Visibility = source == GameSourceKind.Web ? Visibility.Visible : Visibility.Collapsed;
         MiniGamesCombo.Visibility = source == GameSourceKind.MiniGame ? Visibility.Visible : Visibility.Collapsed;
         RunningGamesCombo.Visibility = source == GameSourceKind.Application ? Visibility.Visible : Visibility.Collapsed;
+        WallGamesPathText.Visibility = source == GameSourceKind.WallGames ? Visibility.Visible : Visibility.Collapsed;
+        WallGamesPathText.ToolTip = EasyWallPaths.WallGamesExecutable;
+        WallGamesQuickButton.IsEnabled = !_applicationBusy && !GameInputSuspended;
         ApplicationStartButton.Content = source == GameSourceKind.Application ? "Kapcsolódás" : "Indítás";
         ApplicationStopButton.Content = (_activeSource ?? source) == GameSourceKind.Application ? "Leválasztás" : "Leállítás";
         ApplicationStartButton.IsEnabled = !_applicationBusy && !GameInputSuspended;
@@ -507,6 +511,7 @@ public partial class GameHostWindow : Window
             {
                 GameSourceKind.MiniGame => (MiniGamesCombo.SelectedItem as MiniGameEntry)?.Name ?? "–",
                 GameSourceKind.Application => (RunningGamesCombo.SelectedItem as RunningGameWindow)?.Title ?? "–",
+                GameSourceKind.WallGames => "WallGames",
                 _ => "–"
             };
         UpdateIdlePreview();
@@ -541,6 +546,8 @@ public partial class GameHostWindow : Window
     {
         if (_applicationBusy || _closingHost || GameInputSuspended) return;
         var source = SelectedSource;
+        if (source == GameSourceKind.WallGames && _activeSource == source && _externalGame.IsRunning)
+        { GameStatus.Text = "A WallGames már fut és csatlakoztatva van."; return; }
         var mini = MiniGamesCombo.SelectedItem as MiniGameEntry;
         if (source == GameSourceKind.MiniGame && (mini is null || !File.Exists(mini.EntryPath)))
         { GameStatus.Text = "Válassz elérhető minijátékot."; return; }
@@ -560,6 +567,12 @@ public partial class GameHostWindow : Window
                 if (_externalGame.IsRunning)
                 { _activeSource = source; _activeApplicationName = (RunningGamesCombo.SelectedItem as RunningGameWindow)!.Title; }
             }
+            else if (source == GameSourceKind.WallGames)
+            {
+                await StartWallGamesAsync();
+                _activeSource = source;
+                _activeApplicationName = "WallGames";
+            }
             else
             {
                 _activeSource = source;
@@ -578,6 +591,7 @@ public partial class GameHostWindow : Window
     {
         Interlocked.Increment(ref _inputGeneration);
         if (_externalGame.IsAttached) DetachRunningGame_Click(this, new RoutedEventArgs());
+        CloseOwnedWallGames();
         if ((_activeSource is GameSourceKind.Web or GameSourceKind.MiniGame) || _webProjection is not null)
             StopMiniGame_Click(this, new RoutedEventArgs());
         _activeSource = null; _activeMiniGameId = null; _activeWebUrl = null; _activeApplicationName = "";
@@ -590,22 +604,93 @@ public partial class GameHostWindow : Window
         { GameStatus.Text = "Előbb nyomd meg a Futó programok keresése gombot, majd válassz egy programot."; return; }
         try
         {
-            if (_externalGame.IsRunning)
-                throw new InvalidOperationException("Már fut vagy csatlakoztatva van egy játék. Előbb zárd be vagy válaszd le.");
-            CloseWebProjection();
-            _embeddedBuiltInGame = false;
-            _gameInputTracker.Reset();
-            _externalGame.Attach(target);
-            if (Browser.CoreWebView2 is not null) Browser.CoreWebView2.Navigate("about:blank");
-            Browser.Visibility = Visibility.Collapsed;
-            WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
-            ExternalPreviewPanel.Visibility = Visibility.Visible;
-            _previewErrorReported = false;
-            UpdateExternalProjection();
-            GameStatus.Text = $"Csatlakozva: {target.ProcessName} (PID {target.ProcessId}). Az eredeti ablak változatlan helyen fut; a LiDAR és az előnézet kattintásai oda mennek.";
+            AttachExternalGame(target);
         }
         catch (Exception ex) { if (_externalGame.IsAttached) _externalGame.Detach(); CloseExternalProjection(); GameStatus.Text = "Csatlakozás sikertelen: " + ex.Message; }
     }
+
+    private void AttachExternalGame(RunningGameWindow target)
+    {
+        if (_externalGame.IsRunning)
+            throw new InvalidOperationException("Már fut vagy csatlakoztatva van egy játék. Előbb zárd be vagy válaszd le.");
+        CloseWebProjection();
+        _embeddedBuiltInGame = false;
+        _gameInputTracker.Reset();
+        _externalGame.Attach(target);
+        if (Browser.CoreWebView2 is not null) Browser.CoreWebView2.Navigate("about:blank");
+        Browser.Visibility = Visibility.Collapsed;
+        WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
+        ExternalPreviewPanel.Visibility = Visibility.Visible;
+        _previewErrorReported = false;
+        UpdateExternalProjection();
+        GameStatus.Text = $"Csatlakozva: {target.ProcessName} (PID {target.ProcessId}). Az eredeti ablak változatlan helyen fut; a LiDAR és az előnézet kattintásai oda mennek.";
+    }
+
+    private async void WallGamesQuick_Click(object sender, RoutedEventArgs e)
+    {
+        if (_applicationBusy || GameInputSuspended) return;
+        ApplicationTypeCombo.SelectedIndex = (int)GameSourceKind.WallGames;
+        await StartSelectedApplicationAsync();
+    }
+
+    private async Task StartWallGamesAsync()
+    {
+        var path = EasyWallPaths.WallGamesExecutable;
+        if (!File.Exists(path)) throw new FileNotFoundException("A WallGames nem található. Telepítsd az EasyWall csomagot, vagy készíts Unity Windows Release buildet.", path);
+        Directory.CreateDirectory(EasyWallPaths.TeamsRoot);
+        Process? process = null;
+        foreach (var candidate in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(path)))
+        {
+            try
+            {
+                if (process is null && string.Equals(candidate.MainModule?.FileName, path, StringComparison.OrdinalIgnoreCase))
+                { process = candidate; continue; }
+            }
+            catch { /* An inaccessible process is not our game. */ }
+            candidate.Dispose();
+        }
+        if (process is null)
+        {
+            var start = new ProcessStartInfo(path) { WorkingDirectory = Path.GetDirectoryName(path)!, UseShellExecute = false };
+            start.ArgumentList.Add("-screen-fullscreen"); start.ArgumentList.Add("0");
+            start.Environment["EASYWALL_TEAMS_ROOT"] = EasyWallPaths.TeamsRoot;
+            start.Environment["EASYWALL_ACTIVE_TEAM"] = _settings.ActiveTeam;
+            process = Process.Start(start) ?? throw new InvalidOperationException("A WallGames indítása sikertelen.");
+            _ownedWallGames = process;
+        }
+        try
+        {
+            GameStatus.Text = "WallGames indítása, várakozás a játékablakra…";
+            var deadline = DateTime.UtcNow.AddSeconds(40);
+            while (DateTime.UtcNow < deadline)
+            {
+                if (process.HasExited) throw new InvalidOperationException("A WallGames indítás közben bezárult.");
+                var window = RunningGameWindows.Discover().FirstOrDefault(w => w.ProcessId == process.Id);
+                if (window is not null)
+                {
+                    ExternalMouseModeCombo.SelectedIndex = (int)ExternalMouseMode.NamedPipe;
+                    AttachExternalGame(window);
+                    GameStatus.Text = "WallGames csatlakoztatva – Named Pipe (Unity).";
+                    return;
+                }
+                await Task.Delay(250);
+            }
+            throw new TimeoutException("A WallGames játékablaka nem jelent meg 40 másodpercen belül.");
+        }
+        finally { if (!ReferenceEquals(process, _ownedWallGames)) process.Dispose(); }
+    }
+
+    private void CloseOwnedWallGames()
+    {
+        var process = _ownedWallGames;
+        _ownedWallGames = null;
+        if (process is null) return;
+        try { if (!process.HasExited) process.CloseMainWindow(); }
+        catch (InvalidOperationException) { }
+        finally { process.Dispose(); }
+    }
+
+    private void Help_Click(object sender, RoutedEventArgs e) => new EasyWallHelpWindow { Owner = this }.ShowDialog();
 
     private void DetachRunningGame_Click(object sender, RoutedEventArgs e)
     {
@@ -2025,6 +2110,7 @@ public partial class GameHostWindow : Window
         if (_externalGame.HasExited)
         {
             _externalGame.ReleaseExitedProcess();
+            CloseOwnedWallGames();
             ExternalPreviewImage.Source = null;
             ExternalPreviewPanel.Visibility = Visibility.Collapsed;
             if (_webProjection is null)
@@ -2217,6 +2303,7 @@ public partial class GameHostWindow : Window
             _projectionRecorder.Dispose();
             CloseExternalProjection();
             _externalGame.Dispose();
+            CloseOwnedWallGames();
             CloseWebProjection();
             CloseProjectionCalibration();
             _lidarHitTestWindow?.Close();

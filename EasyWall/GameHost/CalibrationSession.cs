@@ -227,8 +227,7 @@ public sealed class CalibrationSession
     {
         if (string.IsNullOrWhiteSpace(serial) || string.IsNullOrWhiteSpace(displayId)) return null;
         var safe = string.Concat(serial.Where(char.IsLetterOrDigit));
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "EasyWall", "GameHost", "Calibrations");
+        var folder = Path.Combine(EasyWallPaths.DataRoot, "GameHost", "Calibrations");
         var path = Path.Combine(folder, safe + "_" + DisplayKey(displayId) + ".json");
         if (!File.Exists(path))
         {
@@ -278,8 +277,7 @@ public sealed class CalibrationSession
         if (string.IsNullOrWhiteSpace(serial) || string.IsNullOrWhiteSpace(displayId))
             return Array.Empty<(string, CalibrationProfile)>();
         var safe = string.Concat(serial.Where(char.IsLetterOrDigit));
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "EasyWall", "GameHost", "Calibrations");
+        var folder = Path.Combine(EasyWallPaths.DataRoot, "GameHost", "Calibrations");
         if (!Directory.Exists(folder)) return Array.Empty<(string, CalibrationProfile)>();
         var prefix = safe + "_" + DisplayKey(displayId);
         var results = new List<(string Path, CalibrationProfile Profile)>();
@@ -325,7 +323,7 @@ public sealed class CalibrationSession
             || profile.Points is not { Length:5 } || ProjectionCalibration.TryCreate(profile.Points) is null)
             throw new InvalidOperationException("Érvényes öt pontos kalibráció szükséges.");
         var safe = string.Concat(profile.LidarSerial.Where(char.IsLetterOrDigit));
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EasyWall", "GameHost", "Calibrations");
+        var folder = Path.Combine(EasyWallPaths.DataRoot, "GameHost", "Calibrations");
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, safe + "_" + DisplayKey(profile.DisplayId) + "_" + DateTimeOffset.UtcNow.ToString("yyyyMMdd_HHmmss_fff") + ".json");
         var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
