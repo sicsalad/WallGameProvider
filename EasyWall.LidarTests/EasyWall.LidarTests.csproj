@@ -32,6 +32,8 @@
     <Compile Include="..\EasyWall\Lidar\LidarPoint.cs" Link="Lidar\LidarPoint.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarPointEventArgs.cs" Link="Lidar\LidarPointEventArgs.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarPointFilter.cs" Link="Lidar\LidarPointFilter.cs"/>
+    <Compile Include="..\EasyWall\Lidar\LidarFilterSweepBuffer.cs" Link="Lidar\LidarFilterSweepBuffer.cs"/>
+    <Compile Include="..\EasyWall\Lidar\LidarSonarPresentation.cs" Link="Lidar\LidarSonarPresentation.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarPointFilterPipeline.cs" Link="Lidar\LidarPointFilterPipeline.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarPredicateFilter.cs" Link="Lidar\LidarPredicateFilter.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarQualityFilter.cs" Link="Lidar\LidarQualityFilter.cs"/>

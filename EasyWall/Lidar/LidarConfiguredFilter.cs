@@ -20,6 +20,13 @@ public abstract class LidarConfiguredFilter : ILidarPointFilter
     protected object FilterGate => _gate;
     [JsonIgnore] public abstract string Name { get; }
 
+    /// <summary>A konkrét példány szonárszíne (#RRGGBB). Null esetén a kezelő szabad színt választ.
+    /// Kizárólag megjelenítési beállítás, sem a mérést, sem a szűrést nem befolyásolja.</summary>
+    public string? SonarColor { get; set; }
+    /// <summary>Null: automatikusan csak az utolsó láncszem látszik; true/false: kézi felülbírálás.</summary>
+    public bool? ShowSonarPoints { get; set; }
+
+
     public bool Accept(ref LidarPoint point)
     {
         lock (_gate) return Process(ref point);

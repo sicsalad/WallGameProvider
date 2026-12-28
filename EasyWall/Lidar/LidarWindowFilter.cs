@@ -5,6 +5,8 @@ namespace EasyWall.Lidar;
 public sealed class LidarWindowFilter : LidarConfiguredFilter
 {
     public override string Name => "Window";
+    /// <summary>A szűrő bemeneti koordinátarendszerében megadott téglalap külön kirajzolása.</summary>
+    public bool ShowSonarBounds { get; set; }
 
     /// <summary>A megadható határértékek alsó határa milliméterben.</summary>
     public const int MinimumLimit = -12000;

@@ -22,6 +22,21 @@ public sealed class LidarPointFilterPipeline
         remove { lock (_gate) { _filteredEvent -= value; Volatile.Write(ref _filteredSubscribers, _filteredEvent?.GetInvocationList() ?? []); } }
     }
 
+    // A kezelő csak nyitott állapotban iratkozik fel. Értéktípusú pontokat adunk át,
+    // a feliratkozók tömbjét nem építjük újra a mérési ciklusban.
+    private Action<ILidarPointFilter[], int, LidarPoint>? _stageEvent;
+    private Action<ILidarPointFilter[], int, LidarPoint>[] _stageSubscribers = [];
+    /// <summary>Az egyes láncszemek által elfogadott pont az adott szűrő UTÁNI állapotában.
+    /// A snapshot a feldolgozás sorrendjét azonosítja, az index nullától indul.
+    /// Egy későbbi elutasítás nem vonja vissza a már átadott köztes eredményt.</summary>
+    internal event Action<ILidarPointFilter[], int, LidarPoint>? StagePointReceived
+    {
+        add { lock (_gate) { _stageEvent += value; Volatile.Write(ref _stageSubscribers,
+            _stageEvent?.GetInvocationList().Cast<Action<ILidarPointFilter[], int, LidarPoint>>().ToArray() ?? []); } }
+        remove { lock (_gate) { _stageEvent -= value; Volatile.Write(ref _stageSubscribers,
+            _stageEvent?.GetInvocationList().Cast<Action<ILidarPointFilter[], int, LidarPoint>>().ToArray() ?? []); } }
+    }
+
     /// <summary>Egyszerű predikátum regisztrálása; azonos delegált nem kerül be kétszer.</summary>
     public bool AddFilter(LidarPointFilter filter)
     {
@@ -113,11 +128,12 @@ public sealed class LidarPointFilterPipeline
     {
         var original = point;
         var snapshot = CurrentSnapshot;
-        foreach (var filter in snapshot)
+        var stageHandlers = Volatile.Read(ref _stageSubscribers);
+        for (int i = 0; i < snapshot.Length; i++)
         {
             try
             {
-                if (!filter.Accept(ref point)) return;
+                if (!snapshot[i].Accept(ref point)) return;
                 // Egy saját szűrő sem írhatja át a fizikai mérést.
                 if (!point.SameMeasurement(original))
                     throw new InvalidOperationException("A szűrő megváltoztatta a nyers mérést.");
@@ -127,6 +143,12 @@ public sealed class LidarPointFilterPipeline
                 Volatile.Write(ref _lastFilterError, ex.Message);
                 Interlocked.Increment(ref _filterErrorCount);
                 return;
+            }
+            if (stageHandlers.Length != 0)
+            {
+                if (!ReferenceEquals(snapshot,CurrentSnapshot)) return;
+                foreach (var handler in stageHandlers)
+                    try { handler(snapshot, i, point); } catch (Exception) { }
             }
         }
         if (!ReferenceEquals(snapshot,CurrentSnapshot)) return;

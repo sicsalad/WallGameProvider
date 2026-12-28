@@ -11,28 +11,25 @@ namespace EasyWall.Lidar;
 /// Az eltolás az egész nézetet mozgatja, a pontokat nem szorítjuk sem körbe, sem a vászon szélére.</summary>
 public sealed class LidarSonarView : FrameworkElement
 {
-    private LidarPoint[] _previous = [], _current = [], _filteredPrevious = [], _filteredCurrent = [];
+    private LidarPoint[] _previous = [], _current = [];
+    private IReadOnlyList<LidarSonarLayer> _layers = [];
     private const double BaseRange = 6000;
     private double _zoom = 1, _panX, _panY;
-    private bool _showPoints = true, _showFilteredPoints, _showConverted = true;
+    private bool _showPoints = true;
     private static readonly Brush BackgroundBrush = FrozenBrush(0x0B, 0x17, 0x22);
     private static readonly Brush ScaleBrush = FrozenBrush(0x92, 0xA8, 0xBA);
     private static readonly Brush RawPrevious = FrozenBrush(0x35, 0x6A, 0x9E);
     private static readonly Brush RawCurrent = FrozenBrush(0x80, 0xC9, 0xFF);
-    private static readonly Brush FilteredPrevious = FrozenBrush(0xB5, 0x71, 0x2D);
-    private static readonly Brush FilteredCurrent = FrozenBrush(0xFF, 0xBF, 0x62);
-    private static readonly Brush ConvertedPrevious = FrozenBrush(0x25, 0x86, 0x72);
-    private static readonly Brush ConvertedCurrent = FrozenBrush(0x57, 0xFD, 0xA9);
     private static readonly Pen GridPen = FrozenPen(FrozenBrush(0x2A, 0x43, 0x55), 1);
     private static readonly Pen OriginPen = FrozenPen(Brushes.White, 2);
 
     /// <summary>A UI-szálról átvett változtathatatlan pillanatképek, eltolás mm-ben.</summary>
-    internal void Update(LidarPoint[] previous, LidarPoint[] current, LidarPoint[] filteredPrevious,
-        LidarPoint[] filteredCurrent, double zoom, double panX, double panY, bool showPoints, bool showFilteredPoints, bool showConverted)
+    internal void Update(LidarPoint[] previous, LidarPoint[] current, IReadOnlyList<LidarSonarLayer> layers,
+        double zoom, double panX, double panY, bool showPoints)
     {
-        _previous = previous; _current = current; _filteredPrevious = filteredPrevious; _filteredCurrent = filteredCurrent;
+        _previous = previous; _current = current; _layers = layers;
         _zoom = Math.Clamp(zoom, .1, 20); _panX = panX; _panY = panY;
-        _showPoints = showPoints; _showFilteredPoints = showFilteredPoints; _showConverted = showConverted;
+        _showPoints = showPoints;
         InvalidateVisual();
     }
 
@@ -60,20 +57,40 @@ public sealed class LidarSonarView : FrameworkElement
         DrawText(dc, "180°", new Point(3, center.Y + 4));
         DrawText(dc, "270° ↑", new Point(center.X + 5, 3));
         DrawText(dc, "90°", new Point(center.X + 5, height - 19));
-        if (_showPoints)
+        // A Window kerete a saját (előző szűrők utáni) koordinátarendszerében látszik,
+        // ugyanazzal a nagyítással és eltolással, mint a pontok. A későbbi Converter
+        // nem torzítja visszamenőleg a megjelenített határt.
+        foreach (var layer in _layers)
+            if (layer.WindowBounds is Rect window)
+            {
+                var outline = FrozenBrush(layer.Color.R, layer.Color.G, layer.Color.B);
+                var pen = new Pen(outline, 1.6) { DashStyle = DashStyles.Dash };
+                pen.Freeze();
+                var rect = new Rect(center.X + window.X * scale, center.Y + window.Y * scale,
+                    window.Width * scale, window.Height * scale);
+                dc.DrawRectangle(null, pen, rect);
+                DrawText(dc, layer.Name + " határa", new Point(rect.Left + 5, rect.Top + 4), outline);
+            }
+
+        // Az egymásra eső rétegek színei is látszanak: a korábbi pontok
+        // nagyobb, a későbbi pontok kisebb koncentrikus korongokat kapnak.
+        var visible = _layers.Where(l=>l.ShowPoints).ToArray();
+        for (int pass=0; pass<2; pass++)
         {
-            DrawPoints(dc, _previous, center, scale, RawPrevious, 1.65, false, bounds);
-            DrawPoints(dc, _current, center, scale, RawCurrent, 2.15, false, bounds);
-        }
-        if (_showFilteredPoints)
-        {
-            DrawPoints(dc, _filteredPrevious, center, scale, FilteredPrevious, 2, false, bounds);
-            DrawPoints(dc, _filteredCurrent, center, scale, FilteredCurrent, 2.7, false, bounds);
-        }
-        if (_showConverted)
-        {
-            DrawPoints(dc, _filteredPrevious, center, scale, ConvertedPrevious, 2, true, bounds);
-            DrawPoints(dc, _filteredCurrent, center, scale, ConvertedCurrent, 2.7, true, bounds);
+            bool current = pass==1;
+            if (_showPoints)
+                DrawPoints(dc, current ? _current : _previous, center, scale,
+                    current ? RawCurrent : RawPrevious,
+                    (current ? 2.4 : 1.8) + Math.Min(6, visible.Length * 1.4), false, bounds);
+            for (int i=0; i<visible.Length; i++)
+            {
+                var layer=visible[i];
+                var c=layer.Color;
+                var brush=current ? FrozenBrush(c.R,c.G,c.B)
+                    : FrozenBrush((byte)((c.R+0x0B)/2), (byte)((c.G+0x17)/2), (byte)((c.B+0x22)/2));
+                double radius=(current ? 2.4 : 1.8) + Math.Min(6,(visible.Length-1-i)*1.4);
+                DrawPoints(dc, current ? layer.Current : layer.Previous, center, scale, brush, radius, true, bounds);
+            }
         }
         // Ez mindig a hardver (0,0) pontja, nem a konvertált koordinátarendszer kezdőpontja.
         dc.DrawLine(OriginPen, new Point(center.X - 8, center.Y), new Point(center.X + 8, center.Y));
@@ -97,10 +114,10 @@ public sealed class LidarSonarView : FrameworkElement
         }
     }
 
-    private void DrawText(DrawingContext dc, string text, Point position)
+    private void DrawText(DrawingContext dc, string text, Point position, Brush? brush = null)
     {
         dc.DrawText(new FormattedText(text, CultureInfo.CurrentCulture, System.Windows.FlowDirection.LeftToRight,
-            new Typeface("Segoe UI"), 11, ScaleBrush, VisualTreeHelper.GetDpi(this).PixelsPerDip), position);
+            new Typeface("Segoe UI"), 11, brush ?? ScaleBrush, VisualTreeHelper.GetDpi(this).PixelsPerDip), position);
     }
     private static Brush FrozenBrush(byte r, byte g, byte b)
     {

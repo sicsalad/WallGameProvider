@@ -498,6 +498,87 @@ Check(!sharedTransport.IsOpen && ReferenceEquals(shared.PointFilters.Filters.Sin
     "A host elengedése nem állította helyre a diagnosztikai láncot.");
 Console.WriteLine("Élő szűrőszerkesztés, újratanítás, visszatöltés és közös COM-kapcsolat ellenőrizve.");
 
+// A szonár a valódi köztes pontot kapja, még akkor is, ha a Window elutasítja.
+var sonarPipeline = new LidarPointFilterPipeline();
+var sonarQuality=new LidarQualityFilter();
+var sonarOrientation=new LidarOrientationFilter { AngleOffset=90, OffsetX=200 };
+var sonarWindow=new LidarWindowFilter { MinimumX=0, MaximumX=100, MinimumY=0, MaximumY=2000 };
+sonarPipeline.SetFilters([sonarQuality,sonarOrientation,sonarWindow]);
+var stageEvents = new List<(ILidarPointFilter[] Chain,int Stage,LidarPoint Point)>();
+int sonarFinal=0;
+Action<ILidarPointFilter[],int,LidarPoint> trace=(chain,stage,point)=>stageEvents.Add((chain,stage,point));
+Action<ILidarPointFilter[],int,LidarPoint> brokenTrace=(_,_,_)=>throw new InvalidOperationException("diagnosztikai hiba");
+sonarPipeline.StagePointReceived+=brokenTrace;
+sonarPipeline.StagePointReceived+=trace;
+sonarPipeline.FilteredPointReceived+=(_,_)=>sonarFinal++;
+var sonarPoint=decoded with { AngleDegrees=0, DistanceMillimeters=1000 };
+sonarPipeline.Process(sonarPipeline,sonarPoint);
+Check(stageEvents.Count==2 && stageEvents[0].Stage==0 && stageEvents[1].Stage==1 && sonarFinal==0,
+    "A korábbi réteg eltűnt, vagy az elutasított Window még továbbította a pontot.");
+Check(Math.Abs(stageEvents[0].Point.ConvertedX-1000)<1e-7 && Math.Abs(stageEvents[0].Point.ConvertedY)<1e-7
+    && Math.Abs(stageEvents[1].Point.ConvertedX-200)<1e-7 && Math.Abs(stageEvents[1].Point.ConvertedY-1000)<1e-7
+    && stageEvents.All(e=>e.Point.SameMeasurement(sonarPoint)),
+    "A szonár nem a szűrő utáni, változatlan nyers mérésű koordinátát kapta.");
+sonarWindow.MaximumX=300;
+stageEvents.Clear();
+sonarPipeline.Process(sonarPipeline,sonarPoint);
+Check(stageEvents.Count==3 && sonarFinal==1 && stageEvents[2].Stage==2, "A végső szűrő rétege hiányzik.");
+sonarPipeline.StagePointReceived-=trace;
+sonarPipeline.StagePointReceived-=brokenTrace;
+stageEvents.Clear();
+sonarPipeline.Process(sonarPipeline,sonarPoint);
+Check(stageEvents.Count==0 && sonarFinal==2,"A diagnosztikai leiratkozás nem szüntette meg a köztes eseményt.");
+
+// Fordulathatárok, kapacitás, teljesen üres fordulat, és lánccsere azonos szűrőtípusok esetén is.
+var sweepBuffer=new LidarFilterSweepBuffer(2);
+var sonarChain=sonarPipeline.CurrentSnapshot;
+sweepBuffer.BeginPoint(sonarChain,false);
+Check(sweepBuffer.Append(sonarChain,0,sonarPoint) &&
+      sweepBuffer.Append(sonarChain,0,sonarPoint) &&
+      !sweepBuffer.Append(sonarChain,0,sonarPoint),"A szűrőréteg fordulatonkénti kapacitása hibás.");
+Check(sweepBuffer.Append(sonarChain,1,sonarPoint.WithConverted(200,1000)) &&
+    sweepBuffer.Read(sonarChain,2).Current.Length==0,"A különálló köztes pufferek összekeveredtek.");
+sweepBuffer.BeginPoint(sonarChain,true);
+Check(sweepBuffer.Read(sonarChain,0).Previous.Length==2 && sweepBuffer.Read(sonarChain,1).Previous.Length==1
+    && sweepBuffer.Read(sonarChain,0).Current.Length==0,"A nyers fordulathatár nem vitte át a köztes pontokat.");
+sweepBuffer.BeginPoint(sonarChain,true);
+Check(sweepBuffer.Read(sonarChain,0).Previous.Length==0,"Üres fordulatnál régi találatok maradtak a szonáron.");
+sonarPipeline.MoveFilter(0,1);
+var reorderedSonarChain=sonarPipeline.CurrentSnapshot;
+sweepBuffer.BeginPoint(reorderedSonarChain,false);
+Check(!sweepBuffer.Append(sonarChain,0,sonarPoint) && sweepBuffer.Read(reorderedSonarChain,0).Current.Length==0,
+    "A régi szűrősorrendből származó mérés az új rétegbe került.");
+
+// A szín és láthatóság a konkrét példányhoz kötődik, menthető és nem módosítja a szűrést.
+var colorA=new LidarQualityFilter();
+var colorB=new LidarQualityFilter();
+var colorWindow=new LidarWindowFilter();
+ILidarPointFilter[] colorChain=[colorA,colorB,colorWindow];
+LidarSonarPresentation.EnsureColors(colorChain);
+Check(colorA.SonarColor!=colorB.SonarColor && colorB.SonarColor!=colorWindow.SonarColor &&
+      colorA.SonarColor!=colorWindow.SonarColor, "Azonos típusú szűrőknek automatikusan külön szín kell.");
+Check(!LidarSonarPresentation.IsVisible(colorA,0,3) && LidarSonarPresentation.IsVisible(colorWindow,2,3),
+    "Alapértelmezésben csak az utolsó szűrő legyen látható.");
+colorA.SonarColor="#123456";
+colorA.ShowSonarPoints=true;
+colorWindow.ShowSonarPoints=false;
+colorWindow.ShowSonarBounds=true;
+LidarSonarPresentation.EnsureColors([colorWindow,colorA,colorB]);
+Check(colorA.SonarColor=="#123456" && LidarSonarPresentation.IsVisible(colorA,1,3)
+    && !LidarSonarPresentation.IsVisible(colorWindow,0,3) && LidarSonarPresentation.IsVisible(colorB,2,3),
+    "A kézi szín/kapcsoló vagy az automatikus utolsó réteg nem követi a sorrendet.");
+var sonarProfile=LidarConfig.FromJson(new LidarConfig { Filters=[colorWindow,colorA,colorB] }.ToJson());
+Check(sonarProfile.Filters[0] is LidarWindowFilter { ShowSonarBounds:true, ShowSonarPoints:false }
+    && sonarProfile.Filters[1].SonarColor=="#123456" && sonarProfile.Filters[1].ShowSonarPoints==true
+    && sonarProfile.Filters[2].ShowSonarPoints is null,
+    "A rétegenkénti megjelenítés nem maradt meg a JSON-ban.");
+var oldSonarProfile=LidarConfig.FromJson("""{"ShowFiltered":true,"ShowConverted":false,"Filters":[{"type":"quality"},{"type":"window"}]}""");
+Check(!LidarSonarPresentation.IsVisible(oldSonarProfile.Filters[0],0,2)
+    && LidarSonarPresentation.IsVisible(oldSonarProfile.Filters[1],1,2)
+    && oldSonarProfile.Filters[1] is LidarWindowFilter { ShowSonarBounds:false },
+    "A régi profil nem az új automatikus alapértelmezéssel töltődött be.");
+Console.WriteLine("Szonár: köztes szűrőeredmények, fordulathatárok, sorrend és példányonkénti JSON megjelenítés ellenőrizve.");
+
 var perfThreshold = new LidarThresholdFilter { Margin = 10, Distances = Enumerable.Repeat<int?>(10_000, 360).ToArray() };
 perfThreshold.SetStatus(LidarThresholdStatus.Active);
 var perfConverter = new LidarConverterFilter { LearnedX1 = 0, LearnedX2 = 1000, LearnedY1 = 0, LearnedY2 = 1000 };

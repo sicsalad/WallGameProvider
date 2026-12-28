@@ -23,9 +23,21 @@ Dispatcher-hívást.
 
 A jobb oldali szonár függetlenül kapcsolható rétegei:
 
-- kék: nyers pontok;
-- narancssárga: a láncon átjutott pontok eredeti X/Y-ja;
-- zöld: ugyanazoknak a pontoknak a végleges ConvertedX/Y-ja.
+- a szonár feletti PointReceived (nyers) jelölőnégyzet a kék, eredeti fizikai pontokat mutatja;
+- a Filterek kártyáin minden aktív szűrőpéldánynak saját, szabadon módosítható **Szín** gombja és **Pontok** jelölőnégyzete van. A szűrő utáni aktuális ConvertedX/Y pontokat látjuk, akkor is, ha egy későbbi szűrő elutasítja őket;
+- alapból csak az utolsó szűrő pontjai látszanak. A jelölőnégyzet kézi értéke a példánnyal marad átrendezéskor; jobb gombbal visszaállítható az automatikus (utolsó) mód;
+- minden Window szűrő **Határkeret** jelölőnégyzete külön kirajzolja a téglalapot a saját színével, az adott szűrő által vizsgált konvertált koordinátarendszerben. A későbbi transzformációk nem változtatják meg ezt a keretet.
+
+A szín, rétegláthatóság és a Window határkerete a szűrő JSON-jában marad meg,
+így a konfiguráló ablak Save/Cancel művelete, a sorrendváltás és a profil
+mentése/visszatöltése is megőrzi ezeket. Régi profilnál automatikusan külön
+színeket rendelünk a szűrőpéldányokhoz. Ezek a beállítások csak a rajzolást
+érintik: nem kapcsolják ki a szűrőt és nem módosítják a játékbemenetet.
+
+A köztes diagnosztikai eseménynek csak a nyitott kezelőben van feliratkozója.
+A nyers fordulathatár alapján szűrőnként az aktuális és az előző, korlátos
+fordulatot tároljuk; a UI csak a látható rétegeket másolja ki a rajzoláshoz.
+A végső FilteredPointReceived lista és játéktovábbítás változatlan.
 
 A fehér kereszt a **fizikai LiDAR (0,0)** helye, nem a konvertált origó.
 A két eltolás mm-ben a teljes rajzot mozgatja, a zoom azonos léptéket használ X és Y

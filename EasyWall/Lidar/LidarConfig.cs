@@ -30,8 +30,10 @@ public sealed class LidarConfig
     public double PanX { get; set; }
     public double PanY { get; set; }
     public bool ShowRaw { get; set; } = true;
-    public bool ShowFiltered { get; set; }
-    public bool ShowConverted { get; set; } = true;
+    // Régi API-mezők, amelyek helyett már példányonkénti szonárbeállítás van.
+    // Régebbi JSON-fájl olvasásakor figyelmen kívül maradnak; az új profil nem menti őket.
+    [JsonIgnore] public bool ShowFiltered { get; set; }
+    [JsonIgnore] public bool ShowConverted { get; set; } = true;
     public bool RawExpanded { get; set; } = true;
     public bool FilteredExpanded { get; set; } = true;
     public bool FiltersExpanded { get; set; } = true;

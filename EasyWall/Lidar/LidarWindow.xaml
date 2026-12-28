@@ -177,15 +177,11 @@
                         <WrapPanel Margin="0,8,0,0">
                             <CheckBox x:Name="ShowPointReceived" IsChecked="True" Content="PointReceived (nyers)"
                                       Foreground="#80C9FF" Margin="0,0,16,0" Checked="SonarOption_Changed" Unchecked="SonarOption_Changed"/>
-                            <CheckBox x:Name="ShowFilteredPointReceived" IsChecked="False" Content="FilteredPointReceived (X/Y)"
-                                      Foreground="#FFBF62" Margin="0,0,16,0" Checked="SonarOption_Changed" Unchecked="SonarOption_Changed"/>
-                            <CheckBox x:Name="ShowConverted" IsChecked="True" Content="ConvertedX/Y" Foreground="#57FDA9"
-                                      Checked="SonarOption_Changed" Unchecked="SonarOption_Changed"/>
                             <Button Content="Nézet alaphelyzet" Padding="5,2" Margin="8,0,0,0" Click="ResetView_Click"/>
                         </WrapPanel>
                     </StackPanel>
                     <lidar:LidarSonarView Grid.Row="1" x:Name="Sonar" ClipToBounds="True"/>
-                    <TextBlock Grid.Row="2" x:Name="SonarInfo" Text="Kék: nyers · Narancssárga: szűrt X/Y · Zöld: converted"
+                    <TextBlock Grid.Row="2" x:Name="SonarInfo" Text="A szűrők szonárrétegei a Filterek kártyáin kapcsolhatók."
                                Foreground="#A8BCCB" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
                 </Grid>
             </Border>
