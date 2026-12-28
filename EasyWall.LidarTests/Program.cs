@@ -631,7 +631,62 @@ await using (var calibrationController=new LidarController(new FakeTransport()))
     calibrationHost.RestoreConfig(calibrationJson);
     Check(calibrationHost.ActiveCalibration is { IsReady:true },"A kalibrációs szűrő nem töltődött vissza.");
 }
-Console.WriteLine("Ötpontos kalibráció: referencia, szerkesztés, sorrend, kikapcsolás, törlés és JSON ellenőrizve.");
+// A Setup előnézete ugyanazt a láncot futtatja, de Cancel visszaállítja a korábbi modellt.
+var editOriginal=(LidarCalibrationFilter)calibration.Snapshot();
+editOriginal.ShowSonarPoints=false;
+var editDraft=(LidarCalibrationFilter)editOriginal.Snapshot();
+editDraft.Points=editDraft.Points.Select(p=>p with { ScreenX=p.ScreenX+25 }).ToArray();
+var editPipeline=new LidarPointFilterPipeline();
+var editNeighbor=new LidarOrientationFilter{OffsetX=200};
+editPipeline.SetFilters([editNeighbor,editOriginal]);
+LidarPoint editResult=default;
+editPipeline.FilteredPointReceived+=(_,e)=>editResult=e.Point;
+using (var editSession=new LidarCalibrationEditSession(editPipeline,editOriginal))
+{
+    editSession.Preview(editDraft);
+    editPipeline.Process(editPipeline,calibrationInput);
+    Check(editResult.GetScreenXY() is {} editMapped && Math.Abs(editMapped.X-525)<.01
+        && ReferenceEquals(editPipeline.Filters[0],editNeighbor)
+        && editPipeline.Filters[1] is LidarCalibrationFilter { ShowSonarPoints:true }
+        && editDraft.ShowSonarPoints==false,"A kalibráció előnézete nem a tényleges láncban fut.");
+    var validPreview=editPipeline.Filters[1];
+    var invalidDraft=(LidarCalibrationFilter)editDraft.Snapshot();
+    invalidDraft.Points=[];
+    bool invalidRejected=false;
+    try { editSession.Preview(invalidDraft); } catch (ArgumentException) { invalidRejected=true; }
+    Check(invalidRejected && ReferenceEquals(editPipeline.Filters[1],validPreview),
+        "Hibás próbakalibráció felülírta az utolsó érvényes beállítást.");
+}
+editPipeline.Process(editPipeline,calibrationInput);
+Check(ReferenceEquals(editPipeline.Filters[1],editOriginal)
+    && editResult.GetScreenXY() is {} restoredMap && Math.Abs(restoredMap.X-500)<.01,
+    "Cancel után nem állt vissza az eredeti kalibráció.");
+using (var editSession=new LidarCalibrationEditSession(editPipeline,editOriginal))
+{
+    editSession.Preview(editDraft);
+    editSession.Commit(editDraft);
+}
+editPipeline.Process(editPipeline,calibrationInput);
+Check(editPipeline.Filters[1] is LidarCalibrationFilter { ShowSonarPoints:false,IsReady:true }
+    && editResult.GetScreenXY() is {} committedMap && Math.Abs(committedMap.X-525)<.01,
+    "Save után nem az új kalibráció fut, vagy megváltozott a pontok láthatósága.");
+
+// A Threshold görbe kapcsolása nem módosíthatja sem a tanult adatot, sem a szűrést.
+var boundsOnly=new LidarThresholdFilter { Margin=100,Distances=Enumerable.Repeat<int?>(1200,360).ToArray() };
+boundsOnly.SetStatus(LidarThresholdStatus.Active);
+var storedBounds=boundsOnly.GetDistances();
+var boundsInside=decoded with { DistanceMillimeters=900 };
+var boundsOutside=decoded with { DistanceMillimeters=1150 };
+foreach (bool showBounds in new[]{true,false,true})
+{
+    boundsOnly.Edit(()=> { boundsOnly.ShowSonarBounds=showBounds; boundsOnly.ShowSonarPoints=false; });
+    var insideCopy=boundsInside; var outsideCopy=boundsOutside;
+    Check(boundsOnly.Accept(ref insideCopy) && !boundsOnly.Accept(ref outsideCopy)
+        && boundsOnly.GetDistances().SequenceEqual(storedBounds)
+        && boundsOnly.Snapshot() is LidarThresholdFilter persistedBounds && persistedBounds.ShowSonarBounds==showBounds,
+        "A határgörbe megjelenítése megváltoztatta a szűrést vagy a tárolt adatot.");
+}
+Console.WriteLine("Ötpontos kalibráció: referencia, élő előnézet, Cancel/Save, sorrend, kikapcsolás, törlés és JSON ellenőrizve.");
 
 var perfThreshold = new LidarThresholdFilter { Margin = 10, Distances = Enumerable.Repeat<int?>(10_000, 360).ToArray() };
 perfThreshold.SetStatus(LidarThresholdStatus.Active);

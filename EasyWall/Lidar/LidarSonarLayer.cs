@@ -8,4 +8,4 @@ namespace EasyWall.Lidar;
 /// A Window kerete külön kapcsolható, ezért üres ponttömbbel is létezhet.</summary>
 internal sealed record LidarSonarLayer(string Name, Color Color, bool ShowPoints,
     LidarPoint[] Previous, LidarPoint[] Current, Rect? WindowBounds, float?[]? ThresholdDistances=null, int ThresholdMargin=0,
-    float ThresholdMinimum=0, bool ThresholdActive=false, Size? ProjectionSize=null);
+    float ThresholdMinimum=0, bool ThresholdActive=false, Size? ProjectionSize=null, System.Windows.Point[]? CalibrationTargets=null);

@@ -18,10 +18,12 @@ public sealed class LidarFilterEditorWindow : Window
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private Action _apply = () => { };
     private Action? _refreshExtra;
+    private readonly Action<LidarCalibrationFilter>? _previewCalibration;
 
-    public LidarFilterEditorWindow(LidarConfiguredFilter filter)
+    public LidarFilterEditorWindow(LidarConfiguredFilter filter, Action<LidarCalibrationFilter>? previewCalibration = null)
     {
         _filter = filter;
+        _previewCalibration = previewCalibration;
         Title = $"{filter.Name} – konfiguráció";
         Width = 560; Height = 650; MinWidth = 390; MinHeight = 340;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -187,6 +189,11 @@ public sealed class LidarFilterEditorWindow : Window
     private void BuildThreshold(LidarThresholdFilter f)
     {
         Note("Collect: a kiválasztott minimumos vagy mediános tanulás (mediánhoz legalább 3 minta/fok). Stable: megőrzi a tanult értékeket, nem szűr. Active: körkörösen pótolja a hiányzó szögeket, majd a határ mínusz margin előtti pontokat engedi át. Empty: tanult adatok törlése.");
+        var showBounds=new Wpf.CheckBox { Content="Tárolt határgörbe a szonáron", IsChecked=f.ShowSonarBounds,
+            Margin=new Thickness(0,5,0,5) };
+        showBounds.Checked+=(_,_)=>f.Edit(()=>f.ShowSonarBounds=true);
+        showBounds.Unchecked+=(_,_)=>f.Edit(()=>f.ShowSonarBounds=false);
+        _fields.Children.Add(showBounds);
         Label("Tanulási mód (új tanításhoz)");
         var mode = new Wpf.ComboBox { ItemsSource = Enum.GetValues<LidarThresholdLearningMode>(), SelectedItem = f.LearningMode };
         _fields.Children.Add(mode);
@@ -329,6 +336,7 @@ public sealed class LidarFilterEditorWindow : Window
         Note("Kijelző: "+(f.DisplayId ?? "nincs társítva")+" | Eltolás: "+f.ProjectionOffsetX+", "+f.ProjectionOffsetY);
         var rebind=new Wpf.CheckBox { Content="Társítás az aktuális vetítéshez (Save)", Margin=new Thickness(0,5,0,5) };
         _fields.Children.Add(rebind);
+        Note("A fizikai pontok betanításához használható a főablak ötpontos varázslója; itt ugyanazok a mérések kézzel is módosíthatók.");
         Label("Öt referencia mérés");
         var table=new Wpf.Grid();
         foreach (var size in new[]{1.35,1.0,1.0,1.0,1.0})
@@ -366,10 +374,24 @@ public sealed class LidarFilterEditorWindow : Window
             f.ReferenceWidth=w; f.ReferenceHeight=h; f.Points=points; f.Enabled=enabled.IsChecked==true;
             if (rebind.IsChecked==true) f.DisplayId=null;
         };
-        var check=new Wpf.Button { Content="Ellenőrzés / számítás", Margin=new Thickness(0,8,0,4), Padding=new Thickness(6) };
-        check.Click+=(_,_)=>TryApply();
+        var check=new Wpf.Button { Content=_previewCalibration is null ? "Ellenőrzés / számítás" : "Ellenőrzés / élő szonár előnézet", Margin=new Thickness(0,8,0,4), Padding=new Thickness(6) };
+        check.Click+=(_,_)=>
+        {
+            if (!TryApply()) return;
+            try
+            {
+                _previewCalibration?.Invoke(f);
+                _error.Text="";
+            }
+            catch (Exception ex) { _error.Text=ex.Message; }
+        };
         _fields.Children.Add(check);
-        Note("Save után a módosított leképezés azonnal él. Cancel az eredeti beállítást tartja meg. A fájlba mentés a kezelő felső mentés gombjával történik.");
+        var errors=new Wpf.TextBlock { TextWrapping=TextWrapping.Wrap, Margin=new Thickness(0,4,0,4) };
+        _fields.Children.Add(errors);
+        _refreshExtra=()=> errors.Text=f.MaxErrorPixels is double max && f.CenterErrorPixels is double center
+            ? $"Leképezés: {f.Mode} · középhiba: {center:0.0} px · max. referenciahiba: {max:0.0} px"
+            : "Még nincs érvényes leképezés.";
+        Note("Az élő előnézet a szonáron a valódi szűrőlánc eredményét és az öt referenciahelyet mutatja. A játékbemenet szerkesztés alatt szünetel. Save megtartja az érvényes módosítást, Cancel az eredeti beállítást állítja vissza. A fájlba mentés a kezelő felső mentés gombjával történik.");
     }
 
     private void BuildCutCount(LidarCutCountFilter f)

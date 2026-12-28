@@ -146,7 +146,7 @@
                                 <Button x:Name="AddFilterButton" DockPanel.Dock="Right" Content="+" Padding="9,4" Click="AddFilter_Click" ToolTip="Szűrő hozzáadása"/>
                                 <ComboBox x:Name="FilterTypePicker" SelectedIndex="0">
                                     <ComboBoxItem Content="Quality"/><ComboBoxItem Content="Threshold"/><ComboBoxItem Content="Orientáció"/>
-                                    <ComboBoxItem Content="Converter"/><ComboBoxItem Content="CutCount"/><ComboBoxItem Content="Window"/><ComboBoxItem Content="Kalibráció (5 pont)"/>
+                                    <ComboBoxItem Content="Converter"/><ComboBoxItem Content="CutCount"/><ComboBoxItem Content="Window"/><ComboBoxItem Content="Calibration / Kalibráció (5 pont)"/>
                                 </ComboBox>
                             </DockPanel>
                             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

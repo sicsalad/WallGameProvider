@@ -171,6 +171,19 @@ public sealed class LidarSonarView : FrameworkElement
             }
             Draw(layer.Previous,FrozenBrush((byte)((layer.Color.R+11)/2),(byte)((layer.Color.G+23)/2),(byte)((layer.Color.B+34)/2)),1.6);
             Draw(layer.Current,brush,2.1);
+            // A célpontok friss méréstől függetlenül megmutatják a kalibráció referenciahelyeit.
+            if (layer.CalibrationTargets is { } targets)
+            {
+                var markerPen=FrozenPen(brush,1.3);
+                foreach (var target in targets)
+                {
+                    if (!double.IsFinite(target.X) || !double.IsFinite(target.Y) || target.X<0 || target.Y<0 || target.X>size.Width || target.Y>size.Height) continue;
+                    var at=new Point(frame.Left+target.X*scale,frame.Top+target.Y*scale);
+                    dc.DrawEllipse(null,markerPen,at,5,5);
+                    dc.DrawLine(markerPen,new Point(at.X-7,at.Y),new Point(at.X+7,at.Y));
+                    dc.DrawLine(markerPen,new Point(at.X,at.Y-7),new Point(at.X,at.Y+7));
+                }
+            }
             dc.Pop();
             DrawText(dc,$"({size.Width:0},{size.Height:0})",new Point(frame.Left,frame.Bottom+2));
         }

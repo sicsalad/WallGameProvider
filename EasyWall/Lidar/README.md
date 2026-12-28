@@ -292,13 +292,13 @@ azonos képarányú felbontásváltást skáláz. Az utolsó aktív Kalibráció
 szűrő a mérvadó. Érvényes, az aktuális kijelzőhöz és vetítési
 eltoláshoz tartozó kalibráció nélkül nincs játék-kattintás.
 
-A Kalibráció kártyáján a fogaskerékkel az öt nyers szög/távolság és
+A Kalibráció (5 pont) a Filterek legördülő listában érhető el. A kártya Setup gombjával az öt nyers szög/távolság és
 az öt pixelcél, a referenciafelbontás, valamint a bekapcsolás
-szerkeszthető. Save után a következő mérés már az új leképezést kapja.
+szerkeszthető. Az Ellenőrzés / élő szonár előnézet az érvényes szerkesztési másolatot ideiglenesen a tényleges láncba teszi, ezért az öt referenciahely és a következő mérés eredménye ellenőrizhető. A játékbemenet szerkesztés alatt szünetel. Hibás módosítás nem cseréli le az utolsó érvényes előnézetet; Cancel visszaállítja az eredeti szűrőt. Save után a következő mérés már az új leképezést kapja, az eredeti pontláthatóság megmarad.
 Az aktív kalibráció külön mentésével a fájl is frissül. A Pontok
 kapcsoló külön aránytartó pixelvásznat nyit a fizikai szonár mellett.
 
-A Threshold kártyáján a **Határgörbe** külön kapcsolható. Folytonos
+A Threshold kártyáján a **Határgörbe (tárolt)** külön kapcsolható, a Setup ablakban is. A szín, Pontok és Határgörbe kapcsolók mérés/hardverparancs közben is használhatók, a tárolt görbe friss pont nélkül is megmarad. Folytonos
 vonallal a 360°-os tárolt távolságok, Collect alatt a tanulás előnézete,
 Active állapotban szaggatva a margin-nal csökkentett határ és a
 minimumtávolság köre látszik. A kapcsoló és a görbe színe a profilban

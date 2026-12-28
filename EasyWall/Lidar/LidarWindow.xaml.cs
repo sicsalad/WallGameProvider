@@ -87,6 +87,7 @@ public partial class LidarWindow : Window
     private bool _changingProfiles;
     private volatile bool _suspendPoints;
     private readonly List<(LidarConfiguredFilter Filter, Wpf.TextBlock Summary)> _filterSummaries = new();
+    private readonly List<Button> _filterEditButtons = new();
     private const string FilterDragFormat = "EasyWall.Lidar.FilterIndex";
     /// <summary>Az élő lista memóriahatára; a teljes érkezésszám ettől függetlenül megmarad.</summary>
     private const int HistoryCapacity = 1_000;
@@ -312,6 +313,8 @@ public partial class LidarWindow : Window
             RefreshFilterCards();
             force=true;
         }
+        // A Setup alatt a kézzel módosított háttérgörbe új mérés nélkül is frissül.
+        if (_editingFilter && chain.Any(f => f is LidarThresholdFilter)) force=true;
         long total, filteredTotal;
         lock (_pointGate)
         {
@@ -379,14 +382,22 @@ public partial class LidarWindow : Window
                     margin=threshold.Margin; minimum=threshold.MinimumDistanceMm; active=threshold.Status==LidarThresholdStatus.Active;
                 });
             Size? projection=null;
+            Point[]? targets=null;
             if (filter is LidarCalibrationFilter calibration)
             {
-                if (calibration.IsReady) projection=new Size(calibration.ReferenceWidth,calibration.ReferenceHeight);
-                else show=false; // Kikapcsolt szűrő nem saját leképezés.
+                calibration.Edit(() =>
+                {
+                    if (calibration.IsReady)
+                    {
+                        projection=new Size(calibration.ReferenceWidth,calibration.ReferenceHeight);
+                        if (show) targets=calibration.Points.Select(p=>new Point(p.ScreenX,p.ScreenY)).ToArray();
+                    }
+                    else show=false; // Kikapcsolt szűrő nem saját leképezés.
+                });
             }
             if (!show && bounds is null && thresholdDistances is null) continue;
             (LidarPoint[] prev,LidarPoint[] curr)=show ? _filterSweeps.Read(chain,i) : ([],[]);
-            result.Add(new LidarSonarLayer($"{i+1}. {filter.Name}",SonarColorOf(filter),show,prev,curr,bounds,thresholdDistances,margin,minimum,active,projection));
+            result.Add(new LidarSonarLayer($"{i+1}. {filter.Name}",SonarColorOf(filter),show,prev,curr,bounds,thresholdDistances,margin,minimum,active,projection,targets));
         }
         return result;
     }
@@ -450,7 +461,10 @@ public partial class LidarWindow : Window
         CommandPanel.IsEnabled = !busy && !_hostOwned;
         bool editable = !busy && (!_hostOwned || _hostEditAllowed);
         ConfigPanel.IsEnabled = editable;
-        FilterCards.IsEnabled = FilterTypePicker.IsEnabled = AddFilterButton.IsEnabled = editable;
+        // A szín, a pontok és a határgörbe csak megjelenítés: scan/parancs közben is állíthatók.
+        FilterCards.IsEnabled = !_closing;
+        FilterTypePicker.IsEnabled = AddFilterButton.IsEnabled = editable;
+        foreach (var button in _filterEditButtons) button.IsEnabled=editable;
         HostSaveCalibrationButton.IsEnabled = editable && _saveHostCalibration is not null;
         HostReloadCalibrationButton.IsEnabled = editable && _reloadHostCalibration is not null;
         CancelCommandButton.IsEnabled = busy;
@@ -637,6 +651,7 @@ public partial class LidarWindow : Window
     {
         FilterCards.Children.Clear();
         _filterSummaries.Clear();
+        _filterEditButtons.Clear();
         var filters = _controller.PointFilters.CurrentSnapshot;
         _cardsChain=filters;
         LidarSonarPresentation.EnsureColors(filters);
@@ -648,13 +663,14 @@ public partial class LidarWindow : Window
             {
                 BorderBrush = new Media.SolidColorBrush(SonarColorOf(filter)), BorderThickness = new Thickness(1.5),
                 CornerRadius = new CornerRadius(5), Padding = new Thickness(5), Margin = new Thickness(0, 3, 0, 3),
-                Background = Brushes.AliceBlue, AllowDrop = CanEditFilters
+                Background = Brushes.AliceBlue, AllowDrop = true
             };
             var row = new Wpf.DockPanel();
             var remove = new Button { IsEnabled = CanEditFilters, Content = "🗑", ToolTip = "Eltávolítás az aktív láncból", Padding = new Thickness(3), Margin = new Thickness(2) };
             Wpf.DockPanel.SetDock(remove, Wpf.Dock.Right); row.Children.Add(remove);
             remove.Click += (_, _) => ChangeFilters(() => _controller.PointFilters.RemoveFilter(filter));
-            var edit = new Button { Content = "⚙", ToolTip = "Szűrő paraméterei", Padding = new Thickness(3), Margin = new Thickness(2) };
+            var edit = new Button { IsEnabled = CanEditFilters, Content = "Setup", ToolTip = "Szűrő paraméterei", Padding = new Thickness(3), Margin = new Thickness(2) };
+            _filterEditButtons.Add(remove); _filterEditButtons.Add(edit);
             Wpf.DockPanel.SetDock(edit, Wpf.Dock.Right); row.Children.Add(edit);
             edit.Click += (_, _) => EditFilter(filter);
             var label = new Wpf.StackPanel();
@@ -716,7 +732,7 @@ public partial class LidarWindow : Window
             sonarOptions.Children.Add(show);
             if (filter is LidarThresholdFilter threshold)
             {
-                var limits=new Wpf.CheckBox { Content="Határgörbe", IsChecked=threshold.ShowSonarBounds,
+                var limits=new Wpf.CheckBox { Content="Határgörbe (tárolt)", IsChecked=threshold.ShowSonarBounds,
                     VerticalAlignment=VerticalAlignment.Center, ToolTip="A tárolt 360°-os háttér és aktív állapotban a margin-nal csökkentett szűrési határ külön rajzolása." };
                 limits.Checked+=(_,_)=> { threshold.Edit(()=>threshold.ShowSonarBounds=true); RenderTick(force:true); };
                 limits.Unchecked+=(_,_)=> { threshold.Edit(()=>threshold.ShowSonarBounds=false); RenderTick(force:true); };
@@ -732,7 +748,7 @@ public partial class LidarWindow : Window
             }
             content.Children.Add(sonarOptions);
             card.Child = content;
-            card.DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(FilterDragFormat) ? System.Windows.DragDropEffects.Move : System.Windows.DragDropEffects.None; e.Handled = true; };
+            card.DragOver += (_, e) => { e.Effects = CanEditFilters && !_editingFilter && e.Data.GetDataPresent(FilterDragFormat) ? System.Windows.DragDropEffects.Move : System.Windows.DragDropEffects.None; e.Handled = true; };
             card.Drop += (_, e) =>
             {
                 if (e.Data.GetData(FilterDragFormat) is int from)
@@ -756,6 +772,20 @@ public partial class LidarWindow : Window
         ChangeFilters(() =>
         {
             var draft = filter.Snapshot();
+            // A kalibráció ellenőrzött másolata a valódi láncon fut az előnézet alatt.
+            // A host tranzakció végig tiltja a játékbemenetet; Cancel visszaállítja az eredetit.
+            if (filter is LidarCalibrationFilter original && draft is LidarCalibrationFilter calibration)
+            {
+                using var session=new LidarCalibrationEditSession(_controller.PointFilters,original);
+                var editor=new LidarFilterEditorWindow(calibration, preview =>
+                {
+                    session.Preview(preview);
+                    ClearFilteredView();
+                }) { Owner=this };
+                if (editor.ShowDialog()!=true) return false;
+                session.Commit(calibration);
+                return true;
+            }
             bool learningPreview = draft is LidarThresholdFilter or LidarConverterFilter;
             if (learningPreview && !_controller.PointFilters.ReplaceFilter(filter,draft)) return false;
             bool accepted=false;
