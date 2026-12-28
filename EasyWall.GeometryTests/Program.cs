@@ -1,3 +1,4 @@
+using System.IO;
 using EasyWall.GameHost;
 
 static void Assert(bool value, string label)
