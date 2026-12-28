@@ -6,8 +6,6 @@
         Background="#101923" Topmost="True">
     <Grid>
         <Canvas x:Name="TargetsCanvas" Background="#101923" SizeChanged="TargetsCanvas_SizeChanged"/>
-        <TextBlock x:Name="ProgressText" Text="Kalibráció" Foreground="White"
-                   FontSize="26" FontWeight="SemiBold" HorizontalAlignment="Center"
-                   VerticalAlignment="Top" Margin="15" IsHitTestVisible="False"/>
+
     </Grid>
 </Window>

@@ -15,13 +15,21 @@ public partial class LidarWindow : Window
     private readonly ILidarController _controller;
     private readonly bool _ownsController;
     private bool _hostOwned;
-    internal bool IsBusy => _activeCommand is not null || _closing;
+    private Func<LidarConfiguredFilter,LidarConfiguredFilter,bool>? _hostFilterEdit;
+    private bool _editingFilter;
+    internal void SetHostFilterEditor(Func<LidarConfiguredFilter,LidarConfiguredFilter,bool>? edit)
+    {
+        _hostFilterEdit=edit;
+        SetBusy(_activeCommand is not null);
+        RefreshFilterCards();
+    }
+    internal bool IsBusy => _activeCommand is not null || _closing || _editingFilter;
     internal void SetHostOwned(bool value)
     {
         _hostOwned = value;
         SetBusy(_activeCommand is not null);
         RefreshFilterCards();
-        Log(value ? "A játékhost használja a közös vezérlőt; a diagnosztika csak megfigyel." : "A közös vezérlő szerkeszthető.");
+        Log(value ? "A játékhost vezérli a hardvert; a szűrők paraméterei normál üzemben szerkeszthetők." : "A közös vezérlő szerkeszthető.");
     }
     internal void RefreshHostFilters() => RefreshFilterCards();
     /// <summary>A mérőszál és az UI közötti rövid pufferzár.</summary>
@@ -337,7 +345,7 @@ public partial class LidarWindow : Window
     {
         CommandPanel.IsEnabled = !busy && !_hostOwned;
         ConfigPanel.IsEnabled = !busy && !_hostOwned;
-        FilterCards.IsEnabled = !busy && !_hostOwned;
+        FilterCards.IsEnabled = !busy && (!_hostOwned || _hostFilterEdit is not null);
         FilterTypePicker.IsEnabled = !busy && !_hostOwned;
         AddFilterButton.IsEnabled = !busy && !_hostOwned;
         CancelCommandButton.IsEnabled = busy;
@@ -515,12 +523,12 @@ public partial class LidarWindow : Window
             {
                 BorderBrush = Brushes.LightSteelBlue, BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(5), Padding = new Thickness(5), Margin = new Thickness(0, 3, 0, 3),
-                Background = Brushes.AliceBlue, AllowDrop = true
+                Background = Brushes.AliceBlue, AllowDrop = !_hostOwned
             };
             var row = new Wpf.DockPanel();
-            var remove = new Button { Content = "🗑", ToolTip = "Eltávolítás az aktív láncból", Padding = new Thickness(3), Margin = new Thickness(2) };
+            var remove = new Button { IsEnabled = !_hostOwned, Content = "🗑", ToolTip = "Eltávolítás az aktív láncból", Padding = new Thickness(3), Margin = new Thickness(2) };
             Wpf.DockPanel.SetDock(remove, Wpf.Dock.Right); row.Children.Add(remove);
-            remove.Click += (_, _) => { _controller.PointFilters.RemoveFilter(filter); RefreshFilterCards(); ClearFilteredView(); };
+            remove.Click += (_, _) => { if (_hostOwned) return; _controller.PointFilters.RemoveFilter(filter); RefreshFilterCards(); ClearFilteredView(); };
             var edit = new Button { Content = "⚙", ToolTip = "Szűrő paraméterei", Padding = new Thickness(3), Margin = new Thickness(2) };
             Wpf.DockPanel.SetDock(edit, Wpf.Dock.Right); row.Children.Add(edit);
             edit.Click += (_, _) => EditFilter(filter);
@@ -531,7 +539,7 @@ public partial class LidarWindow : Window
             header.PreviewMouseLeftButtonUp += (_, _) => dragStart = null;
             header.PreviewMouseMove += (_, e) =>
             {
-                if (dragStart is not Point start || e.LeftButton != MouseButtonState.Pressed) return;
+                if (_hostOwned || dragStart is not Point start || e.LeftButton != MouseButtonState.Pressed) return;
                 Point at = e.GetPosition(header);
                 if (Math.Abs(at.X - start.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(at.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
                 dragStart = null;
@@ -545,7 +553,7 @@ public partial class LidarWindow : Window
             card.DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(FilterDragFormat) ? System.Windows.DragDropEffects.Move : System.Windows.DragDropEffects.None; e.Handled = true; };
             card.Drop += (_, e) =>
             {
-                if (e.Data.GetData(FilterDragFormat) is int from && _controller.PointFilters.MoveFilter(from, currentIndex))
+                if (!_hostOwned && e.Data.GetData(FilterDragFormat) is int from && _controller.PointFilters.MoveFilter(from, currentIndex))
                 { RefreshFilterCards(); ClearFilteredView(); }
                 e.Handled = true;
             };
@@ -557,21 +565,35 @@ public partial class LidarWindow : Window
     /// Cancel esetén az eredeti példányt állítjuk vissza; a többi szűrő állapota megmarad.</summary>
     private void EditFilter(LidarConfiguredFilter filter)
     {
-        var draft = filter.Snapshot();
-        bool learningPreview = draft is LidarThresholdFilter or LidarConverterFilter;
-        if (learningPreview && !_controller.PointFilters.ReplaceFilter(filter, draft)) return;
-        bool accepted = false;
+        if (_editingFilter) return;
+        _editingFilter=true;
         try
         {
-            var window = new LidarFilterEditorWindow(draft) { Owner = this };
-            accepted = window.ShowDialog() == true;
-            if (accepted && !learningPreview) _controller.PointFilters.ReplaceFilter(filter, draft);
+            var draft = filter.Snapshot();
+            if (_hostOwned)
+            {
+                if (_hostFilterEdit is null) return;
+                var editor = new LidarFilterEditorWindow(draft, lockLearningStatus:true) { Owner=this };
+                if (editor.ShowDialog()==true && _hostFilterEdit?.Invoke(filter,draft)!=true)
+                    Log("A host szűrője már nem módosítható. Nyisd meg újra.");
+                return;
+            }
+            bool learningPreview = draft is LidarThresholdFilter or LidarConverterFilter;
+            if (learningPreview && !_controller.PointFilters.ReplaceFilter(filter,draft)) return;
+            bool accepted=false;
+            try
+            {
+                var window=new LidarFilterEditorWindow(draft) { Owner=this };
+                accepted=window.ShowDialog()==true;
+                if (accepted && !learningPreview) _controller.PointFilters.ReplaceFilter(filter,draft);
+            }
+            finally
+            {
+                if (learningPreview && !accepted) _controller.PointFilters.ReplaceFilter(draft,filter);
+            }
         }
-        finally
-        {
-            if (learningPreview && !accepted) _controller.PointFilters.ReplaceFilter(draft, filter);
-            RefreshFilterCards(); ClearFilteredView();
-        }
+        catch (Exception ex) { Log("Szűrő módosítása: "+ex.Message); }
+        finally { _editingFilter=false; RefreshFilterCards(); ClearFilteredView(); }
     }
 
     /// <summary>Szűrőváltozás után az előző konverziós eredményeket ne jelenítsük meg tovább.</summary>

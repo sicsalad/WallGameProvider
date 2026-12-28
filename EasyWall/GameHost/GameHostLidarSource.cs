@@ -27,6 +27,14 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
         _quality = _previousFilters.OfType<LidarQualityFilter>().FirstOrDefault()?.Snapshot() as LidarQualityFilter ?? new();
         var mode = _previousFilters.OfType<LidarThresholdFilter>().FirstOrDefault()?.LearningMode ?? LidarThresholdLearningMode.Median;
         _threshold = new() { LearningMode = mode, Margin = 40, MinimumDistanceMm = 150 };
+        // A kezelőben előre megadott fizikai paramétereket átvesszük, a hátteret
+        // csak mentett, az eszközhöz tartozó kalibrációból vagy új tanításból használjuk.
+        if (_previousFilters.OfType<LidarThresholdFilter>().FirstOrDefault()?.Snapshot() is LidarThresholdFilter threshold)
+        { _threshold = threshold; _threshold.SetStatus(LidarThresholdStatus.Empty); }
+        if (_previousFilters.OfType<LidarOrientationFilter>().FirstOrDefault()?.Snapshot() is LidarOrientationFilter orientation)
+            _orientation = orientation;
+        if (_previousFilters.OfType<LidarWindowFilter>().FirstOrDefault()?.Snapshot() is LidarWindowFilter window)
+            _window = window;
         InstallFilters();
         controller.PointReceived += OnRawPoint;
         controller.FilteredPointReceived += OnFilteredPoint;
@@ -128,7 +136,7 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
         }.ToJson();
     }
     /// <summary>A fizikai szűrőket visszaállítja a port újranyitása nélkül. Idegen eszköz vagy hibás lánc nem alkalmazható.</summary>
-    public LidarScanMode RestoreConfig(string json)
+    public LidarScanMode RestoreConfig(string json, bool requireActiveBackground = true)
     {
         var config = LidarConfig.FromJson(json);
         if (config.Device is not null && !string.Equals(config.Device.SerialNumber, SerialNumber, StringComparison.OrdinalIgnoreCase))
@@ -136,7 +144,7 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
         if (config.Filters.Count != 4 || config.Filters[0] is not LidarQualityFilter quality
             || config.Filters[1] is not LidarThresholdFilter threshold
             || config.Filters[2] is not LidarOrientationFilter orientation || config.Filters[3] is not LidarWindowFilter window
-            || threshold.Status != LidarThresholdStatus.Active || threshold.MeasuredAngleCount == 0)
+            || (requireActiveBackground && (threshold.Status != LidarThresholdStatus.Active || threshold.MeasuredAngleCount == 0)))
             throw new ArgumentException("Érvénytelen játékhost szűrőlánc.");
         lock (_gate)
         {
@@ -144,6 +152,46 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
             InstallFilters();
         }
         return config.ScanMode;
+    }
+    /// <summary>A kezelőben módosított paraméterek a host szűrőláncának
+    /// azonos helyére kerülnek. A host a pontos példányt használja tovább.</summary>
+    public bool ReplaceFilter(LidarConfiguredFilter original, LidarConfiguredFilter replacement)
+    {
+        replacement.Validate();
+        lock (_gate)
+        {
+            if (_disposed) return false;
+            if (ReferenceEquals(original,_quality) && replacement is LidarQualityFilter quality) _quality = quality;
+            else if (ReferenceEquals(original,_threshold) && replacement is LidarThresholdFilter threshold)
+            {
+                // A háttér újratanítása a kalibrációs varázsló feladata; a kezelő
+                // a margin/minimum/minőség és a tanulási mód paramétereit állíthatja.
+                if (threshold.Status != _threshold.Status) throw new InvalidOperationException("A háttér állapotát a kalibrációs varázsló kezeli.");
+                _threshold = threshold;
+            }
+            else if (ReferenceEquals(original,_orientation) && replacement is LidarOrientationFilter orientation) _orientation = orientation;
+            else if (ReferenceEquals(original,_window) && replacement is LidarWindowFilter window) _window = window;
+            else return false;
+            InstallFilters();
+            return true;
+        }
+    }
+    public (int Left,int Right,int Top,int Bottom) GetBoxLimits()
+    {
+        lock (_gate) return (_window.MinimumX,_window.MaximumX,_window.MaximumY,_window.MinimumY);
+    }
+    public (double X,double Y) Orient(double x,double y)
+    {
+        lock (_gate)
+        {
+            if (_orientation.ReverseAngle) y=-y;
+            var (sin,cos)=Math.SinCos(_orientation.AngleOffset*Math.PI/180);
+            return (x*cos-y*sin+_orientation.OffsetX,x*sin+y*cos+_orientation.OffsetY);
+        }
+    }
+    public bool IsWithinBox(double x,double y)
+    {
+        lock (_gate) return x>=_window.MinimumX && x<=_window.MaximumX && y>=_window.MinimumY && y<=_window.MaximumY;
     }
     public LidarPoint[] GetLatestPoints() { lock (_gate) return _points.Reverse().ToArray(); }
     private void OnRawPoint(object? sender, LidarPointEventArgs e)
@@ -166,7 +214,7 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
             var baseline = (double)reference;
             // Megőrizzük a régi téglalap-kilépési távolságot: ha az origó a dobozban van,
             // a keret széle és a tanult háttér közül a közelebbi a hatásos referencia.
-            if (_window.MinimumX <= 0 && _window.MaximumX >= 0 && _window.MinimumY <= 0 && _window.MaximumY >= 0)
+            if (_orientation.OffsetX == 0 && _orientation.OffsetY == 0 && _window.MinimumX <= 0 && _window.MaximumX >= 0 && _window.MinimumY <= 0 && _window.MaximumY >= 0)
             {
                 var cos = p.ConvertedX / p.DistanceMillimeters;
                 var sin = p.ConvertedY / p.DistanceMillimeters;

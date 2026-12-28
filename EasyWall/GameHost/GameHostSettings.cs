@@ -7,6 +7,11 @@ public enum ImageFitMode { Fit, Fill, Stretch }
 public enum ExternalMouseMode { Background = 0, WindowsMouse = 1, NamedPipe = 2 }
 public sealed class GameHostSettings
 {
+    public bool LidarGameClicksEnabled { get; set; } = true;
+    public bool? LidarForceScan { get; set; }
+    public int CalibrationRequiredSamples { get; set; } = 20;
+    public int CalibrationSampleWidthMm { get; set; } = 100;
+    public int CalibrationSampleHeightMm { get; set; } = 100;
     public string LastLidarSerial { get; set; } = "";
     public string LastLidarName { get; set; } = "";
     public string LastLidarPort { get; set; } = "";

@@ -42,6 +42,73 @@ Assert(Near(training.Snapshot().Points[0].X, .07) && Near(training.Snapshot().Po
     "full-screen calibration retains original training positions");
 
 
+var cluster = new CalibrationSampleCluster(100, 100);
+cluster.Add(5000, 5000); // isolated bad measurement
+cluster.Add(-10, 5); cluster.Add(1, 7); cluster.Add(12, 9);
+Assert(cluster.BestCount == 3 && cluster.Average is { } avg && Near(avg.X, 1) && Near(avg.Y, 7),
+    "densest sample rectangle crosses grid boundary and ignores isolated outlier");
+cluster.Add(38, 0); cluster.Add(75, 0);
+Assert(cluster.BestCount >= 4, "every sample is a candidate center, not just the first or last");
+
+var t0 = DateTimeOffset.UnixEpoch;
+var wizard = new CalibrationSession();
+wizard.Begin(1000, 1000, requiredSamples: 3, sampleWidthMm: 100, sampleHeightMm: 100, now:t0);
+Assert(wizard.Stage == CalibrationStage.Background && wizard.Snapshot(t0).SecondsRemaining == 10, "background starts at 10 sec");
+wizard.Observe(30, 1000, t0);
+Assert(wizard.Snapshot(t0).SampleCount == 0 && !wizard.BackgroundElapsed(t0.AddSeconds(9)), "no training samples during background");
+wizard.FinishBackground(true, now:t0.AddSeconds(10));
+Assert(wizard.Stage == CalibrationStage.Countdown && wizard.Snapshot(t0.AddSeconds(10)).SecondsRemaining == 10, "automatic red countdown after background");
+wizard.Observe(30,1000,t0.AddSeconds(11));
+Assert(wizard.Snapshot(t0.AddSeconds(11)).SampleCount==0 && !wizard.ConfirmPoint(t0.AddSeconds(11)), "countdown ignores all samples and confirm");
+wizard.Advance(t0.AddSeconds(20));
+wizard.Observe(30,1000,t0.AddSeconds(20));
+Assert(wizard.Snapshot(t0.AddSeconds(20)).CanConfirm, "manual confirm is possible with one sample");
+wizard.Retry(t0.AddSeconds(21));
+Assert(wizard.Stage==CalibrationStage.Countdown && wizard.Snapshot(t0.AddSeconds(21)).SampleCount==0 &&
+    wizard.Snapshot(t0.AddSeconds(21)).SecondsRemaining==10, "retry clears sample and restarts countdown");
+wizard.Advance(t0.AddSeconds(31));
+wizard.Observe(30,1000,t0.AddSeconds(31)); wizard.Observe(30,1001,t0.AddSeconds(31)); wizard.Observe(30,999,t0.AddSeconds(31));
+Assert(wizard.Stage==CalibrationStage.PointReady && wizard.Snapshot(t0.AddSeconds(31)).SampleCount==3,"yellow threshold reached");
+wizard.Advance(t0.AddSeconds(32));
+Assert(wizard.Stage==CalibrationStage.Countdown && wizard.Snapshot(t0.AddSeconds(32)).Recorded.Count==1, "automatically stores point and starts next");
+wizard.Back(t0.AddSeconds(33));
+Assert(wizard.Stage==CalibrationStage.Countdown && wizard.Snapshot(t0.AddSeconds(33)).Recorded.Count==0,"back remeasures previous point");
+wizard.Back(t0.AddSeconds(34));
+Assert(wizard.Stage==CalibrationStage.Background, "back from first point returns to background");
+wizard.Back(t0.AddSeconds(35)); Assert(!wizard.Active,"back from background cancels");
+wizard.Begin(1000, 1000, now:t0);
+wizard.FinishBackground(false, "insufficient samples",t0.AddSeconds(10));
+Assert(wizard.Stage==CalibrationStage.BackgroundFailed,"insufficient background remains retryable");
+wizard.Retry(t0.AddSeconds(11));
+Assert(wizard.Stage==CalibrationStage.Background && wizard.Snapshot(t0.AddSeconds(11)).SecondsRemaining==10,"failed background retry");
+
+static (float Angle,float Distance) Polar(double x,double y) =>
+    ((float)((Math.Atan2(y,x)*180/Math.PI+360)%360),(float)Math.Sqrt(x*x+y*y));
+var time=t0.AddSeconds(21);
+wizard.FinishBackground(true,now:time);
+(double X,double Y)[] coordinates=[(100,100),(1000,100),(1000,1000),(100,1000),(550,550)];
+foreach (var coord in coordinates)
+{
+    time=time.AddSeconds(10);
+    wizard.Advance(time);
+    var polar=Polar(coord.X,coord.Y);
+    wizard.Observe(polar.Angle,polar.Distance,time);
+    Assert(wizard.ConfirmPoint(time),"one sample accepts point");
+}
+Assert(wizard.Snapshot(time).Completed && wizard.Snapshot(time).CanAccept,"five points reach accepted review");
+wizard.Back(time);
+Assert(wizard.Stage==CalibrationStage.Countdown && wizard.Snapshot(time).Recorded.Count==4,"review back remeasures last point");
+var identical = Enumerable.Range(1,5).Select(i=>new CalibrationMeasurement(i,i*10,i*20,30,1000,1)).ToArray();
+Assert(ProjectionCalibration.TryCreate(identical) is null,"degenerate uncomputable calibration rejected");
+var fallbackPoints=new List<CalibrationMeasurement>();
+// First two identical sensor positions make the homography singular; other distinct non-collinear points still allow affine.
+for(int i=0;i<5;i++)
+{
+    var coord=coordinates[i==1?0:i]; var polar=Polar(coord.X,coord.Y);
+    fallbackPoints.Add(new(i+1,coordinates[i].X,coordinates[i].Y,polar.Angle,polar.Distance,1));
+}
+Assert(ProjectionCalibration.TryCreate(fallbackPoints) is { Mode:"Affin" },"singular projective calibration can fall back to affine");
+
 var fit = ProjectionGeometry.Content(1920, 1080, 1000, 1000, ImageFitMode.Fit);
 Assert(Near(fit.X, 0) && Near(fit.Y, 218.75) && Near(fit.Width, 1000), "Fit letterbox");
 Assert(!ProjectionGeometry.TryTargetToSource(.5, .1, 1920, 1080, 1000, 1000,

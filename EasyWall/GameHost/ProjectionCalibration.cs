@@ -12,30 +12,66 @@ public sealed class ProjectionCalibration
     public bool Mirrored => _x[0] * _y[1] - _x[1] * _y[0] < 0;
     public static ProjectionCalibration? TryCreate(IReadOnlyList<CalibrationMeasurement> points)
     {
-        if (points.Count < 3) return null;
-        var count = points.Count >= 4 ? 4 : 3;
-        var rows = new List<(double[] A, double B)>();
-        for (var i = 0; i < count; i++)
+        if (points.Count < 3 || points.Any(p => !float.IsFinite(p.Angle) || !float.IsFinite(p.Distance)
+            || p.Distance <= 0 || !double.IsFinite(p.ScreenX) || !double.IsFinite(p.ScreenY))) return null;
+        // A négy sarkot leképező homográfia az első választás. Az ötödik ponttal
+        // ellenőrizzük a hibát, de a nagy (véges) hiba önmagában nem tiltja a mentést.
+        if (points.Count >= 4 && TrySolve(points.Take(4).ToArray(), true) is { } projective
+            && IsUsable(projective, points)) return projective;
+
+        // Elfajult négypontos modellnél még lehet érvényes affin leképezés.
+        // Az összes nem kollineáris hármast kipróbáljuk, az összes ponton
+        // legkisebb négyzetes hibát adó, invertálható modellt választjuk.
+        ProjectionCalibration? best = null;
+        var bestError = double.PositiveInfinity;
+        for (int i=0; i<points.Count-2; i++)
+        for (int j=i+1; j<points.Count-1; j++)
+        for (int k=j+1; k<points.Count; k++)
         {
-            var p = points[i];
-            var radians = p.Angle * Math.PI / 180d;
-            var u = p.Distance * Math.Cos(radians);
-            var v = p.Distance * Math.Sin(radians);
-            if (count == 3)
+            var model = TrySolve([points[i],points[j],points[k]],false);
+            if (model is null || !IsUsable(model,points)) continue;
+            var error = points.Sum(p =>
             {
-                rows.Add(([u, v, 1, 0, 0, 0], p.ScreenX));
-                rows.Add(([0, 0, 0, u, v, 1], p.ScreenY));
+                var mapped = model.Transform(p.Angle,p.Distance)!.Value;
+                return Math.Pow(mapped.X-p.ScreenX,2)+Math.Pow(mapped.Y-p.ScreenY,2);
+            });
+            if (double.IsFinite(error) && error < bestError) { best = model; bestError = error; }
+        }
+        return best;
+    }
+    private static bool IsUsable(ProjectionCalibration model, IReadOnlyList<CalibrationMeasurement> points)
+    {
+        var x = model._x; var y = model._y;
+        // A teljes homográfia determinánsa: a projektív számláló és nevező
+        // együtt alkotja a 3×3 mátrixot. Egy szinguláris modell nem képez síkot síkra.
+        var det = model._projective
+            ? x[0]*(y[1]-y[2]*y[4])-x[1]*(y[0]-y[2]*y[3])+x[2]*(y[0]*y[4]-y[1]*y[3])
+            : x[0]*y[1]-x[1]*y[0];
+        return double.IsFinite(det) && Math.Abs(det)>1e-12
+            && points.All(p => model.Transform(p.Angle,p.Distance) is not null);
+    }
+    private static ProjectionCalibration? TrySolve(IReadOnlyList<CalibrationMeasurement> points, bool projective)
+    {
+        var rows = new List<(double[] A, double B)>();
+        foreach (var p in points)
+        {
+            var radians=p.Angle*Math.PI/180d;
+            var u=p.Distance*Math.Cos(radians); var v=p.Distance*Math.Sin(radians);
+            if (projective)
+            {
+                rows.Add(([u,v,1,0,0,0,-p.ScreenX*u,-p.ScreenX*v],p.ScreenX));
+                rows.Add(([0,0,0,u,v,1,-p.ScreenY*u,-p.ScreenY*v],p.ScreenY));
             }
             else
             {
-                rows.Add(([u, v, 1, 0, 0, 0, -p.ScreenX * u, -p.ScreenX * v], p.ScreenX));
-                rows.Add(([0, 0, 0, u, v, 1, -p.ScreenY * u, -p.ScreenY * v], p.ScreenY));
+                rows.Add(([u,v,1,0,0,0],p.ScreenX));
+                rows.Add(([0,0,0,u,v,1],p.ScreenY));
             }
         }
         try
         {
-            var solved = Solve(rows);
-            return new ProjectionCalibration(solved[..3], solved[3..], count == 4);
+            var solved=Solve(rows);
+            return solved.All(double.IsFinite) ? new ProjectionCalibration(solved[..3],solved[3..],projective) : null;
         }
         catch (InvalidOperationException) { return null; }
     }

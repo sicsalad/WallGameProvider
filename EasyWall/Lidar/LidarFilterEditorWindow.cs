@@ -11,6 +11,7 @@ namespace EasyWall.Lidar;
 public sealed class LidarFilterEditorWindow : Window
 {
     private readonly LidarConfiguredFilter _filter;
+    private readonly bool _lockLearningStatus;
     private readonly Wpf.StackPanel _fields = new() { Margin = new Thickness(14) };
     private readonly Wpf.TextBlock _live = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DarkSlateGray, Margin = new Thickness(0, 8, 0, 8) };
     private readonly Wpf.TextBlock _error = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Firebrick, Margin = new Thickness(0, 6, 0, 0) };
@@ -18,9 +19,9 @@ public sealed class LidarFilterEditorWindow : Window
     private Action _apply = () => { };
     private Action? _refreshExtra;
 
-    public LidarFilterEditorWindow(LidarConfiguredFilter filter)
+    public LidarFilterEditorWindow(LidarConfiguredFilter filter, bool lockLearningStatus = false)
     {
-        _filter = filter;
+        _filter = filter; _lockLearningStatus = lockLearningStatus;
         Title = $"{filter.Name} – konfiguráció";
         Width = 560; Height = 650; MinWidth = 390; MinHeight = 340;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -198,7 +199,8 @@ public sealed class LidarFilterEditorWindow : Window
             f.Margin = Int(margin, "Margin", 0, int.MaxValue);
             f.MinimumDistanceMm = Int(minDistance, "Minimum távolság", 0, int.MaxValue);
         };
-        Status(f.Status, f.SetStatus);
+        if (_lockLearningStatus) Note("A játékhost háttértanulását a kalibrációs varázsló kezeli; itt a szűrő paraméterei módosíthatók.");
+        else Status(f.Status, f.SetStatus);
         Label("Háttértávolságok (fok: mm, * = interpolált)");
         var data = new Wpf.TextBox { IsReadOnly = true, Height = 160, VerticalScrollBarVisibility = Wpf.ScrollBarVisibility.Auto, TextWrapping = TextWrapping.Wrap, FontFamily = new System.Windows.Media.FontFamily("Consolas") };
         _fields.Children.Add(data);
