@@ -2113,11 +2113,22 @@ public partial class GameHostWindow : Window
         RenderWizard();
     }
 
+    private void StartRefinementLearning()
+    {
+        try
+        {
+            if(_lidar is null || !_lidar.HasThreshold) throw new InvalidOperationException("Az új tájolás utáni háttértanuláshoz Threshold szükséges.");
+            _lidar.StartLearning();
+        }
+        catch(Exception ex) { _calibration.FinishBackground(false,ex.Message); }
+        RenderWizard();
+    }
+
     private void PauseWizard()
     {
         if (!_calibration.Pause()) return;
         // A varázsló automatikus háttértanulása sem folytatódhat a szünet alatt.
-        if (_calibration.Stage==CalibrationStage.Background)
+        if (_calibration.Stage is CalibrationStage.Background or CalibrationStage.RefineBackground)
         {
             try { _lidar?.PauseBackgroundLearning(); }
             catch (Exception ex) { LidarStatus.Text="Háttértanulás szüneteltetése: "+ex.Message; }
@@ -2140,6 +2151,7 @@ public partial class GameHostWindow : Window
         bool useExisting=!_lidar.HasThreshold || (_wizardFiltersChanged && _lidar.HasActiveBackground);
         _calibration.Resume(useExisting);
         if (_calibration.Stage==CalibrationStage.Background) StartWizardBackground();
+        else if(_calibration.Stage==CalibrationStage.RefineBackground) StartRefinementLearning();
         _projectionCalibration?.Show();
         RenderWizard();
     }
@@ -2149,6 +2161,7 @@ public partial class GameHostWindow : Window
         if (!_calibration.Active || _calibration.Paused) return;
         _calibration.Retry();
         if (_calibration.Stage==CalibrationStage.Background) StartWizardBackground();
+        else if(_calibration.Stage==CalibrationStage.RefineBackground) StartRefinementLearning();
         else RenderWizard();
     }
     private void BackCalibration_Click(object sender,RoutedEventArgs e)
@@ -2181,7 +2194,7 @@ public partial class GameHostWindow : Window
             }
             catch (Exception ex) { _calibration.FinishBackground(false,ex.Message); }
         }
-        _calibration.Advance();
+        _calibration.Advance(backgroundInputAvailable:_lidar.HasActiveBackground && _lidar.HasRecentRawData && !_lidar.IsLearning);
         if(_calibration.Stage==CalibrationStage.BoundaryReview && _calibration.Boundary is { } boundary)
         {
             try
@@ -2190,6 +2203,7 @@ public partial class GameHostWindow : Window
                 _wizardBoundarySummary=$"Tájolás: {computed.Angle:0.0}° · tükrözés: {(computed.Mirrored?"igen":"nem")} · Window: X {computed.Left}…{computed.Right}, Y {computed.Top}…{computed.Bottom} mm";
                 _lidarControllerWindow?.RefreshHostFilters();
                 _calibration.CompleteBoundary(true);
+                StartRefinementLearning();
             }
             catch(Exception ex) { _calibration.CompleteBoundary(false,ex.Message); }
         }
@@ -2353,7 +2367,7 @@ public partial class GameHostWindow : Window
             bool oriented=_calibration.Boundary is not null || _lidar.ApplyAutomaticOrientation(snap.Recorded);
             _lidar.InstallCalibration(snap.Recorded.ToArray(),_settings.ProjectionWidth,_settings.ProjectionHeight,
                 _settings.TargetDisplayId,_settings.ProjectionOffsetX,_settings.ProjectionOffsetY,
-                (DisplayCombo.SelectedItem as DisplayProfile)?.OrientationDegrees);
+                (DisplayCombo.SelectedItem as DisplayProfile)?.OrientationDegrees,refreshAll:_calibration.Boundary is not null);
             var limits=_lidar.GetBoxLimits();
             var saved=_calibration.Save(_lidar.SerialNumber,_settings.TargetDisplayId,_lidar.GetLearnedDistances(),
                 leftLimit:limits.Left,rightLimit:limits.Right,topLimit:limits.Top,bottomLimit:limits.Bottom,

@@ -14,6 +14,8 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
     private readonly ILidarPointFilter[] _previousFilters;
     private volatile bool _disposed;
     private volatile bool _calibrationSampling;
+    private long _lastRawTick=-1;
+    public bool HasRecentRawData { get { long tick=Interlocked.Read(ref _lastRawTick); return tick>=0 && Environment.TickCount64-tick<=750; } }
     public event EventHandler<LidarForegroundEventArgs>? DeviationDetected;
 
     public GameHostLidarSource(ILidarController controller, LidarInfo device)
@@ -56,9 +58,10 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
     public LidarCalibrationFilter? ActiveCalibration => _controller.PointFilters.CurrentSnapshot.OfType<LidarCalibrationFilter>().LastOrDefault(f=>f.Enabled);
     public bool HasCalibrationFilter => _controller.PointFilters.CurrentSnapshot.Any(f=>f is LidarCalibrationFilter);
 
-    public void InstallCalibration(CalibrationMeasurement[] points,int width,int height,string displayId,int offsetX,int offsetY,int? displayOrientation=null)
+    public void InstallCalibration(CalibrationMeasurement[] points,int width,int height,string displayId,int offsetX,int offsetY,int? displayOrientation=null,bool refreshAll=false)
     {
-        var old = _controller.PointFilters.CurrentSnapshot.OfType<LidarCalibrationFilter>().LastOrDefault();
+        var chain=_controller.PointFilters.CurrentSnapshot;
+        var old = chain.OfType<LidarCalibrationFilter>().LastOrDefault();
         var filter = new LidarCalibrationFilter
         {
             Points=points, Enabled=true, ReferenceWidth=width, ReferenceHeight=height,
@@ -67,6 +70,17 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
         };
         filter.Validate();
         if (old is null) _controller.PointFilters.AddFilter(filter);
+        else if(refreshAll)
+        {
+            _controller.PointFilters.SetFilters(chain.Select(f=>
+            {
+                if(ReferenceEquals(f,old)) return filter;
+                if(f is not LidarCalibrationFilter previous) return f;
+                var copy=(LidarCalibrationFilter)filter.Snapshot();
+                copy.Enabled=false; copy.SonarColor=previous.SonarColor; copy.ShowSonarPoints=previous.ShowSonarPoints;
+                return copy;
+            }));
+        }
         else _controller.PointFilters.ReplaceFilter(old,filter);
     }
 
@@ -246,47 +260,58 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
             inferred.OffsetX=oldOrientation.OffsetX; inferred.OffsetY=oldOrientation.OffsetY;
             inferred.SonarColor=oldOrientation.SonarColor; inferred.ShowSonarPoints=oldOrientation.ShowSonarPoints;
         }
-        var model=ProjectionCalibration.TryCreate(boundary.Corners)
-            ?? throw new InvalidOperationException("Nem számítható a vetítés kerülete.");
-        var rect=boundary.VisibleLocal;
-        var physical=new List<(double X,double Y)>();
-        foreach(var corner in new[]{((double)rect.X,(double)rect.Y),((double)rect.X+rect.Width,(double)rect.Y),
-            ((double)rect.X+rect.Width,(double)rect.Y+rect.Height),((double)rect.X,(double)rect.Y+rect.Height)})
-        {
-            if(model.Inverse(corner.Item1,corner.Item2) is not { } raw)
-                throw new InvalidOperationException("A kép tényleges sarka nem számítható; mérd újra a kerületet.");
-            var rad=raw.Angle*Math.PI/180;
-            physical.Add(inferred.Transform(raw.Distance*Math.Cos(rad),raw.Distance*Math.Sin(rad)));
-        }
+        // Use the fitted full-screen corners and every rough observation; avoid
+        // making a projective extrapolation from deliberately imprecise points.
+        var fitted=boundary.Corners.Select(p=>CalibrationBoundary.XY(p)).Select(p=>inferred.Transform(p.X,p.Y)).ToArray();
+        var physical=fitted.Concat(boundary.Trace.Select(p=>CalibrationBoundary.XY(p)).Select(p=>inferred.Transform(p.X,p.Y))).ToArray();
         double minX=physical.Min(p=>p.X),maxX=physical.Max(p=>p.X),minY=physical.Min(p=>p.Y),maxY=physical.Max(p=>p.Y);
-        if(new[]{minX,maxX,minY,maxY}.Any(v=>!double.IsFinite(v)||v<LidarWindowFilter.MinimumLimit||v>LidarWindowFilter.MaximumLimit))
-            throw new InvalidOperationException("A számított kép kívül esik a fizikai szűrő ±12000 mm tartományán.");
-        const int padding=150; // conservative margin for fingertip/ball and rough perimeter measurement
-        var oldWindow=chain.OfType<LidarWindowFilter>().FirstOrDefault();
-        var window=oldWindow is null?new LidarWindowFilter():(LidarWindowFilter)oldWindow.Snapshot();
-        window.MinimumX=Math.Max(LidarWindowFilter.MinimumLimit,(int)Math.Floor(minX)-padding);
-        window.MaximumX=Math.Min(LidarWindowFilter.MaximumLimit,(int)Math.Ceiling(maxX)+padding);
-        window.MinimumY=Math.Max(LidarWindowFilter.MinimumLimit,(int)Math.Floor(minY)-padding);
-        window.MaximumY=Math.Min(LidarWindowFilter.MaximumLimit,(int)Math.Ceiling(maxY)+padding);
-        window.ShowSonarBounds=true;
-        window.Validate();
+        if(new[]{minX,maxX,minY,maxY}.Any(v=>!double.IsFinite(v)) || minX>LidarWindowFilter.MaximumLimit ||
+            maxX<LidarWindowFilter.MinimumLimit || minY>LidarWindowFilter.MaximumLimit || maxY<LidarWindowFilter.MinimumLimit)
+            throw new InvalidOperationException("A számított kép nem ábrázolható a fizikai szűrő ±12000 mm tartományában.");
+        int padding=(int)Math.Clamp(Math.Ceiling(Math.Max(maxX-minX,maxY-minY)*.10),250,1200);
+        int left=(int)Math.Clamp(Math.Floor(minX)-padding,LidarWindowFilter.MinimumLimit,LidarWindowFilter.MaximumLimit);
+        int right=(int)Math.Clamp(Math.Ceiling(maxX)+padding,LidarWindowFilter.MinimumLimit,LidarWindowFilter.MaximumLimit);
+        int top=(int)Math.Clamp(Math.Floor(minY)-padding,LidarWindowFilter.MinimumLimit,LidarWindowFilter.MaximumLimit);
+        int bottom=(int)Math.Clamp(Math.Ceiling(maxY)+padding,LidarWindowFilter.MinimumLimit,LidarWindowFilter.MaximumLimit);
+
         var next=new List<ILidarPointFilter>();
         next.AddRange(chain.OfType<LidarQualityFilter>());
         next.Add(inferred);
         next.AddRange(chain.OfType<LidarThresholdFilter>());
-        next.Add(window);
-        foreach(var filter in chain.Where(f=>f is not (LidarQualityFilter or LidarOrientationFilter or LidarThresholdFilter)
-            && !ReferenceEquals(f,oldWindow)))
+        // All Window filters work in the same oriented physical millimetre space,
+        // before any Converter changes units. Preserve presentation settings.
+        var windows=chain.OfType<LidarWindowFilter>().ToArray();
+        if(windows.Length==0) windows=[new LidarWindowFilter()];
+        foreach(var oldWindow in windows)
+        {
+            var window=(LidarWindowFilter)oldWindow.Snapshot();
+            window.MinimumX=left; window.MaximumX=right; window.MinimumY=top; window.MaximumY=bottom;
+            window.ShowSonarBounds=true; window.Validate();
+            next.Add(window);
+        }
+        // The fitted physical edges are the new Converter reference measurements.
+        // Keep configured output ranges (also reversed ranges); a subsequent Converter
+        // is calibrated in the coordinate space produced by the preceding one.
+        double x1=fitted.Min(p=>p.X),x2=fitted.Max(p=>p.X),y1=fitted.Min(p=>p.Y),y2=fitted.Max(p=>p.Y);
+        foreach(var filter in chain.Where(f=>f is not (LidarQualityFilter or LidarOrientationFilter or LidarThresholdFilter or LidarWindowFilter)))
         {
             if(filter is LidarConfiguredFilter configured)
             {
                 var copy=configured.Snapshot();
                 switch(copy)
                 {
-                    case LidarConverterFilter converter: converter.SetStatus(LidarConverterStatus.Empty); break;
-                    case LidarWindowFilter extra:
-                        extra.MinimumX=extra.MinimumY=LidarWindowFilter.MinimumLimit;
-                        extra.MaximumX=extra.MaximumY=LidarWindowFilter.MaximumLimit; break;
+                    case LidarConverterFilter converter:
+                        converter.SetStatus(LidarConverterStatus.Empty);
+                        converter.LearnedX1=x1; converter.LearnedX2=x2;
+                        converter.LearnedY1=y1; converter.LearnedY2=y2;
+                        converter.SamplesX1.Enqueue(x1); converter.SamplesX2.Enqueue(x2);
+                        converter.SamplesY1.Enqueue(y1); converter.SamplesY2.Enqueue(y2);
+                        converter.CountX1=converter.CountX2=converter.CountY1=converter.CountY2=1;
+                        converter.SetStatus(LidarConverterStatus.Active);
+                        // Preserve axis direction for the next converter.
+                        x1=Math.Min(converter.RefX1,converter.RefX2); x2=Math.Max(converter.RefX1,converter.RefX2);
+                        y1=Math.Min(converter.RefY1,converter.RefY2); y2=Math.Max(converter.RefY1,converter.RefY2);
+                        break;
                     case LidarCalibrationFilter calibration:
                         calibration.Enabled=false; calibration.Points=[]; calibration.DisplayId=null; calibration.DisplayOrientationDegrees=null; break;
                 }
@@ -296,7 +321,7 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
         }
         // All changes occur together while the wizard owns the input. No second hardware connection.
         _controller.PointFilters.SetFilters(next);
-        return (window.MinimumX,window.MaximumX,window.MinimumY,window.MaximumY,inferred.AngleOffset,inferred.MirrorY);
+        return (left,right,top,bottom,inferred.AngleOffset,inferred.MirrorY);
     }
     public LidarPoint[] GetLatestPoints() { lock (_gate) return _points.Reverse().ToArray(); }
     private void OnRawPoint(object? sender, LidarPointEventArgs e)
@@ -304,6 +329,7 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
         lock (_gate)
         {
             if (_disposed) return;
+            Interlocked.Exchange(ref _lastRawTick,Environment.TickCount64);
             if (_points.Count >= 1200) _points.Dequeue();
             _points.Enqueue(e.Point);
         }

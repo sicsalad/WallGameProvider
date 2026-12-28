@@ -418,18 +418,22 @@ A LiDAR tényleges áthelyezését a szenzor nem jelzi automatikusan; ilyenkor h
 ### Vezetett kerületbejárás (az ötpontos mérés előtt)
 
 A **Kerületbejárás / automatikus tájolás és határ** jelölőnégyzet alapból be van kapcsolva.
-A 10 másodperces háttértanulás után a bal felső saroktól az óramutató irányában kövesd a jelzett
-képkerületet. Állj meg röviden minden kék ponton, amíg sárgára/zöldre vált (négy sarok, négy
-élközép, végül visszatérés a kezdőponthoz). Nem szükséges minden pontnál billentyűt nyomni.
-A szakaszellenőrzés kiszűri a nyitott, keresztbe futó és hibás közbenső pontokat; az **Újra**
-gombbal ismételhető. Sikeres méréskor a négy sarokból kiszámított Orientáció és a látható
-vetített terület extrapolált fizikai határa (150 mm biztonsági ráhagyással) a tényleges lánc
-szűrőibe kerül, majd automatikusan indul az öt pontos precíz kalibráció.
+A 10 másodperces háttértanulás után 2 másodpercig nem szabad pontnak érkeznie a Threshold
+után, miközben a nyers szkennelés folytatódik. Csak ekkor indul a kerületbejárás.
+A bal felső saroktól az óramutató irányában érintsd meg a kilenc jelzett pontot (négy sarok,
+négy élközép, végül visszatérés a kezdőponthoz). Már az első érvényes szűrt minta rögzül;
+nem kell pontosan célozni, kitartani a kezet vagy több mintát gyűjteni. Minden érintés után
+vedd el a kezed a mérési síkból a következő pont aktiválásához (350 ms üres mérés).
 
-A Threshold a frissen megtanult háttér nyers poláris határértékeit megtartja. A vetítés kerülete
-nem azonos a fizikai háttérrel: a téglalap alakú fizikai határokat a külön Window szűrő tárolja.
-A vezetett kalibráció a Quality/Threshold utáni pontokat használja, ezért a CutCount és a játék
-régi térbeli szűrői nem akadályozzák a kalibrációs pontgyűjtést. A játékban a teljes lánc ismét
-érvényesül. A végső pixel-leképezéshez továbbra is az öt pontos kalibráció szükséges.
+Mind a kilenc minta alapján egy közelítő affin becslés adja az Orientációt és a teljes
+látható vetítés fizikai határait. A középpontok és a zárópont pontatlansága önmagában
+nem hiba. Csak akkor kell újramérni, ha a tájolás a teljes méréssorból nem számítható.
+Minden Window a tényleges mért és becsült területet kapja 10%, legalább 250 mm ráhagyással
+(legfeljebb 1200 mm); a Converter szűrők bemeneti referenciái is új értéket kapnak.
+A Quality beállításai és a CutCount paraméterei megmaradnak, az utóbbi régi találati
+állapota törlődik. A nyers poláris Threshold újra 10 másodpercet tanul az új tájolással,
+ezután ismét 2 másodperc üres háttér szükséges. A végleges kalibrációt a precíz ötpontos
+mérés és mentés tölti be. A vezetett kalibráció a Quality/Threshold utáni pontokat használja;
+játék közben a teljes lánc ismét érvényesül.
 A funkció egy Thresholdot és legfeljebb egy, automatikus Orientációt igényel; a jelölőnégyzet
 kikapcsolásával az előző, közvetlen ötpontos módszer használható.

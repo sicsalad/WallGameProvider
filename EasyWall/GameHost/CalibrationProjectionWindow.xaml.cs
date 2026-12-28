@@ -69,7 +69,7 @@ public partial class CalibrationProjectionWindow : Window
             TargetsCanvas.Children.Add(label);
         }
 
-        if (snap.Stage is CalibrationStage.Background or CalibrationStage.BackgroundFailed)
+        if (snap.Stage is CalibrationStage.Background or CalibrationStage.BackgroundFailed or CalibrationStage.RefineBackground or CalibrationStage.RefineBackgroundFailed or CalibrationStage.RefineClear)
         {
             PutLabel(snap.Stage==CalibrationStage.Background ? $"Háttértanulás – {snap.SecondsRemaining} mp\nNe érj a falhoz!" : snap.Description,
                 visibleLeft+visibleWidth/2,visibleTop+visibleHeight/2,Math.Min(40,Math.Max(16,visibleWidth/15)),Brushes.White,true);
@@ -105,13 +105,12 @@ public partial class CalibrationProjectionWindow : Window
                 TargetsCanvas.Children.Add(dot);
                 if(active) PutLabel($"{point.Number}/9 · {point.Label}",nodes[i].X,nodes[i].Y+26,18,color,true);
             }
-            string instruction=snap.Stage==CalibrationStage.BoundaryFailed?snap.Description:
-                snap.Stage==CalibrationStage.BoundaryReview?snap.Description:
-                $"Kerületbejárás · {currentBoundary?.Number}/9\nKövesd a vonalat az óramutató irányában.\nÁllj meg röviden a világító ponton!"+
-                (snap.Stage==CalibrationStage.BoundaryCountdown?$"\nKészülj fel: {snap.SecondsRemaining} mp":
-                    snap.Stage==CalibrationStage.BoundaryReady?"\nPont rögzítve!":
-                    $"\n{snap.SampleCount}/{snap.RequiredSamples} jó minta · Threshold után: {snap.TotalSamples}"+
-                    (snap.TotalSamples==0?"\nMég nem érkezett szűrt pont.":""));
+            string instruction=snap.Stage switch
+            {
+                CalibrationStage.BoundaryFailed or CalibrationStage.BoundaryReview or CalibrationStage.BoundaryCountdown => snap.Description,
+                CalibrationStage.BoundaryReady => $"Kerületbejárás · {currentBoundary?.Number}/9\nPont rögzítve! Vedd el a kezed.",
+                _ => $"Kerületbejárás · {currentBoundary?.Number}/9\nÉrintsd meg a világító pontot!\nEgyetlen mérés elég; a pontos hely most nem lényeges."
+            };
             PutLabel(instruction,visibleLeft+visibleWidth/2,visibleTop+visibleHeight/2,
                 Math.Min(30,Math.Max(14,visibleWidth/25)),snap.Stage==CalibrationStage.BoundaryFailed?Brushes.OrangeRed:Brushes.White,true);
             PutLabel("R: újra  •  Backspace: vissza  •  Enter: pont rögzítése  •  Esc: megszakítás",

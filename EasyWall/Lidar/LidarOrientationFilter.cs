@@ -55,7 +55,7 @@ public sealed class LidarOrientationFilter : LidarConfiguredFilter
         if (points.Count<4) return null;
         var corners=points.Take(4).OrderBy(p=>p.Number).ToArray();
         if (!corners.Select(p=>p.Number).SequenceEqual(new[]{1,2,3,4}) ||
-            corners.Any(p=>!float.IsFinite(p.Angle)||!float.IsFinite(p.Distance)||p.Distance<=0)) return null;
+            corners.Any(p=>!float.IsFinite(p.Angle)||!float.IsFinite(p.Distance)||p.Distance<0)) return null;
         var xy=corners.Select(p=>
         {
             var (sin,cos)=Math.SinCos(p.Angle*Math.PI/180);

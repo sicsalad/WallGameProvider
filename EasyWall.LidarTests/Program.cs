@@ -679,7 +679,10 @@ await using (var calibrationController=new LidarController(new FakeTransport()))
     guidedThreshold.SetReference(0,2500);
     guidedThreshold.SetStatus(LidarThresholdStatus.Active);
     var guideCut=new LidarCutCountFilter{MaxDistance=10000,MaxTimeDiff=1000};
-    calibrationController.PointFilters.SetFilters([new LidarQualityFilter{Minimum=10},guidedThreshold,guideCut]);
+    var oldGuideWindow=new LidarWindowFilter{MinimumX=100,MaximumX=200,MinimumY=100,MaximumY=200};
+    var oldGuideWindow2=new LidarWindowFilter{MinimumX=50,MaximumX=80,MinimumY=50,MaximumY=80};
+    var guideConverter=new LidarConverterFilter{RefX1=20,RefX2=2020,RefY1=10,RefY2=1010};
+    calibrationController.PointFilters.SetFilters([new LidarQualityFilter{Minimum=10},guidedThreshold,oldGuideWindow,guideConverter,oldGuideWindow2,guideCut]);
     CalibrationMeasurement[] perimeterRefs=[
         Reference(1,-1940,1170,60,30),Reference(2,-1000,1170,1000,30),Reference(3,-60,1170,1940,30),
         Reference(4,-60,700,1940,500),Reference(5,-60,230,1940,970),Reference(6,-1000,230,1000,970),
@@ -692,6 +695,14 @@ await using (var calibrationController=new LidarController(new FakeTransport()))
         && calibrationController.PointFilters.Filters[2] is LidarThresholdFilter kept && ReferenceEquals(kept,guidedThreshold)
         && calibrationController.PointFilters.Filters[3] is LidarWindowFilter {ShowSonarBounds:true},
         "A kerület határa/tájolása vagy a változatlan nyers Threshold hibás.");
+    var guidedWindows=calibrationController.PointFilters.Filters.OfType<LidarWindowFilter>().ToArray();
+    Check(guidedWindows.Length==2 && guidedWindows.All(w=>w.MinimumX==geometry.Left && w.MaximumX==geometry.Right && w.MinimumY==geometry.Top && w.MaximumY==geometry.Bottom),
+        "Minden Window az új fizikai koordinátarendszerben kap határt.");
+    var newGuideConverter=calibrationController.PointFilters.Filters.OfType<LidarConverterFilter>().Single();
+    Check(newGuideConverter.Status==LidarConverterStatus.Active && newGuideConverter.LearnedX1 is double gx1 && Math.Abs(gx1+2000)<.1
+        && newGuideConverter.LearnedX2 is double gx2 && Math.Abs(gx2)<.1
+        && newGuideConverter.RefX1==20 && newGuideConverter.RefX2==2020,"A Converter nincs automatikusan újratanítva.");
+
     int guideHits=0;
     calibrationHost.DeviationDetected+=(_,_)=>guideHits++;
     calibrationHost.SetCalibrationSampling(true);
