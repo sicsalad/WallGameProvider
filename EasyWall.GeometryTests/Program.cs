@@ -88,10 +88,19 @@ for(int i=0;i<9;i++)
         boundaryWizard.Observe(previous.Angle,previous.Distance,boundaryTime);
         Assert(boundaryWizard.Snapshot(boundaryTime).SampleCount==0,"previous checkpoint does not auto-trigger next one");
     }
+    // Two distant foreground outliers and a 35 mm variation on the hand
+    // must not repeatedly restart collection at the actual checkpoint.
     boundaryWizard.Observe(angle,distance,boundaryTime);
-    boundaryWizard.Observe(angle,distance,boundaryTime.AddMilliseconds(250));
+    boundaryWizard.Observe(10,7000,boundaryTime.AddMilliseconds(100));
+    double jitterX=px+35,jitterY=py;
+    float jitterAngle=(float)((Math.Atan2(jitterY,jitterX)*180/Math.PI+360)%360);
+    float jitterDistance=(float)Math.Sqrt(jitterX*jitterX+jitterY*jitterY);
+    boundaryWizard.Observe(jitterAngle,jitterDistance,boundaryTime.AddMilliseconds(250));
+    boundaryWizard.Observe(180,7000,boundaryTime.AddMilliseconds(350));
     boundaryWizard.Observe(angle,distance,boundaryTime.AddMilliseconds(500));
-    Assert(boundaryWizard.Stage==CalibrationStage.BoundaryReady,"held checkpoint accepted");
+    Assert(boundaryWizard.Stage==CalibrationStage.BoundaryReady,"held checkpoint accepted despite foreground outliers");
+    var progress=boundaryWizard.Snapshot(boundaryTime.AddMilliseconds(500));
+    Assert(progress.SampleCount==3 && progress.TotalSamples>=5,"boundary diagnostics count threshold input separately from the touch");
     boundaryTime=boundaryTime.AddMilliseconds(900);
     boundaryWizard.Advance(boundaryTime);
 }
@@ -106,6 +115,20 @@ Assert(boundaryWizard.Stage==CalibrationStage.Countdown && boundaryWizard.Snapsh
     && boundaryWizard.Snapshot(boundaryTime).Recorded.Count==0,"fine calibration begins only after applying bounds");
 boundaryWizard.Back(boundaryTime);
 Assert(boundaryWizard.Stage==CalibrationStage.Background && boundaryWizard.Boundary is null,"back clears perimeter and returns to fresh background");
+// A disappearing touch must not be accumulated indefinitely; a new hold is required.
+var interruptedBoundary=new CalibrationSession();
+var interruptedTime=DateTimeOffset.UnixEpoch;
+interruptedBoundary.Begin(1000,800,requiredSamples:3,now:interruptedTime,traceBoundary:true);
+interruptedBoundary.FinishBackground(true,now:interruptedTime.AddSeconds(10));
+interruptedTime=interruptedTime.AddSeconds(13);
+interruptedBoundary.Advance(interruptedTime);
+Assert(interruptedBoundary.Snapshot(interruptedTime).Description.Contains("nincs Threshold utáni pont"),"no input diagnostic");
+interruptedBoundary.Observe(90,1000,interruptedTime);
+interruptedBoundary.Observe(90,1000,interruptedTime.AddMilliseconds(100));
+interruptedBoundary.Advance(interruptedTime.AddSeconds(2));
+Assert(interruptedBoundary.Snapshot(interruptedTime.AddSeconds(2)).SampleCount==0 && !interruptedBoundary.ConfirmPoint(interruptedTime.AddSeconds(2)),"stale checkpoint samples expire");
+interruptedBoundary.Observe(90,1000,interruptedTime.AddSeconds(2));
+Assert(interruptedBoundary.Stage==CalibrationStage.BoundaryCollecting && interruptedBoundary.Snapshot(interruptedTime.AddSeconds(2)).SampleCount==1,"new hold starts fresh after a gap");
 var training = new CalibrationSession();
 training.Begin(2000, 1200, new PixelRect(40, 60, 1920, 1080));
 var targets = training.Snapshot().Points;

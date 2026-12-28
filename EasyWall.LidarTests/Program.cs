@@ -679,7 +679,7 @@ await using (var calibrationController=new LidarController(new FakeTransport()))
     guidedThreshold.SetReference(0,2500);
     guidedThreshold.SetStatus(LidarThresholdStatus.Active);
     var guideCut=new LidarCutCountFilter{MaxDistance=10000,MaxTimeDiff=1000};
-    calibrationController.PointFilters.SetFilters([new LidarQualityFilter(),guidedThreshold,guideCut]);
+    calibrationController.PointFilters.SetFilters([new LidarQualityFilter{Minimum=10},guidedThreshold,guideCut]);
     CalibrationMeasurement[] perimeterRefs=[
         Reference(1,-1940,1170,60,30),Reference(2,-1000,1170,1000,30),Reference(3,-60,1170,1940,30),
         Reference(4,-60,700,1940,500),Reference(5,-60,230,1940,970),Reference(6,-1000,230,1000,970),
@@ -699,6 +699,9 @@ await using (var calibrationController=new LidarController(new FakeTransport()))
     calibrationController.PointFilters.Process(calibrationController,guideSample);
     calibrationController.PointFilters.Process(calibrationController,guideSample);
     Check(guideHits==2,"A vezetett kalibrációt nem szabad a játék Window/CutCount szűrőjének blokkolnia.");
+    calibrationController.PointFilters.Process(calibrationController,guideSample with { DistanceMillimeters=2500 });
+    calibrationController.PointFilters.Process(calibrationController,guideSample with { Quality=1 });
+    Check(guideHits==2,"A vezetett kalibráció csak a Quality és a Threshold által átengedett pontokat kaphatja.");
     calibrationHost.SetCalibrationSampling(false);
     calibrationController.PointFilters.Process(calibrationController,guideSample);
     Check(guideHits==2,"Kalibráció után a teljes játékszűrésnek vissza kell állnia.");

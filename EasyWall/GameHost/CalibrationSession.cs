@@ -43,8 +43,26 @@ public sealed class CalibrationSession
     private readonly List<CalibrationMeasurement> _boundary=[];
     private bool _traceBoundary;
     private PixelRect _visibleLocal;
-    private (double X,double Y)? _boundaryAnchor;
-    private DateTimeOffset _boundarySince,_boundaryLast;
+    // Independent spatial candidates keep real touch samples together despite interleaved
+    // foreground noise. A candidate expires when its own signal disappears.
+    private sealed class BoundaryCandidate(double x,double y,DateTimeOffset time)
+    {
+        public readonly double AnchorX=x, AnchorY=y;
+        public readonly DateTimeOffset First=time;
+        public DateTimeOffset Last=time;
+        public int Count=1;
+        public double SumX=x, SumY=y;
+        public (double X,double Y) Average => (SumX/Count,SumY/Count);
+        public void Add(double px,double py,DateTimeOffset now)
+        { Count++; SumX+=px; SumY+=py; Last=now; }
+    }
+    private readonly List<BoundaryCandidate> _boundaryCandidates=[];
+    private BoundaryCandidate? _boundaryBest;
+    private int _boundaryReceived,_boundaryPrevious;
+    private DateTimeOffset? _boundaryLastReceived;
+    private static readonly TimeSpan BoundarySampleGap=TimeSpan.FromMilliseconds(750);
+    private static readonly TimeSpan BoundaryHold=TimeSpan.FromMilliseconds(500);
+    private int BoundaryRequired => Math.Clamp(_requiredSamples,3,6);
     private string? _boundaryError;
     private CalibrationBoundary? _boundaryResult;
     public CalibrationBoundary? Boundary { get { lock(_gate) return _boundaryResult; } }
@@ -108,7 +126,8 @@ public sealed class CalibrationSession
     private void StartBoundaryPointLocked(DateTimeOffset now)
     {
         _cluster=new(Math.Min(_sampleWidth,100),Math.Min(_sampleHeight,100));
-        _boundaryAnchor=null;
+        _boundaryCandidates.Clear(); _boundaryBest=null;
+        _boundaryReceived=_boundaryPrevious=0; _boundaryLastReceived=null;
         _stage=CalibrationStage.BoundaryCountdown; _deadline=now.AddSeconds(_boundary.Count==0?3:1);
     }
     public void CompleteBoundary(bool success,string? error=null,DateTimeOffset? now=null)
@@ -139,6 +158,7 @@ public sealed class CalibrationSession
             else if (_stage == CalibrationStage.PointReady && time >= _deadline) ConfirmLocked(time);
             else if (_stage==CalibrationStage.BoundaryCountdown && time>=_deadline) _stage=CalibrationStage.BoundaryCollecting;
             else if (_stage==CalibrationStage.BoundaryReady && time>=_deadline) ConfirmLocked(time);
+            else if (_stage==CalibrationStage.BoundaryCollecting) ExpireBoundaryCandidates(time);
         }
     }
 
@@ -153,21 +173,40 @@ public sealed class CalibrationSession
             if(_stage==CalibrationStage.BoundaryCollecting)
             {
                 var time=now??DateTimeOffset.UtcNow;
+                _boundaryReceived++; _boundaryLastReceived=time;
+                ExpireBoundaryCandidates(time);
                 if(_boundary.Count>0)
                 {
                     var previous=CalibrationBoundary.XY(_boundary[^1]);
-                    if(Math.Pow(x-previous.X,2)+Math.Pow(y-previous.Y,2)<80*80) return;
+                    if(Math.Pow(x-previous.X,2)+Math.Pow(y-previous.Y,2)<80*80)
+                    { _boundaryPrevious++; return; }
                 }
-                // Follow the line but record only a checkpoint held still.
-                if(_boundaryAnchor is not { } anchor || time-_boundaryLast>TimeSpan.FromMilliseconds(500) ||
-                    Math.Abs(x-anchor.X)>Math.Min(_sampleWidth/2d,25) || Math.Abs(y-anchor.Y)>Math.Min(_sampleHeight/2d,25))
+                // The configured sampling rectangle (capped at 100 mm) tolerates
+                // spread across the hand. A distant noise point never clears the touch.
+                double halfWidth=Math.Min(_sampleWidth,100)/2d, halfHeight=Math.Min(_sampleHeight,100)/2d;
+                BoundaryCandidate? candidate=null;
+                double bestDistance=double.PositiveInfinity;
+                foreach(var c in _boundaryCandidates)
                 {
-                    _boundaryAnchor=(x,y); _boundarySince=time;
-                    _cluster=new(Math.Min(_sampleWidth,100),Math.Min(_sampleHeight,100));
+                    double dx=x-c.AnchorX,dy=y-c.AnchorY;
+                    if(Math.Abs(dx)>halfWidth || Math.Abs(dy)>halfHeight) continue;
+                    double distance=dx*dx+dy*dy;
+                    if(distance<bestDistance) { candidate=c; bestDistance=distance; }
                 }
-                _boundaryLast=time; _cluster.Add(x,y);
-                if(_cluster.BestCount>=Math.Clamp(_requiredSamples,3,6) && time-_boundarySince>=TimeSpan.FromMilliseconds(500))
-                { _stage=CalibrationStage.BoundaryReady; _deadline=time.AddMilliseconds(350); }
+                if(candidate is null)
+                {
+                    if(_boundaryCandidates.Count>=128)
+                        _boundaryCandidates.Remove(_boundaryCandidates.MinBy(c=>c.Last)!);
+                    candidate=new BoundaryCandidate(x,y,time);
+                    _boundaryCandidates.Add(candidate);
+                }
+                else candidate.Add(x,y,time);
+                _boundaryBest=_boundaryCandidates.MaxBy(c=>c.Count);
+                if(candidate.Count>=BoundaryRequired && time-candidate.First>=BoundaryHold)
+                {
+                    _boundaryBest=candidate;
+                    _stage=CalibrationStage.BoundaryReady; _deadline=time.AddMilliseconds(350);
+                }
                 return;
             }
             _cluster.Add(x,y);
@@ -176,7 +215,23 @@ public sealed class CalibrationSession
         }
     }
 
-    /// <summary>Rendben: a legsűrűbb mintacsoport már egyetlen mintából is rögzíthető.</summary>
+    private void ExpireBoundaryCandidates(DateTimeOffset now)
+    {
+        _boundaryCandidates.RemoveAll(c=>now-c.Last>BoundarySampleGap);
+        _boundaryBest=_boundaryCandidates.MaxBy(c=>c.Count);
+    }
+
+    private string BoundarySamplingDescription(DateTimeOffset now)
+    {
+        string diagnostic=_boundaryLastReceived is null || now-_boundaryLastReceived.Value>TimeSpan.FromSeconds(1)
+            ? "Jelenleg nincs Threshold utáni pont – ellenőrizd a Quality/Threshold szűrőt és a kéz helyzetét a mérési síkban."
+            : _boundaryBest is null && _boundaryPrevious>0
+                ? "Az előző pontot érzékeli – menj a következő jelöléshez."
+                : "Tartsd a kezed röviden a világító ponton.";
+        return $"2. Kerületbejárás – {_boundary.Count+1}/9. pont. {_boundaryBest?.Count??0}/{BoundaryRequired} jó minta; Threshold után: {_boundaryReceived}, előző pont: {_boundaryPrevious}. "+diagnostic;
+    }
+
+    /// <summary>Rendben: a legsűrűbb mintacsoport a precíz kalibrációnál már egyetlen mintából, a kerületnél három mintából rögzíthető.</summary>
     public bool ConfirmPoint(DateTimeOffset? now = null)
     { lock (_gate) return ConfirmLocked(now ?? DateTimeOffset.UtcNow); }
     private bool ConfirmLocked(DateTimeOffset now)
@@ -184,10 +239,12 @@ public sealed class CalibrationSession
         if (_paused) return false;
         if(_stage is CalibrationStage.BoundaryCollecting or CalibrationStage.BoundaryReady)
         {
-            if(_cluster.BestCount<3 || _cluster.Average is not { } edge || _boundary.Count>=_boundaryTargets.Length) return false;
+            if(_stage==CalibrationStage.BoundaryCollecting) ExpireBoundaryCandidates(now);
+            if(_boundaryBest is not { Count:>=3 } best || _boundary.Count>=_boundaryTargets.Length) return false;
+            var edge=best.Average;
             var marker=_boundaryTargets[_boundary.Count];
             _boundary.Add(new CalibrationMeasurement(_boundary.Count+1,marker.X*_width,marker.Y*_height,
-                (float)((Math.Atan2(edge.Y,edge.X)*180/Math.PI+360)%360),(float)Math.Sqrt(edge.X*edge.X+edge.Y*edge.Y),_cluster.BestCount));
+                (float)((Math.Atan2(edge.Y,edge.X)*180/Math.PI+360)%360),(float)Math.Sqrt(edge.X*edge.X+edge.Y*edge.Y),best.Count));
             if(_boundary.Count==_boundaryTargets.Length)
             {
                 _boundaryResult=CalibrationBoundary.TryCreate(_boundary,new CalibrationBoundaryRect(_visibleLocal.X,_visibleLocal.Y,_visibleLocal.Width,_visibleLocal.Height));
@@ -294,7 +351,7 @@ public sealed class CalibrationSession
                 CalibrationStage.Background => $"1. Háttértanulás – {seconds} mp. Ne érj a falhoz!",
                 CalibrationStage.BackgroundFailed => "Háttértanulás sikertelen: "+_backgroundError,
                 CalibrationStage.BoundaryCountdown => $"2. Kerületbejárás – {_boundary.Count+1}/9. pont, készülj fel ({seconds} mp).",
-                CalibrationStage.BoundaryCollecting => $"2. Kerületbejárás – {_boundary.Count+1}/9. pont. Kövesd a jelölést, állj meg röviden a világító ponton.",
+                CalibrationStage.BoundaryCollecting => BoundarySamplingDescription(now??DateTimeOffset.UtcNow),
                 CalibrationStage.BoundaryReady => $"2. Kerületbejárás – {_boundary.Count+1}/9. pont rögzítve.",
                 CalibrationStage.BoundaryReview => "Kerület ellenőrizve. Tájolás és fizikai határ számítása…",
                 CalibrationStage.BoundaryFailed => "Kerületbejárás sikertelen: "+_boundaryError,
@@ -308,7 +365,8 @@ public sealed class CalibrationSession
             };
             if (_paused) description="Kalibrálás szünetel – a LiDAR szűrői szerkeszthetők. Folytatáskor az aktuális pont újraindul.";
             return new CalibrationSnapshot(completed,description,points,_stage,seconds,
-                _cluster.BestCount,_cluster.TotalCount,IsBoundaryStage?Math.Clamp(_requiredSamples,3,6):_requiredSamples,model is not null && !_paused,centerError,maxError,model?.Mode,recorded.ToArray(),errors,_paused);
+                IsBoundaryStage?(_boundaryBest?.Count??0):_cluster.BestCount,IsBoundaryStage?_boundaryReceived:_cluster.TotalCount,
+                IsBoundaryStage?BoundaryRequired:_requiredSamples,model is not null && !_paused,centerError,maxError,model?.Mode,recorded.ToArray(),errors,_paused);
         }
     }
     private static string DisplayKey(string displayId)
