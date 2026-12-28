@@ -613,6 +613,13 @@ foreach(var pose in new[]{(Angle:0d,Mirror:false,X:100d,Y:100d),(Angle:Math.PI/2
     var map=ProjectionCalibration.TryCreate(refs)?.Transform(refs[4].Angle,refs[4].Distance);
     Check(map is { } q && Math.Abs(q.X-500)<.02 && Math.Abs(q.Y-250)<.02,"A nyers kalibráció hibás a másik oldalról.");
 }
+var manualPlacement=LidarOrientationFilter.FromPlacement(-.3,1.4,208,true);
+Check(manualPlacement.AngleOffset==180 && !manualPlacement.AutoFromCalibration
+    && manualPlacement.Transform(0,0)==(0d,0d) && manualPlacement.Transform(1,0)==(-1d,0d)
+    && manualPlacement.Transform(0,1)==(0d,1d),"A saroktól eltolt kézi elhelyezés vagy irány hibás.");
+var placementCopy=(LidarOrientationFilter)manualPlacement.Snapshot();
+Check(placementCopy.PlacementX==-.3 && placementCopy.PlacementY==1.4 && placementCopy.ReverseAngle,
+    "A közelítő LiDAR pozíció nem maradt meg a profilban.");
 var signedOrientation=new LidarOrientationFilter { OffsetX=-500,OffsetY=-100,MirrorX=true,MirrorY=true };
 signedOrientation.Validate();
 Check(signedOrientation.Transform(100,200)==(-600d,-300d),"Előjeles eltolás vagy X/Y tükör hibás.");
@@ -627,6 +634,12 @@ Check(calibration.Accept(ref mappedPoint) && mappedPoint.GetScreenXY() is {} map
     && Math.Abs(mapped.X-500)<.01 && Math.Abs(mapped.Y-250)<.01
     && mappedPoint.GetConvertedXY()==(123d,456d) && mappedPoint.SameMeasurement(calibrationInput),
     "Az ötpontos szűrő koordinátája vagy mértékegysége hibás.");
+var outsideRef=Reference(6,1400,350,1300,250);
+var outsidePoint=decoded with { AngleDegrees=outsideRef.Angle,DistanceMillimeters=outsideRef.Distance };
+Check(!calibration.Accept(ref outsidePoint),"Kalibrált képen kívüli találat nem juthat tovább.");
+var badCalibration=(LidarCalibrationFilter)calibration.Snapshot();
+badCalibration.Points=calibrationPoints.Select((p,i)=>i==4?p with { ScreenX=p.ScreenX+250 }:p).ToArray();
+Check(!badCalibration.IsReady && !badCalibration.Accept(ref calibrationInput),"Nagy középhibájú kalibráció nem lehet aktív.");
 Check(calibration.TryGetScale(2000,1000,out var scaleX,out var scaleY) && scaleX==2 && scaleY==2
     && !calibration.TryGetScale(1600,1000,out _,out _),"A kalibráció képarányvédelme hibás.");
 var resetThreshold=new LidarThresholdFilter { Margin=44,ShowSonarBounds=true };
@@ -716,9 +729,20 @@ await using (var calibrationController=new LidarController(new FakeTransport()))
     calibrationHost.SetCalibrationSampling(false);
     calibrationController.PointFilters.Process(calibrationController,guideSample);
     Check(guideHits==2,"Kalibráció után a teljes játékszűrésnek vissza kell állnia.");
-    calibrationController.PointFilters.ClearFilters();
+    calibrationHost.PrepareManualCalibration(LidarOrientationFilter.FromPlacement(-.2,-.4,0,false),false,false);
+    Check(calibrationController.PointFilters.Filters.Count==3
+        && calibrationController.PointFilters.Filters[0] is LidarOrientationFilter { AutoFromCalibration:false }
+        && calibrationController.PointFilters.Filters[1] is LidarThresholdFilter { Status:LidarThresholdStatus.Empty }
+        && calibrationController.PointFilters.Filters[2] is LidarCalibrationFilter { Enabled:false },
+        "A kézi kalibráció alaplánca nem egyszerű vagy a régi háttér megmaradt.");
+    Check(calibrationHost.IsOrientationAligned(calibrationPoints),"A helyes kézi irányt nem ismeri fel.");
+    calibrationHost.PrepareManualCalibration(LidarOrientationFilter.FromPlacement(-.2,-.4,0,false),false,true);
     calibrationHost.InstallCalibration(calibrationPoints,1000,500,"teszt",10,20,90);
     Check(calibrationHost.ActiveCalibration is { IsReady:true,ProjectionOffsetX:10,ProjectionOffsetY:20,DisplayOrientationDegrees:90 },"A varázsló nem telepíti a tényleges szűrőt.");
+    calibrationHost.FitWindowsToCalibration();
+    var fittedWindow=calibrationController.PointFilters.Filters.OfType<LidarWindowFilter>().Single();
+    Check(fittedWindow.MinimumX<=100 && fittedWindow.MaximumX>=1100 && fittedWindow.MinimumY<=100 && fittedWindow.MaximumY>=600,
+        "A Window nem a végleges kalibrált vászonra illeszkedik.");
     var calibrationJson=calibrationHost.CaptureConfig();
     calibrationController.PointFilters.ClearFilters();
     Check(calibrationHost.ActiveCalibration is null,"A törölt szűrő a hostban aktív maradt.");

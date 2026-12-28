@@ -11,6 +11,21 @@ public sealed class LidarOrientationFilter : LidarConfiguredFilter
     public bool MirrorX { get; set; }
     public bool MirrorY { get; set; }
     public bool AutoFromCalibration { get; set; } = true;
+    // A rajzon megadott hozzávetőleges szenzorhely a kép szélességéhez/magasságához
+    // viszonyítva; NEM milliméteres eltolás. A valódi LiDAR origó (0,0) marad.
+    public double? PlacementX { get; set; }
+    public double? PlacementY { get; set; }
+
+    public static double CardinalAngle(double angle) =>
+        ((Math.Round(angle / 90, MidpointRounding.AwayFromZero) * 90 % 360) + 360) % 360;
+
+    public static LidarOrientationFilter FromPlacement(double x, double y, double zeroDirection, bool reverse)
+    {
+        if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(zeroDirection))
+            throw new ArgumentException("Érvénytelen LiDAR elhelyezés.");
+        return new LidarOrientationFilter { PlacementX=x, PlacementY=y,
+            AngleOffset=CardinalAngle(zeroDirection), ReverseAngle=reverse, AutoFromCalibration=false };
+    }
     private double _angleOffset, _cos = 1, _sin;
     public double AngleOffset
     {
@@ -69,11 +84,12 @@ public sealed class LidarOrientationFilter : LidarConfiguredFilter
         double cross=rx*dy-ry*dx;
         if (!double.IsFinite(length)||length<1||Math.Abs(cross)<length*.1) return null;
         double angle=(-Math.Atan2(ry,rx)*180/Math.PI+360)%360;
-        return new LidarOrientationFilter { AngleOffset=angle,MirrorY=cross<0 };
+        return new LidarOrientationFilter { AngleOffset=CardinalAngle(angle),MirrorY=cross<0 };
     }
     public override void Validate()
     {
         if (!double.IsFinite(AngleOffset) || AngleOffset < 0 || AngleOffset > 360
+            || (PlacementX is double px && !double.IsFinite(px)) || (PlacementY is double py && !double.IsFinite(py))
             || OffsetX is < -12000 or > 12000 || OffsetY is < -12000 or > 12000)
             throw new ArgumentException("Szög: 0–360°, eltolás: −12000–+12000 mm.");
     }

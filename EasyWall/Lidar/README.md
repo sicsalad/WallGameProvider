@@ -189,9 +189,8 @@ Csak az intervallumba eső értékeket továbbítja.
 A bemenő **converted** (x,y) párra először a szögirány megfordítása (y → −y),
 majd forgatás, végül eltolás kerül. A forgatás képlete:
 x' = x cos(a) − y sin(a) + OffsetX, y' = x sin(a) + y cos(a) + OffsetY.
-A szög 0–360° között 0,1°-os lépésekben adható meg számmezővel, fok- és tizedfok
-csúszkával, valamint 0/90/180/270 gombokkal. X és Y eltolás 0–12000 mm, számmező,
-méter- és mm-csúszka. Az eredeti X/Y érintetlen.
+A Setup ablakban 0°, 90°, 180° vagy 270° választható, az X és Y tükrözés és az előjeles
+eltolás külön állítható. A korábbi fájlok tetszőleges szöge olvasható marad. Az eredeti X/Y érintetlen.
 
 ### Converter – négy tengelyreferencia
 
@@ -386,54 +385,50 @@ külön aktív betöltője. A fizikai hardveres próba továbbra is szükséges.
 
 ## Fizikai elhelyezés, orientáció és több kijelző
 
-Az ajánlott sorrend: **Quality → Orientáció → Threshold → további fizikai szűrők → Kalibráció**.
-Az Orientáció önálló láncszem: a nyers mérés megmarad, a szonár és a fizikai szűrők számára a
-forgatott/tükrözött milliméteres koordináta készül. A bal/jobb, alul/felül elhelyezett vagy
-fejjel lefelé szerelt eszköznél használható az X/Y tükör, a 0–360° elforgatás és a negatív/pozitív
-eltolás. Az automatikus tájolás a négy megjelölt sarok irányából számol, csak egyetlen automatikus
-Orientáció szűrő esetén. Több egyedi Orientáció vagy kikapcsolt automatika esetén a kézi beállítás marad.
+Az **Új kalibrálás** alapértelmezésben grafikus elhelyezést kér.
+A LiDAR a vetített képen kívül bárhová húzható, a sarkoktól átlósan is.
+A sárga 0° nyíl végpontját húzva vagy a négy iránygombbal válaszd ki
+a valódi 0° irányt. A lila nyíl a 90° irányát jelenti; szükség esetén
+fordítsd meg a forgásirányt. A rajzon lévő pozíció csak közelítő és a
+profilban tárolódik, milliméteres eltolás nem készül belőle: a LiDAR
+fizikai origója (0,0) marad.
 
-1. Fizikai áthelyezés esetén kattints az Orientáció kártyáján az **Új elhelyezés / újrakalibrálás**
-   gombra (akkor is, ha a tájolási szám nem változik). Az aktuális Threshold és Converter tanult
-   adatai, a Window régi határai, a CutCount átmeneti találatai és a kalibráció érvénytelenné válnak.
-   A Quality és az általános paraméterek, a szonárszínek és a mentett fájlok megmaradnak.
-2. Válaszd ki a tényleges projektort, indítsd az ötpontos kalibrációt. Automatikus tájolásnál a
-   régi fizikai határok nem szűrik ki az új referenciákat; a varázsló új hátteret gyűjt.
-   Sikeres mentéskor az automatikus Orientáció és az ötpontos vászonleképezés együtt kerül a
-   profilba. A varázsló Cancel művelete a kezdéskori láncot visszaállítja.
-3. Ellenőrizd a szonáron a kalibrált kép körvonalát, és a tesztképernyőn a tényleges találatokat.
-   A Threshold tárolt görbéjét a szűrő előtti forgatás/tükrözés is követi, de a távolságok továbbra
-   is nyers LiDAR-szögekhez tartoznak. Állítsd be újra az opcionális Converter és Window szűrőt.
-4. A kalibráció vászonhelyi pixeleket ad (bal felső origó). A Windows virtuális asztal előjeles
-   monitorpozícióját csak a végső egér/ablak-leképezés használja. A Named Pipe továbbra is
-   normalizált játékkoordinátát kap. A kijelzőprofil azonosítója nem változik pusztán a Windows
-   sorszámának változásakor, ha a hardver/EDID azonosítható. Másik fizikai kijelző, elfordítás vagy
-   eltérő képarány esetén ellenőrizd és szükség esetén kalibráld újra.
+1. Válaszd ki a tényleges projektort, indítsd az új kalibrációt.
+2. A grafikus elhelyezés után a varázsló az egyszerű láncot állítja össze:
+   opcionális Quality → Orientáció → Threshold → opcionális Window → Kalibráció.
+   Az első új kézi kalibrációnál a Quality és Window alapból ki van véve.
+   A régi Converter/CutCount és további példányok nem kerülnek az új láncba;
+   megszakításkor az eredeti lánc és a tanult adatok visszaállnak.
+3. Ne érj a falhoz a 10 másodperces háttértanulás és a 2 másodperces
+   üres háttérellenőrzés alatt. A háttér nyers poláris szögekhez kötött.
+4. Mérd be az öt jelzett célpontot. A négy sarok alapján számított modell
+   az ötödik, középső ponttal ellenőrizhető. A maximális megengedett hiba
+   1280×800 felbontásnál 30 pixel, más felbontásnál az átlóval arányos.
+   Hibás tájolás, elfajult modell vagy nagy hiba esetén nincs mentés.
+5. A végső ellenőrzéshez engedd el a falat; legalább 2 mp friss,
+   képen belüli találat nélküli szkennelés szükséges. Ha ismét pont érkezik,
+   az elfogadás visszatiltódik.
+6. Az opcionális Window a végleges kalibrált vászon inverz sarkainak
+   befoglaló téglalapját kapja 50 mm ráhagyással. A Kalibráció szűrő
+   a Window hiányában is kizárja a vásznon kívüli találatokat.
 
-A LiDAR csak a saját mérési síkjában lát: döntött, a faltól elszakadt mérési sík vagy kitakart
-sarok esetén a szoftveres forgatás/tükrözés önmagában nem oldja meg a fizikai hibát.
-A LiDAR tényleges áthelyezését a szenzor nem jelzi automatikusan; ilyenkor használd az új elhelyezés gombot.
+Ellenőrizd a szonáron a képkörvonal és az opcionális Window egymáshoz
+viszonyított helyét, illetve a tesztképernyőn a valódi találatokat.
+A Windows virtuális asztal előjeles monitorpozícióját csak a végső
+egér/ablak-leképezés használja. A Named Pipe továbbra is normalizált
+játékkoordinátát kap. Másik fizikai kijelző, elfordítás vagy eltérő
+képarány esetén ellenőrizd és szükség esetén kalibráld újra.
 
+A LiDAR csak a saját mérési síkjában lát: döntött, a faltól elszakadt
+mérési sík vagy kitakart sarok esetén fizikai korrekció szükséges.
 
-### Vezetett kerületbejárás (az ötpontos mérés előtt)
+### Opcionális vezetett kerületbejárás
 
-A **Kerületbejárás / automatikus tájolás és határ** jelölőnégyzet alapból be van kapcsolva.
-A 10 másodperces háttértanulás után 2 másodpercig nem szabad pontnak érkeznie a Threshold
-után, miközben a nyers szkennelés folytatódik. Csak ekkor indul a kerületbejárás.
-A bal felső saroktól az óramutató irányában érintsd meg a kilenc jelzett pontot (négy sarok,
-négy élközép, végül visszatérés a kezdőponthoz). Már az első érvényes szűrt minta rögzül;
-nem kell pontosan célozni, kitartani a kezet vagy több mintát gyűjteni. Minden érintés után
-vedd el a kezed a mérési síkból a következő pont aktiválásához (350 ms üres mérés).
-
-Mind a kilenc minta alapján egy közelítő affin becslés adja az Orientációt és a teljes
-látható vetítés fizikai határait. A középpontok és a zárópont pontatlansága önmagában
-nem hiba. Csak akkor kell újramérni, ha a tájolás a teljes méréssorból nem számítható.
-Minden Window a tényleges mért és becsült területet kapja 10%, legalább 250 mm ráhagyással
-(legfeljebb 1200 mm); a Converter szűrők bemeneti referenciái is új értéket kapnak.
-A Quality beállításai és a CutCount paraméterei megmaradnak, az utóbbi régi találati
-állapota törlődik. A nyers poláris Threshold újra 10 másodpercet tanul az új tájolással,
-ezután ismét 2 másodperc üres háttér szükséges. A végleges kalibrációt a precíz ötpontos
-mérés és mentés tölti be. A vezetett kalibráció a Quality/Threshold utáni pontokat használja;
-játék közben a teljes lánc ismét érvényesül.
-A funkció egy Thresholdot és legfeljebb egy, automatikus Orientációt igényel; a jelölőnégyzet
-kikapcsolásával az előző, közvetlen ötpontos módszer használható.
+Az **Automatikus tájolás kerületbejárással (opcionális)** jelölőnégyzet
+alapból ki van kapcsolva. Bejelölve a varázsló megtartja a korábbi,
+kilenc jelzett ponttal végzett kerületbejárást és az újabb háttértanulást.
+Az automatikus tájolás a legközelebbi 0/90/180/270° irányt választja,
+nem tetszőleges szöget. A hozzávetőleges Window-határokat a végleges
+ötpontos kalibráció után a teljes vászon inverz sarkai váltják fel.
+A kerületbejárás aktív Thresholdot igényel. A végső pontossági és
+üres háttérellenőrzés ebben az üzemmódban is kötelező.

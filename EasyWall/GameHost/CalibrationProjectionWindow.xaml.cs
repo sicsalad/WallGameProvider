@@ -69,7 +69,7 @@ public partial class CalibrationProjectionWindow : Window
             TargetsCanvas.Children.Add(label);
         }
 
-        if (snap.Stage is CalibrationStage.Background or CalibrationStage.BackgroundFailed or CalibrationStage.RefineBackground or CalibrationStage.RefineBackgroundFailed or CalibrationStage.RefineClear)
+        if (snap.Stage is CalibrationStage.Background or CalibrationStage.BackgroundFailed or CalibrationStage.RefineBackground or CalibrationStage.RefineBackgroundFailed or CalibrationStage.RefineClear or CalibrationStage.InitialClear or CalibrationStage.ReviewClear)
         {
             PutLabel(snap.Stage==CalibrationStage.Background ? $"Háttértanulás – {snap.SecondsRemaining} mp\nNe érj a falhoz!" : snap.Description,
                 visibleLeft+visibleWidth/2,visibleTop+visibleHeight/2,Math.Min(40,Math.Max(16,visibleWidth/15)),Brushes.White,true);
@@ -143,7 +143,7 @@ public partial class CalibrationProjectionWindow : Window
         }
         var status=snap.Completed
             ? snap.CanAccept ? $"Kalibráció kész – {snap.MappingMode}, legnagyobb eltérés: {snap.MaxErrorPixels:0.0} px.\nEnter: elfogadás   Backspace: vissza   Esc: elvetés"
-                : "A leképezés nem számítható. Backspace: vissza, Esc: elvetés."
+                : snap.Description+"\nBackspace: vissza, Esc: elvetés."
             : $"Precíz kalibráció. {current?.Number}/5. célpont. " +
                 (snap.Stage==CalibrationStage.Countdown ? "Piros: várakozás." : snap.Ready ? "Sárga: elegendő minta." : "Érintsd meg a célpontot!");
         PutLabel(status,visibleLeft+visibleWidth/2,visibleTop+Math.Min(snap.Completed ? 42 : 30,visibleHeight/5),Math.Min(24,Math.Max(12,visibleWidth/32)),

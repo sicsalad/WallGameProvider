@@ -1993,15 +1993,10 @@ public partial class GameHostWindow : Window
             || !int.TryParse(SampleHeightText.Text,out int sh) || sh is <1 or >12000)
         { LidarStatus.Text="Mintaszám: 1–1000; mintaterület: 1–12000 mm oldalanként."; return; }
         bool useBoundary=BoundaryTraceCheck.IsChecked==true;
+        var orientations=_sharedLidar.PointFilters.CurrentSnapshot.OfType<LidarOrientationFilter>().ToArray();
         if(useBoundary && !_lidar.HasThreshold)
         {
-            LidarStatus.Text="A kerületbejáráshoz szükséges egy Threshold szűrő a háttér kiszűrésére; add hozzá, vagy kapcsold ki a kerületbejárást.";
-            return;
-        }
-        var orientations=_sharedLidar.PointFilters.CurrentSnapshot.OfType<LidarOrientationFilter>().ToArray();
-        if (useBoundary && (orientations.Length>1 || orientations is [{AutoFromCalibration:false}]))
-        {
-            LidarStatus.Text="A kerületbejáráshoz engedélyezd az automatikus Orientációt (egy szűrő), vagy kapcsold ki a kerületbejárást.";
+            LidarStatus.Text="Az automatikus kerületbejárás Threshold szűrőt igényel. A kézi elhelyezés automatikusan előkészíti.";
             return;
         }
         var startGeneration=++_wizardStartGeneration;
@@ -2017,7 +2012,7 @@ public partial class GameHostWindow : Window
             _wizardBoundaryEnabled=useBoundary; _wizardBoundarySummary=null;
             _calibrationStarting=true;
             InvalidatePendingHits();
-            _lidar.SetCalibrationSampling(useBoundary);
+            _lidar.SetCalibrationSampling(true);
             _lidarHitTestWindow?.Close();
             LidarDetailsToggle.IsChecked=true;
             SetWizardControls(true);
@@ -2036,11 +2031,28 @@ public partial class GameHostWindow : Window
             if (_lidar?.State!=LidarConnectionState.Scanning) throw new InvalidOperationException("A LiDAR szkennelés megszakadt.");
             _settings.CalibrationRequiredSamples=count; _settings.CalibrationSampleWidthMm=sw; _settings.CalibrationSampleHeightMm=sh;
             SaveHostSettings();
-            // Automatic physical orientation needs fresh raw targets; stale learned transforms
-            // and the old physical Window must not hide the opposite side of the projected picture.
-            if (!useBoundary && orientations is [{AutoFromCalibration:true}])
-                _sharedLidar.PointFilters.ResetPlacement(_sharedLidar.PointFilters.CurrentSnapshot);
-            _calibration.Begin(full.Width,full.Height,new PixelRect(visible.X-full.X,visible.Y-full.Y,visible.Width,visible.Height),count,sw,sh,traceBoundary:useBoundary);
+            if (!useBoundary)
+            {
+                var placement=new LidarPlacementWindow(full.Width,full.Height,orientations.FirstOrDefault(),
+                    _sharedLidar.PointFilters.CurrentSnapshot.Any(f=>f is LidarQualityFilter),
+                    _sharedLidar.PointFilters.CurrentSnapshot.Any(f=>f is LidarWindowFilter)) { Owner=this };
+                if (placement.ShowDialog()!=true) { CancelWizard(restore:true); return; }
+                if (_lidar?.State!=LidarConnectionState.Scanning) throw new InvalidOperationException("A LiDAR szkennelés megszakadt.");
+                var chosenPlacement=placement.Placement;
+                _lidar.PrepareManualCalibration(chosenPlacement,placement.UseQuality,placement.UseWindow);
+                _wizardBoundarySummary=$"Kézi tájolás: 0° → {chosenPlacement.AngleOffset:0}° · {(chosenPlacement.ReverseAngle?"fordított":"normál")} forgásirány";
+            }
+            else
+            {
+                // A kerületbejárás felülbírálja a régi kézi tájolást, de csak a
+                // tranzakcióban; megszakításkor az eredeti profil áll vissza.
+                var chain=_sharedLidar.PointFilters.CurrentSnapshot;
+                var orientation=(LidarOrientationFilter?)orientations.FirstOrDefault()?.Snapshot() ?? new LidarOrientationFilter();
+                orientation.AutoFromCalibration=true; orientation.PlacementX=orientation.PlacementY=null;
+                orientation.OffsetX=orientation.OffsetY=0;
+                _sharedLidar.PointFilters.SetFilters(chain.Where(f=>f is not LidarOrientationFilter).Prepend(orientation));
+            }
+            _calibration.Begin(full.Width,full.Height,new PixelRect(visible.X-full.X,visible.Y-full.Y,visible.Width,visible.Height),count,sw,sh,traceBoundary:useBoundary,verifyQuiet:true);
             _calibrationStarting=false;
             SetWizardControls(true);
             _projectionCalibration=new CalibrationProjectionWindow(display,full.Width,full.Height,_settings.ProjectionOffsetX,_settings.ProjectionOffsetY,UseDisplayScalingCheck.IsChecked==true);
@@ -2107,7 +2119,7 @@ public partial class GameHostWindow : Window
                 _sharedLidar.PointFilters.ResetPlacement(ordered);
             }
             if (_lidar.HasThreshold) _lidar.StartLearning();
-            else _calibration.FinishBackground(true); // Tudatosan eltávolított Threshold: nincs rejtett háttérszűrő.
+            else _calibration.FinishBackground(false,"A kalibrációhoz aktív Threshold háttérszűrő szükséges.");
         }
         catch (Exception ex) { _calibration.FinishBackground(false,ex.Message); }
         RenderWizard();
@@ -2141,14 +2153,14 @@ public partial class GameHostWindow : Window
     {
         if (!_calibration.Active || _hostFilterChange || _lidar is null) return;
         if (!_calibration.Paused) { PauseWizard(); return; }
-        if (_wizardBoundaryEnabled && !_lidar.HasThreshold)
-        { LidarStatus.Text="A kerületbejárás Threshold szűrőt igényel."; return; }
+        if (!_lidar.HasThreshold)
+        { LidarStatus.Text="A kalibráció Threshold szűrőt igényel."; return; }
         if (_lidar.IsLearning)
         {
             LidarStatus.Text="Fejezd be a szűrő tanulását (pl. Threshold Active/Stable), majd folytasd a kalibrációt.";
             return;
         }
-        bool useExisting=!_lidar.HasThreshold || (_wizardFiltersChanged && _lidar.HasActiveBackground);
+        bool useExisting=_wizardFiltersChanged && _lidar.HasActiveBackground;
         _calibration.Resume(useExisting);
         if (_calibration.Stage==CalibrationStage.Background) StartWizardBackground();
         else if(_calibration.Stage==CalibrationStage.RefineBackground) StartRefinementLearning();
@@ -2227,6 +2239,12 @@ public partial class GameHostWindow : Window
             or CalibrationStage.BoundaryCollecting or CalibrationStage.BoundaryReady ? Visibility.Visible : Visibility.Collapsed;
         ConfirmCalibrationPointButton.IsEnabled=!paused && snap.CanConfirm;
         AcceptCalibrationButton.Visibility=snap.Completed ? Visibility.Visible : Visibility.Collapsed;
+        bool aligned=!snap.Completed || _lidar?.IsOrientationAligned(snap.Recorded)==true;
+        if (!aligned && snap.CanAccept)
+        {
+            snap=snap with { CanAccept=false, Description="A mért kép iránya eltér a megadott tájolástól. Szakítsd meg, és állítsd helyesen a 0° és 90° irányát." };
+            CalibrationStatus.Text=snap.Description;
+        }
         AcceptCalibrationButton.IsEnabled=!paused && snap.CanAccept;
         _projectionCalibration?.Update(snap);
     }
@@ -2364,10 +2382,16 @@ public partial class GameHostWindow : Window
         {
             // The guided perimeter has already established the frame and Window.
             // Fine calibration is raw-polar and must not reset the just-computed physical limits.
-            bool oriented=_calibration.Boundary is not null || _lidar.ApplyAutomaticOrientation(snap.Recorded);
+            bool oriented=_calibration.Boundary is not null;
+            // A kézi irányt nem írhatja felül az ötpontos leképezés.
+            if (!_lidar.HasActiveBackground || !_lidar.HasRecentRawData)
+                throw new InvalidOperationException("Nincs friss, aktívan szűrt háttérmérés.");
+            if (!_lidar.IsOrientationAligned(snap.Recorded))
+                throw new InvalidOperationException("A mért kép iránya eltér a beállított tájolástól. Indíts új kalibrációt helyes 0° és 90° iránnyal.");
             _lidar.InstallCalibration(snap.Recorded.ToArray(),_settings.ProjectionWidth,_settings.ProjectionHeight,
                 _settings.TargetDisplayId,_settings.ProjectionOffsetX,_settings.ProjectionOffsetY,
                 (DisplayCombo.SelectedItem as DisplayProfile)?.OrientationDegrees,refreshAll:_calibration.Boundary is not null);
+            _lidar.FitWindowsToCalibration();
             var limits=_lidar.GetBoxLimits();
             var saved=_calibration.Save(_lidar.SerialNumber,_settings.TargetDisplayId,_lidar.GetLearnedDistances(),
                 leftLimit:limits.Left,rightLimit:limits.Right,topLimit:limits.Top,bottomLimit:limits.Bottom,

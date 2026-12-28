@@ -268,20 +268,23 @@ public sealed class LidarFilterEditorWindow : Window
     private void BuildOrientation(LidarOrientationFilter f)
     {
         Note("A LiDAR bárhol felszerelhető a kép körül. Forgatás: a kép jobbra irányához igazít; az X/Y tükör a forgatott tengelyekre hat. A nyers poláris mérés nem változik.");
-        var automatic=new Wpf.CheckBox { Content="Automatikus tájolás az új ötpontos kalibrációból", IsChecked=f.AutoFromCalibration, Margin=new Thickness(0,5,0,5) };
+        var automatic=new Wpf.CheckBox { Content="Automatikus tájolás kerületbejárással", IsChecked=f.AutoFromCalibration, Margin=new Thickness(0,5,0,5) };
         _fields.Children.Add(automatic);
         var reverse=new Wpf.CheckBox { Content="Nyers szögirány megfordítása (régi beállítás)", IsChecked=f.ReverseAngle, Margin=new Thickness(0,5,0,5) };
         _fields.Children.Add(reverse);
         var mirrorX=new Wpf.CheckBox { Content="Vízszintes tükrözés (X)", IsChecked=f.MirrorX, Margin=new Thickness(0,5,0,5) };
         var mirrorY=new Wpf.CheckBox { Content="Függőleges tükrözés (Y)", IsChecked=f.MirrorY, Margin=new Thickness(0,5,0,5) };
         _fields.Children.Add(mirrorX); _fields.Children.Add(mirrorY);
-        var angle=Pair("Szögeltolás (°)", f.AngleOffset,360,9,1,.1,"Egész fok","Tizedfok",360,true);
+        Label("0° iránya (tengelyirányú forgatás)");
+        var angle=new Wpf.ComboBox { ItemsSource=new[]{"→  (0°)","↓  (90°)","←  (180°)","↑  (270°)"},
+            SelectedIndex=(int)LidarOrientationFilter.CardinalAngle(f.AngleOffset)/90 };
+        _fields.Children.Add(angle);
         var x=Number("X eltolás (mm, előjeles)",f.OffsetX);
         var y=Number("Y eltolás (mm, előjeles)",f.OffsetY);
         Note("A tájolás megváltoztatása után új háttértanítás és kalibráció szükséges. A mentett profilfájl nem törlődik.");
         _apply=()=>
         {
-            double a=Read(angle,"Szög",0,360);
+            double a=angle.SelectedIndex*90;
             int dx=Int(x,"X",-12000,12000), dy=Int(y,"Y",-12000,12000);
             f.AutoFromCalibration=automatic.IsChecked==true; f.ReverseAngle=reverse.IsChecked==true;
             f.MirrorX=mirrorX.IsChecked==true; f.MirrorY=mirrorY.IsChecked==true;

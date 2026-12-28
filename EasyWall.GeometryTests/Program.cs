@@ -191,12 +191,42 @@ foreach (var coord in coordinates)
 }
 Assert(wizard.Snapshot(time).Completed && wizard.Snapshot(time).CanAccept,"five points reach accepted review");
 Assert(wizard.Snapshot(time).ErrorsPixels is { Count:5 } && wizard.Snapshot(time).MaxErrorPixels is <1, "all five residuals calculated");
+var savedPoints=wizard.Snapshot(time).Recorded.ToArray();
 wizard.Back(time);
 Assert(wizard.Stage==CalibrationStage.Countdown && wizard.Snapshot(time).Recorded.Count==4,"review back remeasures last point");
 time=time.AddSeconds(10); wizard.Advance(time);
 var displaced=Polar(800,550); wizard.Observe(displaced.Angle,displaced.Distance,time); wizard.ConfirmPoint(time);
-Assert(wizard.Snapshot(time).CanAccept && wizard.Snapshot(time).MaxErrorPixels is >50,"large residual is shown but can be accepted");
-var savedPoints=wizard.Snapshot(time).Recorded.ToArray();
+Assert(!wizard.Snapshot(time).CanAccept && wizard.Snapshot(time).MaxErrorPixels is >50,"large residual must prevent acceptance");
+bool badSaveRejected=false;
+try { wizard.Save("lidar","screen"); } catch (InvalidOperationException) { badSaveRejected=true; }
+Assert(badSaveRejected,"bad calibration cannot be saved directly");
+
+var quietWizard=new CalibrationSession();
+quietWizard.Begin(1000,1000,requiredSamples:1,now:t0,verifyQuiet:true);
+var quietTime=t0.AddSeconds(10);
+quietWizard.FinishBackground(true,now:quietTime);
+Assert(quietWizard.Stage==CalibrationStage.InitialClear,"manual placement requires empty wall before fine calibration");
+quietWizard.Observe(30,1000,quietTime.AddSeconds(1));
+quietWizard.Advance(quietTime.AddSeconds(2));
+Assert(quietWizard.Stage==CalibrationStage.InitialClear,"foreground restarts quiet timer");
+quietTime=quietTime.AddSeconds(3); quietWizard.Advance(quietTime);
+Assert(quietWizard.Stage==CalibrationStage.Countdown,"empty wall arms fine calibration");
+foreach(var coord in coordinates)
+{
+    quietTime=quietTime.AddSeconds(10); quietWizard.Advance(quietTime);
+    var polar=Polar(coord.X,coord.Y);
+    quietWizard.Observe(polar.Angle,polar.Distance,quietTime);
+    Assert(quietWizard.ConfirmPoint(quietTime),"quiet wizard confirms a target");
+}
+Assert(quietWizard.Stage==CalibrationStage.ReviewClear && !quietWizard.Snapshot(quietTime).CanAccept,"acceptance waits for empty wall");
+var ghost=Polar(550,550);
+quietWizard.Observe(ghost.Angle,ghost.Distance,quietTime.AddSeconds(1));
+quietWizard.Advance(quietTime.AddSeconds(2));
+Assert(!quietWizard.Snapshot(quietTime.AddSeconds(2)).CanAccept,"ghost hit blocks acceptance");
+quietWizard.Advance(quietTime.AddSeconds(3));
+Assert(quietWizard.Snapshot(quietTime.AddSeconds(3)).CanAccept,"calibration accepted after clean final check");
+quietWizard.Observe(ghost.Angle,ghost.Distance,quietTime.AddSeconds(4));
+Assert(!quietWizard.Snapshot(quietTime.AddSeconds(4)).CanAccept,"ghost after review revokes acceptance");
 var pausedWizard=new CalibrationSession();
 pausedWizard.Begin(1000,1000,now:t0);
 Assert(pausedWizard.Pause() && !pausedWizard.BackgroundElapsed(t0.AddMinutes(1)), "paused background does not elapse");

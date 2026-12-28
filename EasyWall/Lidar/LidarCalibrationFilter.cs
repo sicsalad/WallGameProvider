@@ -11,12 +11,15 @@ public sealed class LidarCalibrationFilter : LidarConfiguredFilter
 {
     private CalibrationMeasurement[] _points = [];
     private ProjectionCalibration? _model;
+    private double _maxError=double.PositiveInfinity;
     public override string Name => "Kalibráció";
     /// <summary>Kikapcsolt állapotban a szűrő átereszt, és nem készít vászonkoordinátát.</summary>
     public bool Enabled { get; set; }
     /// <summary>Az öt referencia vászonpixel-koordinátájának eredeti felbontása.</summary>
-    public int ReferenceWidth { get; set; } = 1920;
-    public int ReferenceHeight { get; set; } = 1080;
+    private int _referenceWidth=1920, _referenceHeight=1080;
+    private bool _validCanvas;
+    public int ReferenceWidth { get => _referenceWidth; set { lock(FilterGate) { _referenceWidth=value; UpdateCanvas(); } } }
+    public int ReferenceHeight { get => _referenceHeight; set { lock(FilterGate) { _referenceHeight=value; UpdateCanvas(); } } }
     /// <summary>Az a kijelző és vetítési eltolás, amelyhez az öt pont tartozik.
     /// Null kijelzőazonosító esetén a játékhost a kézi beállítás elfogadásakor társítja.</summary>
     public string? DisplayId { get; set; }
@@ -36,11 +39,17 @@ public sealed class LidarCalibrationFilter : LidarConfiguredFilter
                 _points=value?.ToArray() ?? [];
                 _model=_points.Length==5 && _points.All(p=>p is not null)
                     ? ProjectionCalibration.TryCreate(_points) : null;
+                _maxError=_model?.MaxError(_points) ?? double.PositiveInfinity;
+                UpdateCanvas();
             }
         }
     }
 
-    [JsonIgnore] public bool IsReady { get { lock(FilterGate) return Enabled && _model is not null && ReferenceWidth>0 && ReferenceHeight>0; } }
+    [JsonIgnore] public bool IsReady { get { lock(FilterGate) return Enabled && HasAccurateModel; } }
+    private void UpdateCanvas() => _validCanvas=_model?.HasValidCanvas(_referenceWidth,_referenceHeight)==true;
+    private bool HasAccurateModel => _model is not null && ReferenceWidth>0 && ReferenceHeight>0
+        && _maxError<=ProjectionCalibration.MaximumAllowedError(ReferenceWidth,ReferenceHeight)
+        && _validCanvas;
     [JsonIgnore] public string Mode { get { lock(FilterGate) return _model?.Mode ?? "Nincs érvényes leképezés"; } }
     [JsonIgnore] public bool Mirrored { get { lock(FilterGate) return _model?.Mirrored==true; } }
     [JsonIgnore] public double? MaxErrorPixels { get { lock(FilterGate) return _model is null ? null : _points.Max(ErrorAt); } }
@@ -74,11 +83,14 @@ public sealed class LidarCalibrationFilter : LidarConfiguredFilter
     protected override bool Process(ref LidarPoint point)
     {
         if (!Enabled) return true;
-        var mapped=_model?.Transform(point.AngleDegrees,point.DistanceMillimeters);
-        // Nem elutasító szűrő: a varázsló és a fizikai diagnosztika érvénytelen
-        // projektív nevező mellett is megkapja a nyers mintát. A játék csak
-        // ténylegesen kiszámított vászonkoordinátát használhat.
-        point=point.WithScreen(mapped?.X,mapped?.Y);
+        if (!HasAccurateModel) return false;
+        var mapped=_model!.Transform(point.AngleDegrees,point.DistanceMillimeters);
+        // Csak a vászonon belüli találat mehet tovább. A varázsló a Threshold
+        // utáni eseményt figyeli, ezért az aktív leképezés nem rejthet el mintát.
+        const double epsilon=.001; // lebegőpontos kerekítés a szélen
+        if (mapped is not { } p || p.X < -epsilon || p.Y < -epsilon ||
+            p.X > ReferenceWidth+epsilon || p.Y > ReferenceHeight+epsilon) return false;
+        point=point.WithScreen(Math.Clamp(p.X,0,ReferenceWidth),Math.Clamp(p.Y,0,ReferenceHeight));
         return true;
     }
 
@@ -88,8 +100,8 @@ public sealed class LidarCalibrationFilter : LidarConfiguredFilter
             || _points.Any(p=>p is null || !float.IsFinite(p.Angle) || !float.IsFinite(p.Distance)
                 || p.Distance<0 || !double.IsFinite(p.ScreenX) || !double.IsFinite(p.ScreenY) || p.Samples<0))
             throw new ArgumentException("Kalibráció: pozitív felbontás és öt véges referenciapont szükséges.");
-        if (Enabled && _model is null)
-            throw new ArgumentException("A kalibráció bekapcsolásához öt érvényes, számítható referenciapont szükséges.");
+        if (Enabled && !HasAccurateModel)
+            throw new ArgumentException("A kalibráció bekapcsolásához öt pontos referenciapont és megfelelő középhiba szükséges.");
     });
 
     protected override string Describe() => !Enabled ? "KI · "+_points.Length+"/5 pont"

@@ -84,6 +84,88 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
         else _controller.PointFilters.ReplaceFilter(old,filter);
     }
 
+    /// <summary>Az új kézi kalibráció egységes fizikai lánca. A régi profilról
+    /// a host tranzakciós mentést készít; a tanult háttér nyers szögindexű.</summary>
+    public void PrepareManualCalibration(LidarOrientationFilter placement,bool useQuality,bool useWindow)
+    {
+        var chain=_controller.PointFilters.CurrentSnapshot;
+        var next=new List<ILidarPointFilter>();
+        if (useQuality)
+            next.Add(chain.OfType<LidarQualityFilter>().FirstOrDefault()?.Snapshot() ?? new LidarQualityFilter());
+        if (chain.OfType<LidarOrientationFilter>().FirstOrDefault() is { } oldOrientation)
+        {
+            placement.SonarColor=oldOrientation.SonarColor;
+            placement.ShowSonarPoints=oldOrientation.ShowSonarPoints;
+        }
+        next.Add(placement);
+        var threshold=(LidarThresholdFilter?)chain.OfType<LidarThresholdFilter>().FirstOrDefault()?.Snapshot()
+            ?? new LidarThresholdFilter { LearningMode=LidarThresholdLearningMode.Median, Margin=44, MinimumDistanceMm=15, ShowSonarBounds=true };
+        threshold.SetStatus(LidarThresholdStatus.Empty);
+        next.Add(threshold);
+        if (useWindow)
+        {
+            var window=(LidarWindowFilter?)chain.OfType<LidarWindowFilter>().FirstOrDefault()?.Snapshot() ?? new LidarWindowFilter();
+            window.MinimumX=window.MinimumY=LidarWindowFilter.MinimumLimit;
+            window.MaximumX=window.MaximumY=LidarWindowFilter.MaximumLimit;
+            window.ShowSonarBounds=true;
+            next.Add(window);
+        }
+        var calibration=(LidarCalibrationFilter?)chain.OfType<LidarCalibrationFilter>().LastOrDefault()?.Snapshot()
+            ?? new LidarCalibrationFilter();
+        calibration.Enabled=false; calibration.Points=[];
+        next.Add(calibration);
+        _controller.PointFilters.SetFilters(next);
+    }
+
+    public bool IsOrientationAligned(IReadOnlyList<CalibrationMeasurement> points)
+    {
+        if(points.Count<4) return false;
+        var xy=points.Take(4).Select(p=>
+        {
+            var (sin,cos)=Math.SinCos(p.Angle*Math.PI/180);
+            return Orient(p.Distance*cos,p.Distance*sin);
+        }).ToArray();
+        double rx=xy[1].X-xy[0].X+xy[2].X-xy[3].X, ry=xy[1].Y-xy[0].Y+xy[2].Y-xy[3].Y;
+        double dx=xy[3].X-xy[0].X+xy[2].X-xy[1].X, dy=xy[3].Y-xy[0].Y+xy[2].Y-xy[1].Y;
+        // Az X jobbra, az Y lefelé mutasson; az enyhe fizikai ferdeséget
+        // a pontos nyers homográfia kezeli, nem egy második elforgatás.
+        return rx>Math.Abs(ry) && dy>Math.Abs(dx);
+    }
+
+    /// <summary>A végleges, teljes vászon inverz sarkai adják a Window fizikai határait,
+    /// nem a régi/hozzávetőleges kerület. A Window hiánya teljesen megengedett.</summary>
+    public void FitWindowsToCalibration()
+    {
+        var chain=_controller.PointFilters.CurrentSnapshot;
+        var windows=chain.OfType<LidarWindowFilter>().ToArray();
+        if (windows.Length==0) return;
+        var calibration=ActiveCalibration ?? throw new InvalidOperationException("Nincs aktív kalibráció.");
+        var corners=new[]{(0d,0d),((double)calibration.ReferenceWidth,0d),
+            ((double)calibration.ReferenceWidth,(double)calibration.ReferenceHeight),(0d,(double)calibration.ReferenceHeight)};
+        var physical=corners.Select(c=>
+        {
+            var raw=calibration.Inverse(c.Item1,c.Item2) ?? throw new InvalidOperationException("A kép fizikai határa nem számítható.");
+            var (sin,cos)=Math.SinCos(raw.Angle*Math.PI/180);
+            return Orient(raw.Distance*cos,raw.Distance*sin);
+        }).ToArray();
+        double minX=physical.Min(p=>p.X),maxX=physical.Max(p=>p.X),minY=physical.Min(p=>p.Y),maxY=physical.Max(p=>p.Y);
+        const int padding=50;
+        if (minX<LidarWindowFilter.MinimumLimit || maxX>LidarWindowFilter.MaximumLimit ||
+            minY<LidarWindowFilter.MinimumLimit || maxY>LidarWindowFilter.MaximumLimit)
+            throw new InvalidOperationException("A vetített kép kívül esik a Window ±12000 mm tartományán. Kapcsold ki a Window filtert.");
+        _controller.PointFilters.SetFilters(chain.Select(f=>
+        {
+            if(f is not LidarWindowFilter old) return f;
+            var w=(LidarWindowFilter)old.Snapshot();
+            w.MinimumX=(int)Math.Max(LidarWindowFilter.MinimumLimit,Math.Floor(minX)-padding);
+            w.MaximumX=(int)Math.Min(LidarWindowFilter.MaximumLimit,Math.Ceiling(maxX)+padding);
+            w.MinimumY=(int)Math.Max(LidarWindowFilter.MinimumLimit,Math.Floor(minY)-padding);
+            w.MaximumY=(int)Math.Min(LidarWindowFilter.MaximumLimit,Math.Ceiling(maxY)+padding);
+            w.Validate();
+            return w;
+        }));
+    }
+
     /// <summary>Az újonnan kézzel létrehozott leképezést az aktuális vetítéshez társítjuk.</summary>
     public void BindUnassignedCalibration(string displayId,int offsetX,int offsetY,int? displayOrientation=null)
     {

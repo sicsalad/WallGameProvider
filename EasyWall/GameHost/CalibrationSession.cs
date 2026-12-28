@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace EasyWall.GameHost;
 
 public sealed record CalibrationTarget(int Number, string Label, double X, double Y, bool Done);
-public enum CalibrationStage { Inactive, Background, BackgroundFailed, BoundaryCountdown, BoundaryCollecting, BoundaryReady, BoundaryReview, BoundaryFailed, RefineBackground, RefineBackgroundFailed, RefineClear, Countdown, Collecting, PointReady, Review }
+public enum CalibrationStage { Inactive, Background, BackgroundFailed, BoundaryCountdown, BoundaryCollecting, BoundaryReady, BoundaryReview, BoundaryFailed, RefineBackground, RefineBackgroundFailed, RefineClear, Countdown, Collecting, PointReady, Review, InitialClear, ReviewClear }
 public sealed record CalibrationSnapshot(bool Completed, string Description, IReadOnlyList<CalibrationTarget> Points,
     CalibrationStage Stage, int SecondsRemaining, int SampleCount, int TotalSamples, int RequiredSamples,
     bool CanAccept, double? CenterErrorPixels, double? MaxErrorPixels, string? MappingMode, IReadOnlyList<CalibrationMeasurement> Recorded, IReadOnlyList<double>? ErrorsPixels, bool IsPaused = false)
@@ -42,7 +42,8 @@ public sealed class CalibrationSession
     private (string Label, double X, double Y)[] _targets = DefaultTargets;
     private (string Label,double X,double Y)[] _boundaryTargets=BoundaryTargets;
     private readonly List<CalibrationMeasurement> _boundary=[];
-    private bool _traceBoundary;
+    private bool _traceBoundary, _verifyQuiet;
+    private ProjectionCalibration? _reviewModel;
     private PixelRect _visibleLocal;
     private CalibrationMeasurement? _boundarySample;
     private int _boundaryReceived;
@@ -67,7 +68,7 @@ public sealed class CalibrationSession
     public CalibrationStage Stage { get { lock (_gate) return _stage; } }
 
     public void Begin(int width, int height, PixelRect? visibleLocal = null, int requiredSamples = 20,
-        int sampleWidthMm = 100, int sampleHeightMm = 100, DateTimeOffset? now = null, bool traceBoundary=false)
+        int sampleWidthMm = 100, int sampleHeightMm = 100, DateTimeOffset? now = null, bool traceBoundary=false, bool verifyQuiet=false)
     {
         if (width <= 0 || height <= 0 || requiredSamples is < 1 or > 1000
             || sampleWidthMm is < 1 or > 12000 || sampleHeightMm is < 1 or > 12000)
@@ -78,7 +79,7 @@ public sealed class CalibrationSession
         lock (_gate)
         {
             _width = width; _height = height; _requiredSamples = requiredSamples;
-            _traceBoundary=traceBoundary; _visibleLocal=r;
+            _traceBoundary=traceBoundary; _verifyQuiet=verifyQuiet; _visibleLocal=r;
             _boundaryTargets=BoundaryTargets.Select(t=>(t.Label,(r.X+t.X*r.Width)/width,(r.Y+t.Y*r.Height)/height)).ToArray();
             _sampleWidth = sampleWidthMm; _sampleHeight = sampleHeightMm;
             // A célok a kijelzőn ténylegesen látható metszetbe kerülnek, a teljes vászon koordinátáiban.
@@ -90,7 +91,7 @@ public sealed class CalibrationSession
 
     private void StartBackgroundLocked(DateTimeOffset now)
     {
-        _completed.Clear(); _boundary.Clear(); _boundaryResult=null; _boundaryError=null; _boundarySample=null; _boundaryReceived=0; _cluster = new(_sampleWidth, _sampleHeight);
+        _completed.Clear(); _reviewModel=null; _boundary.Clear(); _boundaryResult=null; _boundaryError=null; _boundarySample=null; _boundaryReceived=0; _cluster = new(_sampleWidth, _sampleHeight);
         _stage = CalibrationStage.Background; _deadline = now.AddSeconds(10); _backgroundError = null;
     }
     public bool BackgroundElapsed(DateTimeOffset? now = null)
@@ -115,7 +116,12 @@ public sealed class CalibrationSession
     private void StartAfterBackgroundLocked(DateTimeOffset now)
     {
         if(_traceBoundary) { _boundary.Clear(); _boundaryResult=null; _boundaryError=null; StartBoundaryPointLocked(now); }
+        else if (_verifyQuiet) StartQuietLocked(CalibrationStage.InitialClear,now);
         else StartPointLocked(now);
+    }
+    private void StartQuietLocked(CalibrationStage stage,DateTimeOffset now)
+    {
+        _stage=stage; _deadline=now+InitialQuiet; _boundaryReceived=0; _quietInputAvailable=true;
     }
     private void StartBoundaryPointLocked(DateTimeOffset now)
     {
@@ -158,6 +164,22 @@ public sealed class CalibrationSession
             if (_paused) return;
             var time = now ?? DateTimeOffset.UtcNow;
             if (_stage == CalibrationStage.Countdown && time >= _deadline) _stage = CalibrationStage.Collecting;
+            else if (_stage is CalibrationStage.InitialClear or CalibrationStage.ReviewClear)
+            {
+                if (!backgroundInputAvailable)
+                { _quietInputAvailable=false; _deadline=time+InitialQuiet; }
+                else
+                {
+                    if (!_quietInputAvailable) { _quietInputAvailable=true; _deadline=time+InitialQuiet; }
+                    if (time>=_deadline)
+                    {
+                        if (_stage==CalibrationStage.InitialClear) StartPointLocked(time);
+                        else _stage=CalibrationStage.Review;
+                    }
+                }
+            }
+            else if (_verifyQuiet && _stage==CalibrationStage.Review && _reviewModel is not null && !backgroundInputAvailable)
+                StartQuietLocked(CalibrationStage.ReviewClear,time);
             else if (_stage == CalibrationStage.PointReady && time >= _deadline) ConfirmLocked(time);
             else if (_stage is CalibrationStage.BoundaryCountdown or CalibrationStage.RefineClear)
             {
@@ -191,6 +213,20 @@ public sealed class CalibrationSession
         {
             if (_paused) return;
             var time=now??DateTimeOffset.UtcNow;
+            if (_stage==CalibrationStage.InitialClear)
+            { _boundaryReceived++; _deadline=time+InitialQuiet; return; }
+            if (_verifyQuiet && (_stage is CalibrationStage.ReviewClear or CalibrationStage.Review) && _reviewModel is { } review)
+            {
+                // A végleges háttérteszt csak a fizikailag vetített képbe eső pontokat számolja,
+                // ugyanúgy, ahogy a játék kalibrációs szűrője.
+                if (review.Transform(angleDegrees,distanceMillimeters) is { } screen &&
+                    screen.X>=0 && screen.X<_width && screen.Y>=0 && screen.Y<_height)
+                {
+                    if (_stage==CalibrationStage.Review) StartQuietLocked(CalibrationStage.ReviewClear,time);
+                    _boundaryReceived++; _deadline=time+InitialQuiet;
+                }
+                return;
+            }
             if(_stage is CalibrationStage.BoundaryCountdown or CalibrationStage.RefineClear)
             {
                 // Every foreground point resets the empty-wall timer, even if it is far away.
@@ -244,7 +280,13 @@ public sealed class CalibrationSession
         _completed.Add(new CalibrationMeasurement(_completed.Count+1, target.X*_width, target.Y*_height,
             (float)((Math.Atan2(p.Y,p.X)*180/Math.PI+360)%360),
             (float)Math.Sqrt(p.X*p.X+p.Y*p.Y), _cluster.BestCount));
-        if (_completed.Count == _targets.Length) _stage = CalibrationStage.Review;
+        if (_completed.Count == _targets.Length)
+        {
+            _reviewModel=ProjectionCalibration.TryCreate(_completed);
+            if (_verifyQuiet && _reviewModel?.IsAccurate(_completed,_width,_height)==true)
+                StartQuietLocked(CalibrationStage.ReviewClear,now);
+            else { _stage=CalibrationStage.Review; _reviewModel=null; }
+        }
         else StartPointLocked(now);
         return true;
     }
@@ -259,6 +301,7 @@ public sealed class CalibrationSession
             if (_stage is CalibrationStage.Background or CalibrationStage.BackgroundFailed) StartBackgroundLocked(time);
             else if (_stage is CalibrationStage.RefineBackground or CalibrationStage.RefineBackgroundFailed) StartRefineBackgroundLocked(time);
             else if (_stage==CalibrationStage.RefineClear) StartRefineClearLocked(time);
+            else if (_stage is CalibrationStage.InitialClear or CalibrationStage.ReviewClear) StartQuietLocked(_stage,time);
             else if (IsBoundaryStage) { _boundary.Clear(); _boundaryResult=null; _boundaryError=null; StartBoundaryPointLocked(time); }
             else if (_stage is CalibrationStage.Countdown or CalibrationStage.Collecting or CalibrationStage.PointReady) StartPointLocked(time);
         }
@@ -310,6 +353,9 @@ public sealed class CalibrationSession
                 else StartRefineBackgroundLocked(time);
             }
             else if(_stage==CalibrationStage.RefineClear) StartRefineClearLocked(time);
+            else if (_stage is CalibrationStage.InitialClear or CalibrationStage.ReviewClear) StartQuietLocked(_stage,time);
+            else if (_stage==CalibrationStage.Review && _verifyQuiet && _reviewModel is not null)
+                StartQuietLocked(CalibrationStage.ReviewClear,time);
             else if (_stage is CalibrationStage.BoundaryCountdown or CalibrationStage.BoundaryCollecting or CalibrationStage.BoundaryReady)
                 StartBoundaryPointLocked(time);
             else if (_stage is CalibrationStage.Countdown or CalibrationStage.Collecting or CalibrationStage.PointReady)
@@ -318,17 +364,17 @@ public sealed class CalibrationSession
     }
 
     public void Cancel() { lock (_gate) CancelLocked(); }
-    private void CancelLocked() { _paused=false; _stage = CalibrationStage.Inactive; _cluster = new(_sampleWidth, _sampleHeight); _completed.Clear(); _boundary.Clear(); _boundaryResult=null; }
+    private void CancelLocked() { _paused=false; _stage = CalibrationStage.Inactive; _cluster = new(_sampleWidth, _sampleHeight); _completed.Clear(); _reviewModel=null; _boundary.Clear(); _boundaryResult=null; }
 
     public CalibrationSnapshot Snapshot(DateTimeOffset? now = null)
     {
         lock (_gate)
         {
-            var completed = _stage == CalibrationStage.Review;
+            var completed = _stage is CalibrationStage.Review or CalibrationStage.ReviewClear;
             var targets=IsBoundaryStage?_boundaryTargets:_targets;
             var recorded=IsBoundaryStage?_boundary:_completed;
             var points = targets.Select((t,i) => new CalibrationTarget(i+1,t.Label,t.X,t.Y,i<recorded.Count)).ToArray();
-            var seconds = _stage is CalibrationStage.Background or CalibrationStage.Countdown or CalibrationStage.BoundaryCountdown or CalibrationStage.RefineBackground or CalibrationStage.RefineClear
+            var seconds = _stage is CalibrationStage.Background or CalibrationStage.Countdown or CalibrationStage.BoundaryCountdown or CalibrationStage.RefineBackground or CalibrationStage.RefineClear or CalibrationStage.InitialClear or CalibrationStage.ReviewClear
                 ? Math.Max(0,(int)Math.Ceiling((_deadline-(now ?? DateTimeOffset.UtcNow)).TotalSeconds)) : 0;
             var model = completed ? ProjectionCalibration.TryCreate(_completed) : null;
             var errors=model is null ? null : _completed.Select(p=>
@@ -338,9 +384,12 @@ public sealed class CalibrationSession
             }).ToArray();
             double? centerError=errors is { Length:5 } ? errors[4] : null;
             double? maxError=errors?.Max();
+            bool accurate=model?.IsAccurate(_completed,_width,_height)==true;
             string description = _stage switch
             {
                 CalibrationStage.Background => $"1. Háttértanulás – {seconds} mp. Ne érj a falhoz!",
+                CalibrationStage.InitialClear => $"Üres játéktér ellenőrzése: {_boundaryReceived} találat; még {seconds} mp tiszta mérés szükséges.",
+                CalibrationStage.ReviewClear => $"Vedd el a kezed! Végső háttérellenőrzés: {_boundaryReceived} képen belüli találat; még {seconds} mp tiszta mérés szükséges.",
                 CalibrationStage.BackgroundFailed => "Háttértanulás sikertelen: "+_backgroundError,
                 CalibrationStage.BoundaryCountdown or CalibrationStage.RefineClear => QuietDescription(seconds),
                 CalibrationStage.BoundaryCollecting => $"2. Kerületbejárás – {_boundary.Count+1}/9. pont. Érintsd meg a jelölést! Bármely érvényes Threshold utáni pont elfogadható.",
@@ -354,13 +403,13 @@ public sealed class CalibrationSession
                 CalibrationStage.PointReady => $"{_completed.Count+1}/5. pont – elegendő minta, következő pont...",
                 CalibrationStage.Review when model is null => "Az öt pontból nem számítható érvényes leképezés. Lépj vissza és mérd újra, vagy szakítsd meg.",
                 CalibrationStage.Review => $"Az öt pont kész – {model.Mode}. Középponti eltérés: {centerError:0.0} px; legnagyobb eltérés: {maxError:0.0} px." +
-                    (maxError > 50 ? " Figyelem: nagy eltérés, de a kalibráció elfogadható." : " Elfogadható."),
+                    (accurate ? " Elfogadható." : $" Sikertelen! Határ: {ProjectionCalibration.MaximumAllowedError(_width,_height):0.0} px. Mérd újra a pontokat."),
                 _ => "Nincs aktív kalibrálás."
             };
             if (_paused) description="Kalibrálás szünetel – a LiDAR szűrői szerkeszthetők. Folytatáskor az aktuális pont újraindul.";
             return new CalibrationSnapshot(completed,description,points,_stage,seconds,
                 IsBoundaryStage?(_boundarySample is null?0:1):_cluster.BestCount,IsBoundaryStage?_boundaryReceived:_cluster.TotalCount,
-                IsBoundaryStage?1:_requiredSamples,model is not null && !_paused,centerError,maxError,model?.Mode,recorded.ToArray(),errors,_paused);
+                IsBoundaryStage?1:_requiredSamples,accurate && _stage==CalibrationStage.Review && !_paused,centerError,maxError,model?.Mode,recorded.ToArray(),errors,_paused);
         }
     }
     private static string DisplayKey(string displayId)
@@ -445,11 +494,10 @@ public sealed class CalibrationSession
         CalibrationMeasurement[] points;
         lock (_gate)
         {
-            if (_paused || _stage != CalibrationStage.Review || _completed.Count != _targets.Length || ProjectionCalibration.TryCreate(_completed) is null)
-                throw new InvalidOperationException("Öt rögzített pontból számítható leképezés szükséges.");
+            if (_paused || _stage != CalibrationStage.Review || _completed.Count != _targets.Length || ProjectionCalibration.TryCreate(_completed)?.IsAccurate(_completed,_width,_height)!=true)
+                throw new InvalidOperationException("Öt pontos, ellenőrzött, megfelelő pontosságú leképezés szükséges.");
             points = _completed.ToArray();
         }
-        // Nagy mérési hiba esetén is menthető, ha létezik érvényes leképezés.
         if (learnedDistances is not null && learnedDistances.Length != 360)
             throw new ArgumentException("A tanult távolságoknak 360 eleműnek kell lenniük.", nameof(learnedDistances));
         if (string.IsNullOrWhiteSpace(serial) || string.IsNullOrWhiteSpace(displayId))
@@ -465,8 +513,9 @@ public sealed class CalibrationSession
     public static (string Path, CalibrationProfile Profile) SaveNewProfile(CalibrationProfile profile)
     {
         if (string.IsNullOrWhiteSpace(profile.LidarSerial) || string.IsNullOrWhiteSpace(profile.DisplayId)
-            || profile.Points is not { Length:5 } || ProjectionCalibration.TryCreate(profile.Points) is null)
-            throw new InvalidOperationException("Érvényes öt pontos kalibráció szükséges.");
+            || profile.Points is not { Length:5 } || ProjectionCalibration.TryCreate(profile.Points) is not { } model
+            || !model.IsAccurate(profile.Points,profile.ProjectionWidth,profile.ProjectionHeight))
+            throw new InvalidOperationException("Érvényes, megfelelő pontosságú öt pontos kalibráció szükséges.");
         var safe = string.Concat(profile.LidarSerial.Where(char.IsLetterOrDigit));
         var folder = Path.Combine(EasyWallPaths.DataRoot, "GameHost", "Calibrations");
         Directory.CreateDirectory(folder);

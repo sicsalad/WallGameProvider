@@ -15,7 +15,7 @@ public sealed class ProjectionCalibration
         if (points.Count < 3 || points.Any(p => !float.IsFinite(p.Angle) || !float.IsFinite(p.Distance)
             || p.Distance <= 0 || !double.IsFinite(p.ScreenX) || !double.IsFinite(p.ScreenY))) return null;
         // A négy sarkot leképező homográfia az első választás. Az ötödik ponttal
-        // ellenőrizzük a hibát, de a nagy (véges) hiba önmagában nem tiltja a mentést.
+        // ellenőrizzük a hibát. A varázsló és a szűrő külön pontossági ellenőrzést végez.
         if (points.Count >= 4 && TrySolve(points.Take(4).ToArray(), true) is { } projective
             && IsUsable(projective, points)) return projective;
 
@@ -39,6 +39,36 @@ public sealed class ProjectionCalibration
         }
         return best;
     }
+    // 30 pixel eltérés 1280×800 referenciaátlón, más felbontásnál arányosan.
+    public static double MaximumAllowedError(int width,int height) =>
+        30 * Math.Sqrt((double)width*width+(double)height*height) / Math.Sqrt(1280d*1280+800d*800);
+
+    public double MaxError(IReadOnlyList<CalibrationMeasurement> points) =>
+        points.Max(p => Transform(p.Angle,p.Distance) is { } mapped
+            ? Math.Sqrt(Math.Pow(mapped.X-p.ScreenX,2)+Math.Pow(mapped.Y-p.ScreenY,2))
+            : double.PositiveInfinity);
+
+    public bool HasValidCanvas(int width,int height)
+    {
+        if (width<=0 || height<=0) return false;
+        // A projektív szingularitás nem metszheti a teljes vetített téglalapot.
+        double Denominator(double x,double y) =>
+            (_x[0]-(_projective?x*_y[3]:0))*(_y[1]-(_projective?y*_y[4]:0))
+            -(_x[1]-(_projective?x*_y[4]:0))*(_y[0]-(_projective?y*_y[3]:0));
+        double first=Denominator(0,0);
+        if (!double.IsFinite(first) || Math.Abs(first)<=1e-10) return false;
+        bool Good(double x,double y)
+        {
+            double d=Denominator(x,y);
+            return double.IsFinite(d) && Math.Abs(d)>1e-10 && Math.Sign(d)==Math.Sign(first)
+                && Inverse(x,y) is not null;
+        }
+        return Good(0,0) && Good(width,0) && Good(width,height) && Good(0,height);
+    }
+
+    public bool IsAccurate(IReadOnlyList<CalibrationMeasurement> points,int width,int height) =>
+        points.Count==5 && HasValidCanvas(width,height) && MaxError(points)<=MaximumAllowedError(width,height);
+
     private static bool IsUsable(ProjectionCalibration model, IReadOnlyList<CalibrationMeasurement> points)
     {
         var x = model._x; var y = model._y;
