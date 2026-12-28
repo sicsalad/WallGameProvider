@@ -108,7 +108,10 @@ public partial class CalibrationProjectionWindow : Window
             string instruction=snap.Stage==CalibrationStage.BoundaryFailed?snap.Description:
                 snap.Stage==CalibrationStage.BoundaryReview?snap.Description:
                 $"Kerületbejárás · {currentBoundary?.Number}/9\nKövesd a vonalat az óramutató irányában.\nÁllj meg röviden a világító ponton!"+
-                (snap.Stage==CalibrationStage.BoundaryCountdown?$"\nKészülj fel: {snap.SecondsRemaining} mp":"");
+                (snap.Stage==CalibrationStage.BoundaryCountdown?$"\nKészülj fel: {snap.SecondsRemaining} mp":
+                    snap.Stage==CalibrationStage.BoundaryReady?"\nPont rögzítve!":
+                    $"\n{snap.SampleCount}/{snap.RequiredSamples} jó minta · Threshold után: {snap.TotalSamples}"+
+                    (snap.TotalSamples==0?"\nMég nem érkezett szűrt pont.":""));
             PutLabel(instruction,visibleLeft+visibleWidth/2,visibleTop+visibleHeight/2,
                 Math.Min(30,Math.Max(14,visibleWidth/25)),snap.Stage==CalibrationStage.BoundaryFailed?Brushes.OrangeRed:Brushes.White,true);
             PutLabel("R: újra  •  Backspace: vissza  •  Enter: pont rögzítése  •  Esc: megszakítás",
