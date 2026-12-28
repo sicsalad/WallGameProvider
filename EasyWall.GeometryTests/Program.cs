@@ -30,6 +30,17 @@ Assert(ProjectionGeometry.VisiblePart(screen, rect).Width == 0, "fully outside i
 try { ProjectionGeometry.Placement(screen, 0, 720); throw new Exception("Zero width accepted"); }
 catch (ArgumentOutOfRangeException) { Console.WriteLine("OK invalid size rejected"); }
 Assert(new GameHostSettings().ProjectionUseFullDisplay, "new profile defaults to full display");
+var training = new CalibrationSession();
+training.Begin(2000, 1200, new PixelRect(40, 60, 1920, 1080));
+var targets = training.Snapshot().Points;
+Assert(targets.Count == 5 && targets.All(p => p.X * 2000 > 40 && p.X * 2000 < 1960
+    && p.Y * 1200 > 60 && p.Y * 1200 < 1140), "five training targets are inside visible portion");
+Assert(Near(targets[0].X * 2000, 40 + .07 * 1920) && Near(targets[0].Y * 1200, 60 + .07 * 1080),
+    "clipped training target remains in full canvas coordinates");
+training.Begin(1280, 720);
+Assert(Near(training.Snapshot().Points[0].X, .07) && Near(training.Snapshot().Points[0].Y, .07),
+    "full-screen calibration retains original training positions");
+
 
 var fit = ProjectionGeometry.Content(1920, 1080, 1000, 1000, ImageFitMode.Fit);
 Assert(Near(fit.X, 0) && Near(fit.Y, 218.75) && Near(fit.Width, 1000), "Fit letterbox");

@@ -135,6 +135,8 @@ public partial class GameHostWindow : Window
             ? $"Tényleges: {d.PhysicalX},{d.PhysicalY} · {d.PhysicalWidth}×{d.PhysicalHeight} px · DPI {d.DpiX}/{d.DpiY} · forgatás {d.OrientationDegrees}° · EDID: {d.EdidManufacturer} {d.EdidModel} {d.EdidSerial} · {(d.Primary ? "elsődleges" : "másodlagos")}"
             : "Offline profil – nincs ellenőrizhető fizikai kijelző.";
         var changedDisplay = _settings.TargetDisplayId != d.Id;
+        if (_ready && changedDisplay && (_calibration.Active || _orientationStage))
+            CancelCalibration_Click(sender, e);
         _settings.TargetDisplayId = d.Id;
         if (_ready && _activeProfile is not null && _activeProfile.DisplayId != d.Id)
         {
@@ -495,7 +497,7 @@ public partial class GameHostWindow : Window
         MiniGamesCombo.Visibility = source == GameSourceKind.MiniGame ? Visibility.Visible : Visibility.Collapsed;
         RunningGamesCombo.Visibility = source == GameSourceKind.Application ? Visibility.Visible : Visibility.Collapsed;
         ApplicationStartButton.Content = source == GameSourceKind.Application ? "Kapcsolódás" : "Indítás";
-        ApplicationStopButton.Content = _activeSource == GameSourceKind.Application ? "Leválasztás" : "Leállítás";
+        ApplicationStopButton.Content = (_activeSource ?? source) == GameSourceKind.Application ? "Leválasztás" : "Leállítás";
         ApplicationStartButton.IsEnabled = !_applicationBusy;
         ApplicationStopButton.IsEnabled = !_applicationBusy && _activeSource.HasValue;
         ApplicationNameText.Text = _activeSource.HasValue ? _activeApplicationName :
@@ -936,7 +938,7 @@ public partial class GameHostWindow : Window
         var window = _externalProjection; _externalProjection = null;
         window.Close();
     }
-    private void UpdateExternalProjection()
+    private void UpdateExternalProjection(bool reconfigure = true)
     {
         if (MirrorCheck.IsChecked != true || !_externalGame.IsAttached)
         { CloseExternalProjection(); return; }
@@ -944,12 +946,15 @@ public partial class GameHostWindow : Window
         { CloseExternalProjection(); return; }
         var full = ProjectionGeometry.Placement(display, _settings.ProjectionWidth, _settings.ProjectionHeight,
             _settings.ProjectionOffsetX, _settings.ProjectionOffsetY);
+        // A natív, a kívánt helyen lévő játékablak már maga a vetítés: nincs szükség másolásra.
+        if (_externalGame.ClientRectangle() is PixelRect client && client == full)
+        { CloseExternalProjection(); return; }
         if (_externalProjection is null)
         {
             _externalProjection = new ExternalProjectionWindow(display, full, _settings.ProjectionMode);
             _externalProjection.Show();
         }
-        else _externalProjection.Reconfigure(display, full, _settings.ProjectionMode);
+        else if (reconfigure) _externalProjection.Reconfigure(display, full, _settings.ProjectionMode);
     }
     private bool ExternalProjectionOverlapsClient()
     {
@@ -1572,10 +1577,13 @@ public partial class GameHostWindow : Window
     private bool IsVisibleProjectionPoint(double x, double y)
     {
         if (DisplayCombo.SelectedItem is not DisplayProfile d || !d.Online) return false;
-        var r = ProjectionGeometry.Placement(d, _settings.ProjectionWidth, _settings.ProjectionHeight,
-            _settings.ProjectionOffsetX, _settings.ProjectionOffsetY);
-        var visible = ProjectionGeometry.VisiblePart(d, r);
-        return ProjectionGeometry.Contains(visible, r.X + x, r.Y + y);
+        try
+        {
+            var r = ProjectionGeometry.Placement(d, _settings.ProjectionWidth, _settings.ProjectionHeight,
+                _settings.ProjectionOffsetX, _settings.ProjectionOffsetY);
+            return ProjectionGeometry.Contains(ProjectionGeometry.VisiblePart(d, r), r.X + x, r.Y + y);
+        }
+        catch (Exception ex) when (ex is ArgumentException or OverflowException or InvalidOperationException) { return false; }
     }
     private async void ForwardBallImpact(LidarForegroundEventArgs e)
     {
@@ -1882,9 +1890,12 @@ public partial class GameHostWindow : Window
         _recordForeground = !_lidarTransition && _lidar?.State == LidarConnectionState.Scanning && _lidar.HasActiveBackground
             && _activeCalibration is not null && _activeProfile?.DisplayId == _settings.TargetDisplayId
             && !_calibration.Active && !_orientationStage;
-        UpdateLidarDiagnostics();
-        UpdateLidarHitHistory();
-        DrawLidarMiniRadar();
+        if (LidarDetailsToggle.IsChecked == true)
+        {
+            UpdateLidarDiagnostics();
+            UpdateLidarHitHistory();
+            DrawLidarMiniRadar();
+        }
         if (_externalGame.HasExited)
         {
             _externalGame.ReleaseExitedProcess();
@@ -1923,6 +1934,7 @@ public partial class GameHostWindow : Window
             _lastPreviewCapture = DateTimeOffset.UtcNow;
             try
             {
+                UpdateExternalProjection(reconfigure: false);
                 // Ha a tükrözés fedi a forrásablakot, a képernyőmásolás visszacsatolást okozna.
                 var frame = _externalGame.CaptureVisibleClient(allowDesktopFallback: !ExternalProjectionOverlapsClient());
                 if (frame is not null)
