@@ -62,6 +62,7 @@ namespace WallGames.Games
             back.GetComponent<Button>().onClick.AddListener(Back);
             var backLabel = Label(back.transform, "Label", "← Vissza", 24, Color.white);
             Stretch(backLabel.rectTransform);
+            markerLayer.SetAsLastSibling();
             bridge = gameObject.AddComponent<WallHitBridge>();
             bridge.GameplayHit += Mark;
         }

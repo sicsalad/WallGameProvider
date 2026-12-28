@@ -62,7 +62,7 @@ namespace WallGames.Core.Input
             _subscribed = true;
             var stop = new CancellationTokenSource();
             _stop = stop;
-            _worker = Task.Run(() => PipeLoopAsync(stop.Token));
+            _worker = Task.Run(() => PipeLoopAsync(stop));
         }
 
         private void SceneChanged(Scene previous, Scene next) => DiscardPendingHits();
@@ -109,33 +109,36 @@ namespace WallGames.Core.Input
                 SceneManager.activeSceneChanged -= SceneChanged;
                 _subscribed = false;
             }
-            var stop = _stop;
-            var worker = _worker;
-            _stop = null; _worker = null;
-            if (stop == null) return;
-            // Cancel asynchronous I/O, then close the published pipe under the same ownership gate.
-            stop.Cancel();
+            CancellationTokenSource stop;
+            Task worker;
             NamedPipeServerStream pipe;
             lock (_gate)
             {
+                stop = _stop;
+                worker = _worker;
+                _stop = null; _worker = null;
+                if (stop == null) return;
                 pipe = _activePipe;
                 _activePipe = null;
                 _epoch++;
                 _pipeHits.Clear();
             }
-            try { pipe?.Dispose(); } catch (IOException) { } catch (ObjectDisposedException) { }
-            // Never hang the Unity main thread on Windows pipe shutdown.
-            if (worker == null) stop.Dispose();
-            else
+            // Even Dispose/Cancel can block on some Windows/Mono pipe implementations.
+            // Neither is called on Unity's main thread; quitting is bounded to 500 ms.
+            var close = Task.Run(() =>
             {
-                try { worker.Wait(500); } catch (AggregateException) { }
-                if (worker.IsCompleted) stop.Dispose();
-                else _ = worker.ContinueWith(_ => stop.Dispose(), TaskScheduler.Default);
-            }
+                try { stop.Cancel(); } catch (AggregateException) { }
+                try { pipe?.Dispose(); } catch (IOException) { } catch (ObjectDisposedException) { }
+            });
+            var completion = Task.WhenAll(worker ?? Task.CompletedTask, close);
+            try { completion.Wait(500); } catch (AggregateException) { }
+            if (completion.IsCompleted) stop.Dispose();
+            else _ = completion.ContinueWith(_ => stop.Dispose(), TaskScheduler.Default);
         }
 
-        private async Task PipeLoopAsync(CancellationToken stop)
+        private async Task PipeLoopAsync(CancellationTokenSource source)
         {
+            var stop = source.Token;
             while (!stop.IsCancellationRequested)
             {
                 NamedPipeServerStream pipe = null;
@@ -145,7 +148,7 @@ namespace WallGames.Core.Input
                     int epoch;
                     lock (_gate)
                     {
-                        if (stop.IsCancellationRequested) return;
+                        if (stop.IsCancellationRequested || !ReferenceEquals(_stop, source)) return;
                         _activePipe = pipe;
                         epoch = _epoch;
                     }
@@ -169,7 +172,7 @@ namespace WallGames.Core.Input
                         {
                             lock (_gate)
                             {
-                                if (!stop.IsCancellationRequested && epoch == _epoch)
+                                if (!stop.IsCancellationRequested && ReferenceEquals(_stop, source) && epoch == _epoch)
                                 {
                                     if (_pipeHits.Count >= MaxQueuedHits) _pipeHits.Dequeue();
                                     _pipeHits.Enqueue(new QueuedHit { Value = hit, Timestamp = Stopwatch.GetTimestamp(), Epoch = epoch });
