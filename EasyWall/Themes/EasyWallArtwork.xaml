@@ -1,0 +1,113 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Vektoros EasyWall-illusztráció: projektor, érzékelési sugarak és az öt célpont.
+         Natív WPF DrawingImage, így DPI-váltáskor sem kell raszteres képet nagyítani. -->
+    <DrawingImage x:Key="EasyWall.StandbyArtwork">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent" Geometry="M0,0 H500 V220 H0 Z"/>
+                <!-- A kivetített fény finom átmenete. -->
+                <GeometryDrawing Geometry="M109,122 L462,27 462,194 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                            <GradientStop Color="#B03EDCE2" Offset="0"/>
+                            <GradientStop Color="#5835CBD0" Offset=".45"/>
+                            <GradientStop Color="#0D35CBD0" Offset="1"/>
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M112,122 L463,60 463,169 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0,.5" EndPoint="1,.5">
+                            <GradientStop Color="#6635CBD0" Offset="0"/>
+                            <GradientStop Color="#1035CBD0" Offset="1"/>
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+                <!-- Érzékelési ívek: nem valódi mérési adatok, csak arculati grafika. -->
+                <GeometryDrawing Geometry="M198,99 Q221,122 198,145 M222,83 Q260,120 222,160 M248,69 Q300,120 248,174 M276,54 Q343,120 276,188 M304,41 Q383,120 304,201">
+                    <GeometryDrawing.Pen><Pen Brush="#BA35CBD0" Thickness="1.7" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <!-- A fal körvonala és finom üvegfelülete. -->
+                <GeometryDrawing Geometry="M345,64 L462,27 462,194 345,163 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#3029C2CE" Offset="0"/>
+                            <GradientStop Color="#11131F30" Offset="1"/>
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                    <GeometryDrawing.Pen><Pen Brush="#35DFE6" Thickness="2.2" LineJoin="Round"/></GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M356,71 L451,42 451,180 356,155 Z">
+                    <GeometryDrawing.Pen><Pen Brush="#3542DDE4" Thickness="1"/></GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <!-- Öt, egyértelműen elkülönülő fénypont. -->
+                <DrawingGroup>
+                    <GeometryDrawing>
+                        <GeometryDrawing.Brush>
+                            <RadialGradientBrush>
+                                <GradientStop Color="#B45CF1F4" Offset="0"/>
+                                <GradientStop Color="#0035CBD0" Offset="1"/>
+                            </RadialGradientBrush>
+                        </GeometryDrawing.Brush>
+                        <GeometryDrawing.Geometry><EllipseGeometry Center="366,82" RadiusX="11" RadiusY="11"/></GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <GeometryDrawing>
+                        <GeometryDrawing.Brush><RadialGradientBrush><GradientStop Color="#B45CF1F4" Offset="0"/><GradientStop Color="#0035CBD0" Offset="1"/></RadialGradientBrush></GeometryDrawing.Brush>
+                        <GeometryDrawing.Geometry><EllipseGeometry Center="441,57" RadiusX="11" RadiusY="11"/></GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <GeometryDrawing>
+                        <GeometryDrawing.Brush><RadialGradientBrush><GradientStop Color="#B45CF1F4" Offset="0"/><GradientStop Color="#0035CBD0" Offset="1"/></RadialGradientBrush></GeometryDrawing.Brush>
+                        <GeometryDrawing.Geometry><EllipseGeometry Center="366,150" RadiusX="11" RadiusY="11"/></GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <GeometryDrawing>
+                        <GeometryDrawing.Brush><RadialGradientBrush><GradientStop Color="#B45CF1F4" Offset="0"/><GradientStop Color="#0035CBD0" Offset="1"/></RadialGradientBrush></GeometryDrawing.Brush>
+                        <GeometryDrawing.Geometry><EllipseGeometry Center="441,171" RadiusX="11" RadiusY="11"/></GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <GeometryDrawing>
+                        <GeometryDrawing.Brush><RadialGradientBrush><GradientStop Color="#B45CF1F4" Offset="0"/><GradientStop Color="#0035CBD0" Offset="1"/></RadialGradientBrush></GeometryDrawing.Brush>
+                        <GeometryDrawing.Geometry><EllipseGeometry Center="405,116" RadiusX="12" RadiusY="12"/></GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <GeometryDrawing Brush="#82F3F4">
+                        <GeometryDrawing.Geometry>
+                            <GeometryGroup>
+                                <EllipseGeometry Center="366,82" RadiusX="3.3" RadiusY="3.3"/>
+                                <EllipseGeometry Center="441,57" RadiusX="3.3" RadiusY="3.3"/>
+                                <EllipseGeometry Center="366,150" RadiusX="3.3" RadiusY="3.3"/>
+                                <EllipseGeometry Center="441,171" RadiusX="3.3" RadiusY="3.3"/>
+                                <EllipseGeometry Center="405,116" RadiusX="3.6" RadiusY="3.6"/>
+                            </GeometryGroup>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                </DrawingGroup>
+                <!-- A projektor háza, talpai, szellőzői és lencséje. -->
+                <GeometryDrawing Brush="#14202D" Geometry="M33,148 H51 V160 H33 Z M94,148 H112 V160 H94 Z"/>
+                <GeometryDrawing Geometry="M25,100 Q25,90 35,90 L112,94 Q126,94 126,105 V145 Q126,151 117,152 L34,149 Q25,149 25,140 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#58728A" Offset="0"/>
+                            <GradientStop Color="#2E455D" Offset=".23"/>
+                            <GradientStop Color="#1C2E41" Offset="1"/>
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                    <GeometryDrawing.Pen><Pen Brush="#57748B" Thickness="1.2"/></GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M26,105 H69 V145 H26 M70,94 V151">
+                    <GeometryDrawing.Pen><Pen Brush="#6B8194" Thickness="1"/></GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M36,111 H59 M36,119 H59 M36,127 H59 M36,135 H54">
+                    <GeometryDrawing.Pen><Pen Brush="#101C2B" Thickness="3" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#0D1724">
+                    <GeometryDrawing.Geometry><EllipseGeometry Center="108,122" RadiusX="16" RadiusY="22"/></GeometryDrawing.Geometry>
+                    <GeometryDrawing.Pen><Pen Brush="#566D83" Thickness="2"/></GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing>
+                    <GeometryDrawing.Brush><RadialGradientBrush GradientOrigin=".7,.4"><GradientStop Color="#E1FFFF" Offset="0"/><GradientStop Color="#4AE2E8" Offset=".45"/><GradientStop Color="#137E92" Offset="1"/></RadialGradientBrush></GeometryDrawing.Brush>
+                    <GeometryDrawing.Geometry><EllipseGeometry Center="110,122" RadiusX="9" RadiusY="15"/></GeometryDrawing.Geometry>
+                    <GeometryDrawing.Pen><Pen Brush="#34CDD3" Thickness="1.5"/></GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+</ResourceDictionary>

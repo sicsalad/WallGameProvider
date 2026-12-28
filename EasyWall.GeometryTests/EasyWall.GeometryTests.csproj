@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../EasyWall/GameHost/ProjectionGeometry.cs" Link="ProjectionGeometry.cs"/>
@@ -17,5 +18,7 @@
     <Compile Include="../EasyWall/GameHost/GameHostSettings.cs" Link="GameHostSettings.cs"/>
     <Compile Include="../EasyWall/GameHost/GameInputEvent.cs" Link="GameInputEvent.cs"/>
     <Compile Include="../EasyWall/GameHost/BuiltInGameInputTracker.cs" Link="BuiltInGameInputTracker.cs"/>
+    <Content Include="../EasyWall/Themes/EasyWallDark.xaml" Link="Themes/EasyWallDark.xaml" CopyToOutputDirectory="PreserveNewest"/>
+    <Content Include="../EasyWall/Themes/EasyWallArtwork.xaml" Link="Themes/EasyWallArtwork.xaml" CopyToOutputDirectory="PreserveNewest"/>
   </ItemGroup>
 </Project>

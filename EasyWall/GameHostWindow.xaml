@@ -1,29 +1,39 @@
-<Window x:Class="EasyWall.GameHostWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:wv="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf" Title="EasyWall – Játékmegjelenítő" Width="1400" Height="900" MinWidth="950" MinHeight="650" Closing="Window_Closing">
+<Window x:Class="EasyWall.GameHostWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:wv="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf" Title="EasyWall – Játékmegjelenítő" Width="1400" Height="900" MinWidth="950" MinHeight="650" Closing="Window_Closing" Background="{DynamicResource EasyWall.Background}" Foreground="{DynamicResource EasyWall.Text}" FontFamily="Segoe UI" FontSize="12" UseLayoutRounding="True" SnapsToDevicePixels="True">
 <Window.Resources>
-<Style x:Key="ActionButton" TargetType="Button"><Setter Property="Padding" Value="11,6"/><Setter Property="Margin" Value="3"/></Style>
-<Style x:Key="SectionHeader" TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="#244F70"/><Setter Property="Margin" Value="4,2,4,7"/></Style>
+<ResourceDictionary>
+<ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="Themes/EasyWallDark.xaml"/>
+    <ResourceDictionary Source="Themes/EasyWallArtwork.xaml"/>
+</ResourceDictionary.MergedDictionaries>
+<Style x:Key="ActionButton" TargetType="Button" BasedOn="{StaticResource EasyWall.Button}"><Setter Property="Padding" Value="11,6"/><Setter Property="Margin" Value="3"/></Style>
+<Style x:Key="SectionHeader" TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="{StaticResource EasyWall.Accent}"/><Setter Property="Margin" Value="4,2,4,7"/></Style>
 <Style x:Key="FieldLabel" TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="5,0,3,0"/></Style>
-<Style x:Key="FieldInput" TargetType="TextBox"><Setter Property="Width" Value="65"/><Setter Property="Margin" Value="3"/><Setter Property="Padding" Value="4,3"/></Style>
+<Style x:Key="FieldInput" TargetType="TextBox" BasedOn="{StaticResource EasyWall.TextBox}"><Setter Property="Width" Value="65"/><Setter Property="Margin" Value="3"/><Setter Property="Padding" Value="4,3"/></Style>
 <BooleanToVisibilityConverter x:Key="BoolVisibility"/>
-<Style x:Key="CompactButton" TargetType="Button"><Setter Property="Padding" Value="7,4"/><Setter Property="Margin" Value="3,0"/><Setter Property="MinHeight" Value="30"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
-<Style x:Key="CompactCombo" TargetType="ComboBox"><Setter Property="Margin" Value="3,0"/><Setter Property="MinHeight" Value="30"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
-<Style x:Key="SectionToggle" TargetType="ToggleButton"><Setter Property="Content" Value="▸"/><Setter Property="Width" Value="26"/><Setter Property="Height" Value="30"/><Setter Property="Margin" Value="0,0,5,0"/><Style.Triggers><Trigger Property="IsChecked" Value="True"><Setter Property="Content" Value="▾"/></Trigger></Style.Triggers></Style>
-<Style x:Key="SectionRow" TargetType="Border"><Setter Property="BorderBrush" Value="#D6E2EA"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="7"/><Setter Property="Margin" Value="0,0,0,5"/></Style>
+<Style x:Key="CompactButton" TargetType="Button" BasedOn="{StaticResource EasyWall.Button}"><Setter Property="Padding" Value="7,4"/><Setter Property="Margin" Value="3,0"/><Setter Property="MinHeight" Value="30"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+<Style x:Key="CompactCombo" TargetType="ComboBox" BasedOn="{StaticResource EasyWall.ComboBox}"><Setter Property="Margin" Value="3,0"/><Setter Property="MinHeight" Value="30"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+<Style x:Key="SectionToggle" TargetType="ToggleButton" BasedOn="{StaticResource EasyWall.Toggle}"><Setter Property="Content" Value="▸"/><Setter Property="Foreground" Value="{StaticResource EasyWall.Accent}"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Width" Value="26"/><Setter Property="Height" Value="30"/><Setter Property="Margin" Value="0,0,5,0"/><Style.Triggers><Trigger Property="IsChecked" Value="True"><Setter Property="Content" Value="▾"/></Trigger></Style.Triggers></Style>
+<Style x:Key="SectionRow" TargetType="Border"><Setter Property="Background" Value="{StaticResource EasyWall.Surface}"/><Setter Property="BorderBrush" Value="{StaticResource EasyWall.Border}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="7"/><Setter Property="Margin" Value="0,0,0,5"/></Style>
+<Style x:Key="CompactPrimary" TargetType="Button" BasedOn="{StaticResource EasyWall.PrimaryButton}"><Setter Property="Padding" Value="9,4"/><Setter Property="Margin" Value="3,0"/><Setter Property="MinHeight" Value="30"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+<Style x:Key="CompactDanger" TargetType="Button" BasedOn="{StaticResource EasyWall.DangerButton}"><Setter Property="Padding" Value="8,4"/><Setter Property="Margin" Value="3,0"/><Setter Property="MinHeight" Value="30"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+<Style x:Key="CompactAccent" TargetType="Button" BasedOn="{StaticResource CompactButton}"><Setter Property="Foreground" Value="{StaticResource EasyWall.Accent}"/><Setter Property="BorderBrush" Value="{StaticResource EasyWall.Accent}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+<Style x:Key="SectionIcon" TargetType="Path" BasedOn="{StaticResource EasyWall.Icon}"><Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/><Setter Property="Margin" Value="3,0,1,0"/></Style>
+</ResourceDictionary>
 </Window.Resources>
 <Grid Margin="12"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 <StackPanel Grid.Row="0">
 <Border Style="{StaticResource SectionRow}"><StackPanel>
 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 <ToggleButton x:Name="LidarDetailsToggle" Style="{StaticResource SectionToggle}" ToolTip="LiDAR és kalibráció részletei"/>
-<TextBlock Grid.Column="1" Text="Kijelző" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/>
+<StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource Icon.Monitor}" Style="{StaticResource SectionIcon}"/><TextBlock Text="Kijelző" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/></StackPanel>
 <ComboBox Grid.Column="2" x:Name="DisplayCombo" Style="{StaticResource CompactCombo}" SelectionChanged="DisplayCombo_SelectionChanged"/>
-<Button Grid.Column="3" Content="↻" Click="RefreshDisplays_Click" Style="{StaticResource CompactButton}" ToolTip="Kijelzőlista frissítése"/>
-<TextBlock Grid.Column="4" Text="LiDAR" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/>
+<Button Grid.Column="3" Click="RefreshDisplays_Click" Style="{StaticResource CompactButton}" ToolTip="Kijelzőlista frissítése"><Path Data="{StaticResource Icon.Refresh}" Style="{StaticResource EasyWall.Icon}" Width="15" Height="15"/></Button>
+<StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource Icon.Lidar}" Style="{StaticResource SectionIcon}"/><TextBlock Text="LiDAR" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/></StackPanel>
 <ComboBox Grid.Column="5" x:Name="LidarCombo" Style="{StaticResource CompactCombo}" DisplayMemberPath="DisplayName" SelectionChanged="Lidar_SelectionChanged" ToolTip="A LiDAR sorozatszáma alapján állítjuk vissza a kapcsolatot."/>
-<TextBlock Grid.Column="6" Text="Kalibráció" Style="{StaticResource FieldLabel}"/>
+<StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource Icon.Target}" Style="{StaticResource SectionIcon}"/><TextBlock Text="Kalibráció" Style="{StaticResource FieldLabel}"/></StackPanel>
 <ComboBox Grid.Column="7" x:Name="SavedCalibrationCombo" Style="{StaticResource CompactCombo}" SelectionChanged="Calibration_SelectionChanged" ToolTip="Az adott kijelző és LiDAR mentett kalibrációi."/>
-<Ellipse Grid.Column="8" x:Name="LidarStatusIndicator" Width="14" Height="14" Margin="9,0" Stroke="#99AAB5" StrokeThickness="1" VerticalAlignment="Center" ToolTip="{Binding Text, ElementName=LidarStatus}"/>
-<Button Grid.Column="9" Content="↻ Újraindítás" Click="RestartLidar_Click" Style="{StaticResource CompactButton}" ToolTip="Leválasztás, eszközkeresés, mentett kalibráció betöltése és mérés indítása."/>
+<Ellipse Grid.Column="8" x:Name="LidarStatusIndicator" Width="14" Height="14" Margin="9,0" Stroke="{StaticResource EasyWall.Border}" StrokeThickness="1" VerticalAlignment="Center" ToolTip="{Binding Text, ElementName=LidarStatus}"/>
+<Button Grid.Column="9" Content="Újraindítás" Click="RestartLidar_Click" Style="{StaticResource CompactButton}" ToolTip="Leválasztás, eszközkeresés, mentett kalibráció betöltése és mérés indítása." Tag="{StaticResource Icon.Refresh}" ContentTemplate="{StaticResource EasyWall.ButtonIconContent}"/>
 <CheckBox Grid.Column="10" x:Name="LidarGameClicksCheck" Content="Játék kattintás engedélyezése" IsChecked="True" Checked="GameClicks_Changed" Unchecked="GameClicks_Changed" Margin="7,0,0,0" VerticalAlignment="Center" ToolTip="Csak érvényes kalibráció mellett továbbítunk. Kalibráláskor ideiglenesen mindig letiltva."/>
 </Grid>
 <ScrollViewer MaxHeight="240" Margin="5,8,5,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsChecked, ElementName=LidarDetailsToggle, Converter={StaticResource BoolVisibility}}"><StackPanel>
@@ -33,16 +43,16 @@
 <TextBlock Text="Scan mód:" Style="{StaticResource FieldLabel}"/>
 <RadioButton x:Name="ScanNormalRadio" Content="Normál" GroupName="LidarScan" IsChecked="True" Margin="5" VerticalAlignment="Center" Checked="ScanMode_Changed"/>
 <RadioButton x:Name="ScanForceRadio" Content="Force" GroupName="LidarScan" Margin="5" VerticalAlignment="Center" Checked="ScanMode_Changed"/>
-<Button x:Name="LidarMotorButton" Content="LiDAR BE" Click="ToggleLidar_Click" Style="{StaticResource CompactButton}" ToolTip="Motor és scan indítása/leállítása; a kapcsolat megmarad."/>
-<Button x:Name="LidarTestButton" Content="Tesztképernyő" Click="OpenLidarHitTest_Click" Style="{StaticResource CompactButton}" ToolTip="Kalibrált piros pontok a célkijelzőn; ismételt kattintás bezárja."/>
-<Button x:Name="LidarManagerButton" Content="LiDAR kezelő" Click="OpenLidarController_Click" Style="{StaticResource CompactButton}" ToolTip="A fizikai szűrők beállításai és diagnosztika."/>
-<Button Content="↻" Click="FindLidar_Click" Style="{StaticResource CompactButton}" ToolTip="LiDAR-eszközlista frissítése"/>
+<Button x:Name="LidarMotorButton" Content="LiDAR BE" Click="ToggleLidar_Click" Style="{StaticResource CompactButton}" ToolTip="Motor és scan indítása/leállítása; a kapcsolat megmarad." Tag="{StaticResource Icon.Power}" ContentTemplate="{StaticResource EasyWall.ButtonIconContent}"/>
+<Button x:Name="LidarTestButton" Content="Tesztképernyő" Click="OpenLidarHitTest_Click" Style="{StaticResource CompactButton}" ToolTip="Kalibrált piros pontok a célkijelzőn; ismételt kattintás bezárja." Tag="{StaticResource Icon.Target}" ContentTemplate="{StaticResource EasyWall.ButtonIconContent}"/>
+<Button x:Name="LidarManagerButton" Content="LiDAR kezelő" Click="OpenLidarController_Click" Style="{StaticResource CompactButton}" ToolTip="A fizikai szűrők beállításai és diagnosztika." Tag="{StaticResource Icon.Lidar}" ContentTemplate="{StaticResource EasyWall.ButtonIconContent}"/>
+<Button Click="FindLidar_Click" Style="{StaticResource CompactButton}" ToolTip="LiDAR-eszközlista frissítése"><Path Data="{StaticResource Icon.Refresh}" Style="{StaticResource EasyWall.Icon}" Width="15" Height="15"/></Button>
 </StackPanel>
-<TextBlock x:Name="LidarStatus" Text="Nincs csatlakoztatva" Foreground="#526777" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="6,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+<TextBlock x:Name="LidarStatus" Text="Nincs csatlakoztatva" Foreground="{StaticResource EasyWall.Muted}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="6,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
 </DockPanel>
 <DockPanel LastChildFill="True" Margin="0,0,0,3">
 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-<Button x:Name="NewCalibrationButton" Content="Új kalibrálás" Click="Calibrate_Click" Style="{StaticResource CompactButton}"/>
+<Button x:Name="NewCalibrationButton" Content="Új kalibrálás" Click="Calibrate_Click" Style="{StaticResource CompactAccent}" Tag="{StaticResource Icon.Target}" ContentTemplate="{StaticResource EasyWall.ButtonIconContent}"/>
 <StackPanel x:Name="CalibrationOptionsPanel" Orientation="Horizontal">
 <TextBlock Text="Minták:" Style="{StaticResource FieldLabel}"/>
 <TextBox x:Name="CalibrationSamplesText" Text="20" Width="44" Margin="3" VerticalContentAlignment="Center"/>
@@ -57,38 +67,39 @@
 <TextBox x:Name="CalibrationNameText" MinWidth="50" Margin="3" VerticalContentAlignment="Center" ToolTip="Opcionális név; üresen dátum alapján jelenik meg."/>
 </DockPanel>
 <StackPanel x:Name="CalibrationWizardPanel" Visibility="Collapsed" Margin="4,4">
-<TextBlock x:Name="CalibrationStatus" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#244F70"/>
+<TextBlock x:Name="CalibrationStatus" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource EasyWall.Accent}"/>
 <TextBlock x:Name="CalibrationResultsText" TextWrapping="Wrap" FontFamily="Consolas" Margin="0,3"/>
 <WrapPanel>
 <Button x:Name="RetryCalibrationButton" Content="Újra" Click="RetryCalibration_Click" Style="{StaticResource CompactButton}"/>
 <Button x:Name="BackCalibrationButton" Content="Vissza" Click="BackCalibration_Click" Style="{StaticResource CompactButton}"/>
 <Button x:Name="ConfirmCalibrationPointButton" Content="Rendben" Click="ConfirmCalibrationPoint_Click" Visibility="Collapsed" IsEnabled="False" Style="{StaticResource CompactButton}"/>
-<Button x:Name="AcceptCalibrationButton" Content="Elfogadás és mentés" Click="AcceptCalibration_Click" Visibility="Collapsed" IsEnabled="False" Style="{StaticResource CompactButton}"/>
+<Button x:Name="AcceptCalibrationButton" Content="Elfogadás és mentés" Click="AcceptCalibration_Click" Visibility="Collapsed" IsEnabled="False" Style="{StaticResource CompactPrimary}" Tag="{StaticResource Icon.Check}" ContentTemplate="{StaticResource EasyWall.ButtonIconContent}"/>
 </WrapPanel>
 </StackPanel>
+<Separator Margin="0,3,0,3"/>
 <TextBlock Text="Játékkommunikáció" Style="{StaticResource SectionHeader}"/>
 <WrapPanel><TextBlock Text="Egérvezérlés:" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="ExternalMouseModeCombo" Width="235" Margin="3" SelectionChanged="ExternalMouseModeChanged" ToolTip="Háttérkattintás: a rendszerkurzor nem mozdul. Windows-egér: a valódi kurzor a játékhoz kerül."><ComboBoxItem Content="Háttérkattintás (alapértelmezett)"/><ComboBoxItem Content="Windows-egér (valódi kurzor)"/><ComboBoxItem Content="Named Pipe (Unity)"/></ComboBox><TextBlock x:Name="ActiveInputModeText" Text="Aktív kommunikáció: –" VerticalAlignment="Center" Margin="8,3" FontWeight="SemiBold"/><Button Content="Tesztkattintás középre" Click="TestExternalClick_Click" Style="{StaticResource ActionButton}" ToolTip="Egy kattintást küld a csatlakoztatott ablak közepére, és jelzi a küldés eredményét; a célprogram reakcióját külön kell ellenőrizni."/><TextBlock x:Name="InputTestStatus" Text="Kattintási teszt: –" VerticalAlignment="Center" Margin="6,3" TextWrapping="Wrap" MaxWidth="440"/></WrapPanel>
 
 </StackPanel></ScrollViewer></StackPanel></Border>
 <Border Style="{StaticResource SectionRow}"><Grid>
 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="135"/><ColumnDefinition Width="*"/><ColumnDefinition Width="1.5*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-<TextBlock Text="Alkalmazás vezérlése" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/>
+<StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource Icon.Play}" Style="{StaticResource SectionIcon}"/><TextBlock Text="Alkalmazás vezérlése" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/></StackPanel>
 <ComboBox Grid.Column="1" x:Name="ApplicationTypeCombo" Style="{StaticResource CompactCombo}" SelectionChanged="ApplicationType_Changed"><ComboBoxItem Content="Webes"/><ComboBoxItem Content="Minijáték"/><ComboBoxItem Content="Alkalmazás"/></ComboBox>
 <TextBlock Grid.Column="2" x:Name="ApplicationNameText" Text="–" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
 <Grid Grid.Column="3"><ComboBox x:Name="UrlCombo" IsEditable="True" Style="{StaticResource CompactCombo}" ToolTip="Webcím vagy korábban betöltött URL" KeyDown="UrlCombo_KeyDown"/>
 <ComboBox x:Name="MiniGamesCombo" Style="{StaticResource CompactCombo}" Visibility="Collapsed" SelectionChanged="ApplicationSelection_Changed"/>
 <ComboBox x:Name="RunningGamesCombo" Style="{StaticResource CompactCombo}" Visibility="Collapsed" DropDownOpened="RunningGames_DropDownOpened" SelectionChanged="ApplicationSelection_Changed"/></Grid>
-<Button Grid.Column="4" x:Name="ApplicationStartButton" Content="Indítás" Click="StartApplication_Click" Style="{StaticResource CompactButton}"/>
-<Button Grid.Column="5" x:Name="ApplicationStopButton" Content="Leállítás" Click="StopApplication_Click" Style="{StaticResource CompactButton}"/>
+<Button Grid.Column="4" x:Name="ApplicationStartButton" Content="Indítás" Click="StartApplication_Click" Style="{StaticResource CompactPrimary}" Tag="{StaticResource Icon.Play}" ContentTemplate="{StaticResource EasyWall.ButtonIconContent}"/>
+<Button Grid.Column="5" x:Name="ApplicationStopButton" Content="Leállítás" Click="StopApplication_Click" Style="{StaticResource CompactButton}" Tag="{StaticResource Icon.Stop}" ContentTemplate="{StaticResource EasyWall.ButtonIconContent}"/>
 </Grid></Border>
 <Border Style="{StaticResource SectionRow}"><StackPanel x:Name="ProjectionSettingsPanel">
 <DockPanel LastChildFill="True">
 <ToggleButton DockPanel.Dock="Left" x:Name="ProjectionDetailsToggle" Style="{StaticResource SectionToggle}" ToolTip="Vetítés további beállításai"/>
-<TextBlock DockPanel.Dock="Left" Text="Vetítés" FontWeight="SemiBold" Style="{StaticResource FieldLabel}"/>
+<StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource Icon.Projector}" Style="{StaticResource SectionIcon}"/><TextBlock Text="Vetítés" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/></StackPanel>
 <CheckBox DockPanel.Dock="Left" x:Name="MirrorCheck" IsChecked="True" Content="Megjelenítés" Margin="6,0" VerticalAlignment="Center" Checked="MirrorChanged" Unchecked="MirrorChanged"/>
 <RadioButton DockPanel.Dock="Left" x:Name="FullDisplayProjectionCheck" GroupName="ProjectionArea" Content="Teljes képernyő" Margin="6,0" VerticalAlignment="Center" Checked="FullDisplayProjectionChanged"/>
 <RadioButton DockPanel.Dock="Left" x:Name="OffsetProjectionRadio" GroupName="ProjectionArea" Content="Eltolás" Margin="6,0" VerticalAlignment="Center" Checked="FullDisplayProjectionChanged"/>
-<StackPanel Orientation="Horizontal" DockPanel.Dock="Right"><TextBlock Text="Képarány" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="ProjectionMode" Width="87" Style="{StaticResource CompactCombo}" SelectionChanged="ProjectionMode_Changed"><ComboBoxItem Content="Fit"/><ComboBoxItem Content="Fill"/><ComboBoxItem Content="Stretch"/></ComboBox><Button Content="✓" Click="ApplyProjection_Click" Style="{StaticResource CompactButton}" ToolTip="Vetítés alkalmazása és mentése"/></StackPanel>
+<StackPanel Orientation="Horizontal" DockPanel.Dock="Right"><TextBlock Text="Képarány" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="ProjectionMode" Width="87" Style="{StaticResource CompactCombo}" SelectionChanged="ProjectionMode_Changed"><ComboBoxItem Content="Fit"/><ComboBoxItem Content="Fill"/><ComboBoxItem Content="Stretch"/></ComboBox><Button Click="ApplyProjection_Click" Style="{StaticResource CompactButton}" ToolTip="Vetítés alkalmazása és mentése"><Path Data="{StaticResource Icon.Check}" Style="{StaticResource EasyWall.Icon}" Width="15" Height="15"/></Button></StackPanel>
 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
 <TextBlock Text="X/Y" Style="{StaticResource FieldLabel}" ToolTip="A kijelző közepéhez képest, fizikai pixelben"/><TextBox x:Name="ProjectionOffsetX" Width="54" Margin="3" LostFocus="ProjectionField_Commit" KeyDown="ProjectionField_KeyDown"/><TextBox x:Name="ProjectionOffsetY" Width="54" Margin="3" LostFocus="ProjectionField_Commit" KeyDown="ProjectionField_KeyDown"/>
 <TextBlock Text="Méret" Style="{StaticResource FieldLabel}"/><TextBox x:Name="ProjectionW" Width="60" Margin="3" LostFocus="ProjectionField_Commit" KeyDown="ProjectionField_KeyDown"/><TextBlock Text="×" VerticalAlignment="Center"/><TextBox x:Name="ProjectionH" Width="60" Margin="3" LostFocus="ProjectionField_Commit" KeyDown="ProjectionField_KeyDown"/><TextBlock Text="px" VerticalAlignment="Center"/>
@@ -100,13 +111,33 @@
 <CheckBox x:Name="UseDisplayScalingCheck" Content="DPI figyelembevétele" IsChecked="True" Margin="7" VerticalAlignment="Center"/><Button Content="Mentés" Click="SaveSettings_Click" Style="{StaticResource CompactButton}"/>
 </WrapPanel></StackPanel></Border>
 <Border Style="{StaticResource SectionRow}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-<TextBlock Text="Csapatbeállítás" FontWeight="SemiBold" Style="{StaticResource FieldLabel}"/>
+<StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource Icon.Team}" Style="{StaticResource SectionIcon}"/><TextBlock Text="Csapatbeállítás" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/></StackPanel>
 <ComboBox Grid.Column="1" x:Name="TeamCombo" IsEditable="True" Style="{StaticResource CompactCombo}" SelectionChanged="Team_SelectionChanged" KeyDown="Team_KeyDown" LostKeyboardFocus="Team_FocusLost" ToolTip="Meglévő csapat azonnal aktív; új név esetén a szerkesztés hozza létre."/>
-<Button Grid.Column="2" Content="✎ Csapat szerkesztése" Click="EditTeamRoster_Click" Style="{StaticResource CompactButton}"/>
-<Button Grid.Column="3" Content="▤ Eredménynapló" Click="OpenMiniGameLog_Click" Style="{StaticResource CompactButton}"/>
-<Button Grid.Column="4" FontFamily="Segoe MDL2 Assets" Content="&#xE722;" Click="SaveProjectionScreenshot_Click" Style="{StaticResource CompactButton}" ToolTip="Képernyőkép mentése (PNG)"/>
-<Grid Grid.Column="5"><Button x:Name="StartVideoButton" Content="● Felvétel" Foreground="#B52C32" Click="StartProjectionVideo_Click" Style="{StaticResource CompactButton}" ToolTip="Videó indítása"/><Button x:Name="StopVideoButton" Content="■ Leállítás" Click="StopProjectionVideo_Click" IsEnabled="False" Visibility="Collapsed" Style="{StaticResource CompactButton}" ToolTip="Videó leállítása"/></Grid>
-<Button Grid.Column="6" FontFamily="Segoe MDL2 Assets" Content="&#xE8B7;" Click="OpenCaptureFolder_Click" Style="{StaticResource CompactButton}" ToolTip="Mentések mappája"/>
+<Button Grid.Column="2" Content="Csapat szerkesztése" Click="EditTeamRoster_Click" Style="{StaticResource CompactButton}" Tag="{StaticResource Icon.Edit}" ContentTemplate="{StaticResource EasyWall.ButtonIconContent}"/>
+<Button Grid.Column="3" Content="Eredménynapló" Click="OpenMiniGameLog_Click" Style="{StaticResource CompactButton}" Tag="{StaticResource Icon.List}" ContentTemplate="{StaticResource EasyWall.ButtonIconContent}"/>
+<Button Grid.Column="4" Click="SaveProjectionScreenshot_Click" Style="{StaticResource CompactButton}" ToolTip="Képernyőkép mentése (PNG)"><Path Data="{StaticResource Icon.Camera}" Style="{StaticResource EasyWall.Icon}" Width="15" Height="15"/></Button>
+<Grid Grid.Column="5"><Button x:Name="StartVideoButton" Content="Felvétel" Click="StartProjectionVideo_Click" Style="{StaticResource CompactDanger}" ToolTip="Videó indítása" Tag="{StaticResource Icon.Record}" ContentTemplate="{StaticResource EasyWall.ButtonIconContent}"/><Button x:Name="StopVideoButton" Content="Leállítás" Click="StopProjectionVideo_Click" IsEnabled="False" Visibility="Collapsed" Style="{StaticResource CompactDanger}" ToolTip="Videó leállítása" Tag="{StaticResource Icon.Stop}" ContentTemplate="{StaticResource EasyWall.ButtonIconContent}"/></Grid>
+<Button Grid.Column="6" Click="OpenCaptureFolder_Click" Style="{StaticResource CompactButton}" ToolTip="Mentések mappája"><Path Data="{StaticResource Icon.Folder}" Style="{StaticResource EasyWall.Icon}" Width="15" Height="15"/></Button>
 </Grid></Border>
 </StackPanel>
-<GroupBox Grid.Row="1" Header="Játék-előnézet" Margin="0,6,0,0"><Grid x:Name="GamePreviewGrid" Background="#101923" PreviewMouseMove="GamePreview_MouseMove" MouseLeave="GamePreview_MouseLeave"><wv:WebView2 x:Name="Browser" Margin="6"/><Border x:Name="ExternalPreviewPanel" Background="Black" Margin="6" Visibility="Collapsed" MouseLeftButtonDown="ExternalPreview_MouseDown" MouseMove="ExternalPreview_MouseMove" MouseLeftButtonUp="ExternalPreview_MouseUp" LostMouseCapture="ExternalPreview_LostCapture"><Image x:Name="ExternalPreviewImage" Stretch="Uniform" IsHitTestVisible="False"/></Border><Border x:Name="WebProjectionPreviewPanel" Background="Black" Margin="6" Visibility="Collapsed" MouseLeftButtonDown="WebProjectionPreview_MouseDown" MouseMove="WebProjectionPreview_MouseMove" MouseLeftButtonUp="WebProjectionPreview_MouseUp" LostMouseCapture="WebProjectionPreview_LostCapture"><Image x:Name="WebProjectionPreviewImage" Stretch="Uniform" IsHitTestVisible="False"/></Border><TextBlock x:Name="GameMouseLidarPosition" Text="LiDAR: kalibráció szükséges" Foreground="Yellow" Background="#D0101923" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" Padding="6,4" IsHitTestVisible="False" Panel.ZIndex="15"/><Border x:Name="CalibrationOverlay" Background="#101923" Visibility="Collapsed" Panel.ZIndex="20"><TextBlock Text="Kalibrálás folyamatban – a játékbemenet szünetel." Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="18" Margin="10"/></Border></Grid></GroupBox><TextBlock Grid.Row="2" x:Name="GameStatus" Text="Készen áll." TextWrapping="Wrap" Foreground="#244F70" Margin="3,5,3,0"/></Grid></Window>
+<GroupBox Grid.Row="1" Header="Játék-előnézet" Margin="0,6,0,0"><Grid x:Name="GamePreviewGrid" Background="{StaticResource EasyWall.Preview}" ClipToBounds="True" PreviewMouseMove="GamePreview_MouseMove" MouseLeave="GamePreview_MouseLeave"><wv:WebView2 x:Name="Browser" Margin="6" Visibility="Collapsed"/><Border x:Name="ExternalPreviewPanel" Background="Black" Margin="6" Visibility="Collapsed" MouseLeftButtonDown="ExternalPreview_MouseDown" MouseMove="ExternalPreview_MouseMove" MouseLeftButtonUp="ExternalPreview_MouseUp" LostMouseCapture="ExternalPreview_LostCapture"><Image x:Name="ExternalPreviewImage" Stretch="Uniform" IsHitTestVisible="False"/></Border><Border x:Name="WebProjectionPreviewPanel" Background="Black" Margin="6" Visibility="Collapsed" MouseLeftButtonDown="WebProjectionPreview_MouseDown" MouseMove="WebProjectionPreview_MouseMove" MouseLeftButtonUp="WebProjectionPreview_MouseUp" LostMouseCapture="WebProjectionPreview_LostCapture"><Image x:Name="WebProjectionPreviewImage" Stretch="Uniform" IsHitTestVisible="False"/></Border><Border x:Name="IdlePreview" Panel.ZIndex="10" Background="{StaticResource EasyWall.Preview}" IsHitTestVisible="False">
+    <Viewbox Stretch="Uniform" StretchDirection="DownOnly" MaxWidth="530" MaxHeight="370" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="25">
+        <StackPanel Width="500" HorizontalAlignment="Center">
+            <Image Source="{StaticResource EasyWall.StandbyArtwork}" Width="500" Height="220" Stretch="Uniform"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
+                <Path Style="{StaticResource EasyWall.Icon}" Data="{StaticResource Icon.Brand}" Width="39" Height="39" StrokeThickness="2.4" Margin="0,0,12,0"/>
+                <TextBlock FontSize="38" FontWeight="Bold" Foreground="{StaticResource EasyWall.Text}" TextOptions.TextFormattingMode="Display"><Run Text="Easy"/><Run Text="Wall" Foreground="{StaticResource EasyWall.Accent}"/></TextBlock>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
+                <Rectangle Width="42" Height="1" Fill="{StaticResource EasyWall.Border}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <TextBlock Text="Nincs aktív játék" FontSize="19" Foreground="{StaticResource EasyWall.Muted}"/>
+                <Rectangle Width="42" Height="1" Fill="{StaticResource EasyWall.Border}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+            </StackPanel>
+        </StackPanel>
+    </Viewbox>
+</Border>
+<TextBlock x:Name="GameMouseLidarPosition" Text="LiDAR: kalibráció szükséges" Foreground="{StaticResource EasyWall.Warning}" Background="#E0101722" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" Padding="6,4" IsHitTestVisible="False" Panel.ZIndex="15"/><Border x:Name="CalibrationOverlay" Background="{StaticResource EasyWall.Preview}" Visibility="Collapsed" Panel.ZIndex="20"><TextBlock Text="Kalibrálás folyamatban – a játékbemenet szünetel." Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="18" Margin="10"/></Border></Grid></GroupBox><Border Grid.Row="2" Background="{StaticResource EasyWall.Surface}" BorderBrush="{StaticResource EasyWall.Border}" BorderThickness="1" CornerRadius="5" Margin="0,6,0,0" Padding="8,5">
+    <DockPanel><Ellipse DockPanel.Dock="Left" Width="8" Height="8" Fill="{StaticResource EasyWall.Accent}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+        <TextBlock x:Name="GameStatus" Text="Készen áll." TextWrapping="Wrap" Foreground="{StaticResource EasyWall.Text}"/>
+    </DockPanel>
+</Border></Grid></Window>

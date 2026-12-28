@@ -79,6 +79,7 @@ public partial class GameHostWindow : Window
     public GameHostWindow()
     {
         InitializeComponent();
+        Themes.DarkWindowCaption.Attach(this);
         _displays = DisplayProfiles.Discover();
         RefreshDisplayList();
         MiniGameResultLog.SetTeam(_settings.ActiveTeam);
@@ -505,7 +506,29 @@ public partial class GameHostWindow : Window
                 GameSourceKind.Application => (RunningGamesCombo.SelectedItem as RunningGameWindow)?.Title ?? "–",
                 _ => "–"
             };
+        UpdateIdlePreview();
     }
+
+    /// <summary>A márkakép csak üres előnézetben látszik. A WebView2 külön HWND-ben rajzol,
+    /// ezért ilyenkor valóban elrejtjük, nem csupán WPF-elemet teszünk fölé.
+    /// Aktív játék esetén a meglévő böngésző / tükröző életciklus változatlan.</summary>
+    private void UpdateIdlePreview()
+    {
+        bool noGame = !_activeSource.HasValue;
+        IdlePreview.Visibility = noGame && !_applicationBusy && !GameInputSuspended
+            ? Visibility.Visible : Visibility.Collapsed;
+        if (noGame)
+        {
+            Browser.Visibility = Visibility.Collapsed;
+            // Megszakadó indítás után sem maradhat régi játék-előnézet a logó alatt.
+            if (!_applicationBusy)
+            {
+                ExternalPreviewPanel.Visibility = Visibility.Collapsed;
+                WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
+            }
+        }
+    }
+
     private async void UrlCombo_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; await StartSelectedApplicationAsync(); }
@@ -789,8 +812,8 @@ public partial class GameHostWindow : Window
                     UpdateApplicationControls();
                     WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
                     WebProjectionPreviewImage.Source = null;
-                    if (GameInputSuspended) _browserBeforeCalibration=Visibility.Visible;
-                    else Browser.Visibility = Visibility.Visible;
+                    if (GameInputSuspended) _browserBeforeCalibration=Visibility.Collapsed;
+                    UpdateIdlePreview();
                 };
                 _webProjection.MiniGameResultReceived += ProcessGameMessage;
                 _webProjection.DocumentTitleChanged += title => SetWebTitle(title);
@@ -1256,8 +1279,8 @@ public partial class GameHostWindow : Window
     private void UpdateLidarStatusIndicator()
     {
         var state = _lidar?.State ?? _sharedLidar.State.ConnectionState;
-        LidarStatusIndicator.Fill = _lidarFault || state == LidarConnectionState.Faulted ? Brushes.IndianRed :
-            state == LidarConnectionState.Scanning ? Brushes.LimeGreen : Brushes.Transparent;
+        LidarStatusIndicator.Fill = _lidarFault || state == LidarConnectionState.Faulted ? (System.Windows.Media.Brush)FindResource("EasyWall.Error") :
+            state == LidarConnectionState.Scanning ? (System.Windows.Media.Brush)FindResource("EasyWall.Success") : Brushes.Transparent;
         LidarMotorButton.Content = _lidar?.IsMotorRunning == true ? "LiDAR KI" : "LiDAR BE";
         if (!GameInputSuspended) { LidarScanControls.IsEnabled = !_lidarTransition; DisplayCombo.IsEnabled = !_lidarTransition; }
     }
@@ -1876,8 +1899,8 @@ public partial class GameHostWindow : Window
             ExternalPreviewPanel.Visibility = Visibility.Collapsed;
             if (_webProjection is null)
             {
-                if (GameInputSuspended) _browserBeforeCalibration=Visibility.Visible;
-                else Browser.Visibility = Visibility.Visible;
+                if (GameInputSuspended) _browserBeforeCalibration=Visibility.Collapsed;
+                else Browser.Visibility = Visibility.Collapsed;
             }
             _activeSource = null; UpdateApplicationControls(); CloseExternalProjection();
             GameStatus.Text = "A külső játék befejeződött.";

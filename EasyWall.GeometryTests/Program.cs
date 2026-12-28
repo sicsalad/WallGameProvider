@@ -159,3 +159,5 @@ interrupted.Observe(.53,.5,1280,800,start.AddMilliseconds(10));
 var cancelledDrag=interrupted.Release(start.AddMilliseconds(11));
 Assert(cancelledDrag.Count==1 && cancelledDrag[0].Action==GameInputAction.PointerUp && interrupted.Release(start.AddMilliseconds(12)).Count==0, "calibration releases prior drag without creating a hit");
 Console.WriteLine("All direct input tests passed.");
+
+ThemeSmokeTests.Run();
