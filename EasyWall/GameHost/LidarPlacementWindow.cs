@@ -4,7 +4,6 @@ using EasyWall.Lidar;
 using Wpf = System.Windows.Controls;
 using Media = System.Windows.Media;
 using Shapes = System.Windows.Shapes;
-using Point = System.Windows.Point;
 
 namespace EasyWall.GameHost;
 
