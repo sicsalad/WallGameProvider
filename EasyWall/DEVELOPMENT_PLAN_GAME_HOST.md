@@ -1,4 +1,6 @@
 # EasyWall – univerzális játékmegjelenítő fejlesztési terv
+
+> **Aktuális LiDAR-architektúra (2026-12-28):** a kizárólagos hardverkezelő az `EasyWall/Lidar/LidarController`, a főablak és a diagnosztika közös eszközkapcsolatot használ. A korábbi RPLIDAR implementációt és a régi vezérlőablakot a felhasználó kérésére töröltük. Az ötpontos GameHost-profilok továbbra is betölthetők. A Windows-build és az automatizált tesztek elérhetők a GitHub Actionsben; a fizikai próba még szükséges. A lentebbi, korábbi dátumokhoz tartozó bejegyzések történeti állapotot rögzítenek. A jelenlegi dokumentáció: [LiDAR README](Lidar/README.md).
 - [x] Kalibrációs célpontok: vetítőn képernyő-pixel koordináták és élő LiDAR szög/távolság, piros → kék (érintés) → zöld (elengedés).
 - [x] Három ponttól ideiglenes képernyőkoordináta-becslés, inverz transzformáció a szonár céljelölőihez.
 - [x] Vezérlőablakban teljes 360° LiDAR szonárkép, élő mérési pontokkal, aktuális érintéssel és rögzített célokkal.
@@ -48,7 +50,7 @@
 - [ ] A küszöb és a kézi téglalapkorlát mentése és visszatöltése a kalibrációs profilba.
 - [x] SonarMax: minden szögben a mért vagy körkörösen interpolált határérték az alap; találat csak a határnál legalább 5%-kal közelebbi mérés, külön 25 mm-es feltétel nélkül.
 - [ ] SonarMax százalékos küszöb UI-beállítása és tartós mentése (pl. 1%, 5%, 10%), hardveres zajvizsgálat.
-- [x] EasyWall csatlakozáskor törli a RPLIDAR-vezérlő automatikusan visszatöltött háttérreferenciáját; háttér csak új tanulás vagy kiválasztott mentés betöltése után aktív.
+- [x] A GameHost háttere az új LiDAR-vezérlőn csak új tanulás vagy kiválasztott mentés betöltése után aktív.
 - [x] Mini- és kalibrációs szonár stabil 6000 mm induló skálával, tanulás után a háttérkontúrhoz rögzített skálával; nincs képkockánkénti nagyításugrás.
 - [x] SonarMax zajos felső maximum/percentilis helyett stabil mediános háttérbecslés; célpont csak legalább 700 ms és 30 mintás tartós érintés után rögzíthető.
 - [ ] Valódi hardverteszt: üres fal mellett piros fantomjelzés, a fehér háttérkontúr torzulása, eltérő távolságok és érzékenységi küszöb finomhangolása.
@@ -83,7 +85,7 @@
 - [x] **ÚJ:** C – Játék és megjelenítés négy vizuálisan elkülönített, számozott funkciócsoportban: webes játék; futó Windows-program és bemenetdiagnosztika; vetítési geometria; képernyőmentés/videó. Vezérlők részletes ToolTip súgóval; a teljes felső vezérlőterület görgethető, az előnézet külön területen marad.
 - [ ] **TESZTELENDŐ:** új XAML elrendezés Windows 11-en, 100–200% DPI mellett, kis ablakméretnél; tényleges fordítás és interaktív teszt.
 - [x] **ÚJ:** az EasyWall közvetlenül a GameHostWindow (Játékmegjelenítő) ablakot indítja, a korábbi LauncherWindow indítóképernyő nélkül.
-- [x] **ÚJ:** B – LiDAR szekcióban „RPLIDAR vezérlő” gomb nyitja a korábbi MainWindow vezérlőablakot; egyszerre egy ilyen ablak nyílik, ismételt kattintáskor fókuszba kerül.
+- [x] A főablak „LiDAR kezelő” gombja nyitja a közös vezérlő diagnosztikai ablakát; egyszerre egy ilyen ablak nyílik, ismételt kattintáskor fókuszba kerül.
 - [ ] **TESZTELENDŐ:** a két ablak külön LiDAR-kapcsolatot kezel; ugyanazt a COM portot egyszerre nem használhatják. Később közös vezérlőpéldány szükséges a párhuzamos működéshez.
 - [x] **ÚJ:** az EXE kiválasztása/indítása, Unity jelölő és EXE bezárása eltávolítva a Game Host felületéről; külső program csak futó ablakhoz csatlakozással, webjáték URL-betöltéssel indul; az EXE indítási API is eltávolítva.
 - [x] **ÚJ:** tesztkattintás a csatlakoztatott ablak közepére, külön státuszban HWND/PID/egérmód/lenyomás-felengedés elküldésének visszajelzése; háttérkattintásnál child HWND célzás támogatása.
@@ -165,7 +167,7 @@ A **[x]** azt jelenti, hogy a forráskód elkészült és GitHubra került; **ne
 - [x] **ÚJ:** a LiDAR-egérgomb felengedése akkor is, ha az ujj a vetítési téglalapon kívül kerül; webes játék utolsó érvényes koordinátájának megőrzése.
 - [x] **ÚJ:** vetítési méret megváltozásakor az aktív kalibráció érvénytelenítése; újramérés szükségességének jelzése.
 - [x] **ÚJ:** MonitorEdid.cs CS0103 fordítási hiba javítása (System.IO import).
-- [ ] Az új kalibrációs pontgyűjtés beemelése a `IRplidarController` dedikált progress/completed eseményeibe (jelenleg a GameHost `CalibrationSession` figyeli a meglévő eltéréses eseményt).
+- [x] Az ötpontos kalibrációs pontgyűjtés a GameHost `CalibrationSession` és az új `GameHostLidarSource` előtérpont-eseményével működik; a korábbi vezérlő API-ja megszűnt.
 - [x] **ÚJ:** előző kalibrációs pont törlése és újramérése külön gombbal; a korábbi elfogadott profil megmarad új kalibráció megszakításakor.
 - [x] **ÚJ:** külön, egyérintéses LiDAR-játékesemény gyűjtő: 90 mm-es térbeli szűrés, 450 ms-es elengedésérzékelés, legalább három minta és medián.
 - [ ] Többszereplős érintések, pontonkénti hibaüzenetek és release-debounce hardveres finomhangolása.
@@ -206,10 +208,10 @@ A Windows kiterjesztett asztalát használjuk. A második kijelző lehet közön
 ## 2. Ablakszerkezet és navigáció
 
 - **Új főablak / kezdőképernyő** az alkalmazás indulásakor, két navigációs lehetőséggel:
-  1. **RPLIDAR – régi felület**: a meglévő MainWindow funkciói megmaradnak, önálló ablakban megnyithatók.
+  1. **LiDAR kezelő**: a diagnosztikai ablak a közös új vezérlőt használja.
   2. **Játékmegjelenítő – új felület**: új, önálló WPF-ablak.
 - Az új ablakban felülről lefelé: **(A) kijelzőbeállítások keskeny sávja; (B) LiDAR-beállítások; (C) játékforrás és megjelenítés vezérlősávja; (D) nagy, átméretezhető, beágyazott játék-előnézet**.
-- A meglévő RPLIDAR-kódot lehetőleg közös szolgáltatásként újrahasznosítjuk; két ablak ne nyisson egyidejű, ütköző kapcsolatot ugyanarra az eszközre.
+- Az egyetlen `LidarController` szolgáltatást használjuk; két ablak nem nyit egyidejű, ütköző kapcsolatot ugyanarra az eszközre.
 - A főablakból mindkét funkció elérhető; bezárási/ablak-élettartam szabályok részletezendők.
 
 ## 3. A – Kijelzők sávja
@@ -291,7 +293,7 @@ A kalibráció a **Játékmegjelenítő új ablakának nagy előnézeti paneljé
 - A korábbi LiDAR főablakban meglévő, radarszerű nézet újrafelhasználása: körben láthatók az aktuális mért távolságok, a tanult háttér/környezeti határ és az esetleges eltérések.
 - A radar **nagyítható és kicsinyíthető** (Zoom +/−; opcionálisan egérgörgő), a mért adatok és a kalibrációs koordináták ettől nem változnak.
 - **10 másodperces, képernyőn látható visszaszámlálás** 1–10 másodperces időjelzéssel. A radar ezalatt folyamatosan mutatja a beérkező méréseket és a tanulás előrehaladását.
-- A tanulás a meglévő `RplidarLearning` módszerével rögzíti az irányonkénti **legtávolabbi stabil háttér-/falhatárt** (a korábbi tanuló algoritmus minimumtávolságos reprezentációjával való összeegyeztetést megvalósítás előtt ellenőrizni kell). A megjelenített tanult görbe a visszaszámlálás végén **rögzül**; az élő mérés a későbbi érintésdetektáláshoz tovább működik.
+- Az új Threshold szűrő a választott Minimum vagy Median móddal rögzíti az irányonkénti stabil háttérreferenciát; a játékhost alapértelmezése a medián. A megjelenített tanult görbe a visszaszámlálás végén **rögzül**; az élő mérés a későbbi érintésdetektáláshoz tovább működik.
 - Tanulás közben a vetített terület előtt ne legyen kéz vagy mozgó akadály. Ha nincs elég érvényes mérés, hiba/újratanulás szükséges.
 
 **2. Öt érintési referencia-pont, szigorú sorrendben**
@@ -312,7 +314,7 @@ A kalibráció a **Játékmegjelenítő új ablakának nagy előnézeti paneljé
 - Ha nem volt elegendő érvényes minta, a mérés megszakadt, vagy a pont túl bizonytalan, a rendszer figyelmeztet és az adott pont **újramérhető**; a hibás pont nem menthető automatikusan.
 
 **2.1 LiDAR-vezérlő API és események – tervezett kiterjesztés**
-- A meglévő `IRplidarController` / `RplidarController` tanult háttér- és eltérésészlelési képességeinek felhasználásával új **kalibrációs pontgyűjtési üzemmód**. A meglévő normál érintéses eseményeket ne törjük el; a két üzemmód eseményei és életciklusa legyenek elkülönítve.
+- A `LidarController` szűrt pontjai és a `GameHostLidarSource` előtérpont-eseménye alapján működő **kalibrációs pontgyűjtési üzemmód**. A meglévő normál érintéses eseményeket ne törjük el; a két üzemmód eseményei és életciklusa legyenek elkülönítve.
 - Tervezett API-szemantika (elnevezések nem véglegesek): `BeginCalibrationPoint(pointId, expectedScreenX, expectedScreenY)`, `CancelCalibrationPoint()`, `CalibrationPointProgress`, `CalibrationPointCompleted`, `CalibrationPointFailed`.
 - A `Progress` esemény tartalmazza a célpontazonosítót, az elvárt képernyőkoordinátát, a gyűjtés állapotát, az aktuális átlagolt LiDAR-koordinátát, mintaszámot/minőségi mutatót és **opcionális** számított képernyőkoordinátát; a `Completed` a végleges mért pontot és a felhasznált minták összegzését. Az események WPF-szálra továbbítása a UI réteg feladata.
 - A vezérlő feladata a LiDAR-találatok gyűjtése, háttérszűrése, követése, átlagolása és elengedés felismerése; a képernyőre rajzolás és a teljes ötpontos munkafolyamat a GameHost/CalibrationWizard feladata. A képernyő-koordinátára leképezést külön `ProjectionCalibration` szolgáltatás számolja; eredménye megjeleníthető a `Progress` mellett.
@@ -339,7 +341,7 @@ A kalibráció a **Játékmegjelenítő új ablakának nagy előnézeti paneljé
 **4. Jóváhagyás, újrakezdés, mentés**
 - Az öt sikeres mérés után **összegző képernyő**: mind az öt zöld pont, ismert célkoordináták, mért LiDAR-koordináták, középponti eltérés és az esetleges figyelmeztetések.
 - Két egyértelmű gomb: **„Kalibráció elfogadása és mentése”** / **„Kalibráció újrakezdése”**.
-- Elfogadáskor a tanult háttér, az öt referenciapont, a számolt transzformáció, a kapcsolódó LiDAR sorozatszáma, a kijelző-/vetítési geometria és a releváns beállítások **tartósan mentődnek** (a meglévő RPLIDAR profilrendszerrel összehangolva).
+- Elfogadáskor a tanult háttér, az öt referenciapont, a számolt transzformáció, a kapcsolódó LiDAR sorozatszáma, a kijelző-/vetítési geometria és a releváns beállítások **tartósan mentődnek** (a GameHost ötpontos profilrendszerével és az új LiDAR-konfigurációval összehangolva).
 - Újrakezdéskor a még nem jóváhagyott adatok elvetődnek, és a **radaros tanulás + visszaszámlálás** kezdetétől indul újra.
 - Elfogadás után a kalibrációs felület helyére visszatér a játék, és a LiDAR-érintések az új transzformáció alapján a megfelelő játékpontokra kattintanak.
 - A kalibrációt a felhasználó megszakíthatja; a korábban elfogadott kalibráció addig maradjon meg, amíg új jóváhagyott nem váltja fel.
@@ -348,10 +350,10 @@ A kalibráció a **Játékmegjelenítő új ablakának nagy előnézeti paneljé
 
 ## 8. Tervezett komponensek (nem végleges)
 
-- `LauncherWindow`: kezdőképernyő, régi/új ablak megnyitása.
+- `LauncherWindow`: kezdőképernyő, LiDAR-diagnosztika és játékhost megnyitása.
 - `GameHostWindow`: új négy szekciós felület.
 - `DisplayDiscoveryService`, `DisplayProfileStore`: Windows-kijelzők és mentett profilok.
-- `LidarSessionService`: meglévő RPLIDAR-controller újrahasznosítása, health és életciklus.
+- `LidarController` és `GameHostLidarSource`: közös kapcsolat, health, szűrés és életciklus.
 - `GameSourceManager`: webes és EXE-forrás kiválasztása/indítása.
 - `GameWindowManager`: külső HWND és célkijelző, kliensméret.
 - `GameCaptureService`, `GamePreviewControl`: élőkép és előnézet.
@@ -373,13 +375,13 @@ A kalibráció a **Játékmegjelenítő új ablakának nagy előnézeti paneljé
 ## 10. Elfogadási feltételek (tervezet)
 
 - Két kiterjesztett Windows-monitorral, projektor nélkül használható.
-- A főablakból a régi LiDAR-felület és az új játékmegjelenítő is megnyitható.
+- A játékmegjelenítő főablakból az egyetlen LiDAR-diagnosztika megnyitható.
 - Kijelzőprofilok fennmaradnak újraindítás után; a felismert és mentett offline kijelzők megkülönböztethetők.
 - A kiválasztott webes játék látható az EasyWall paneljében; tükrözés bekapcsolásakor ugyanaz a játék a célkijelzőn is.
 - Az előnézet különböző mérete mellett azonos játékon belüli pontra kattintunk.
 - LiDAR ki/be kapcsolás helyes scan/motor-életciklussal, health információval.
 - A 7.1 szerinti kalibráció után a falérintés a megfelelő játékpontra kattint: zoomolható radar, 10 mp-es tanulás, négy sarok + középpont, piros/zöld pontok, mért koordináták, pontosságellenőrzés, elfogadás vagy teljes újrakezdés.
-- A meglévő RPLIDAR felület és profilok nem vesznek el.
+- Az ötpontos GameHost-kalibrációs profilok visszatölthetők; a régi önálló diagnosztikai felület megszűnt.
 - Az előnézet és a vetítés külön Fit/Fill/Stretch módot támogat; Fit módban nem torzul a kép, Fill módban a kivágás, Stretch módban a nem egyforma tengelyskálázás helyes kattintási koordinátákat eredményez.
 - A játékfelbontás, a vetített téglalap és az előnézet mérete egymástól függetlenül állítható, és a beállítások menthetők.
 

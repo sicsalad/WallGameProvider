@@ -1,12 +1,12 @@
-# EasyWall – új LiDAR modul
+# EasyWall – LiDAR modul
 
-A `EasyWall/Lidar` önálló modul, a korábbi RPLIDAR implementációtól elválasztva.
+Az `EasyWall/Lidar` az EasyWall egyetlen LiDAR-kezelő modulja.
 Minden osztály, interfész, enum és delegált a saját nevű fájlban található.
 A publikus belépési pont a `LidarController`, szerződése az `ILidarController`.
 
 ## Diagnosztikai ablak
 
-A főablak új LiDAR kezelő gombja nyitja meg a modult. A bal oldalon a konfiguráció
+A főablak LiDAR kezelő gombja nyitja meg a modult. A bal oldalon a konfiguráció
 választója, parancsok, COM-port lista és napló található. A középső oszlop három
 egymástól függetlenül összecsukható szekciója:
 
@@ -16,7 +16,7 @@ egymástól függetlenül összecsukható szekciója:
   a fogaskerék megnyitja a paraméterablakot, a szemetes eltávolítja a láncból.
   A ☰ fejléc másik kártyára húzásával a sorrend változik; a többi példány tanult állapota megmarad.
 
-A két lista egyenként az utolsó 20 000 pontot tárolja. Mindhárom nyitott szekció
+A két lista egyenként az utolsó 1000 pontot tárolja. Mindhárom nyitott szekció
 azonos magasságú; összecsukva csak a fejléce foglal helyet. A mérőszál és az UI
 szétválasztott: a felület 100 ms-os ütemben kap pillanatképet, nem pontonként
 Dispatcher-hívást.
@@ -256,7 +256,7 @@ mentést, tanítást és nézetmozgatást.
 ## Játékhost-integráció (új közös vezérlő)
 
 A játékmegjelenítő főablak egyetlen `LidarController` példányt birtokol.
-A LiDAR diagnosztikai gombok ugyanarra a vezérlőre nyitnak szonárt; ha a
+A LiDAR kezelő gomb ugyanarra a vezérlőre nyit szonárt; ha a
 játékhost aktív, az ablakban megfigyelhető a nyers és szűrt pontfolyam, de
 a parancs- és profilszerkesztés zárolt. A diagnosztika bezárása nem állítja
 le a játékhost LiDAR-ját. A LiDAR KI gomb a host munkamenetét lezárja,
@@ -331,7 +331,7 @@ külön háttértanítást igényel, vagy mentett ötpontos profilt kell betölt
   A háttérben várakozó automatikus pipe találat egy új kalibráció vagy
   kikapcsolt érintés után már nem küldhető el.
 
-### Ellenőrzés és a régi driver kivezetése
+### Automatikus ellenőrzés és hardveres próba
 
 ```powershell
 dotnet build EasyWall/EasyWall.csproj -c Release
@@ -351,8 +351,10 @@ porton, normál/Force scan, régi kalibráció betöltése, új 10 mp + 5 pontos
 kalibrálás, új profil visszatöltése, határon kívüli és belüli találat,
 tesztablak nyitás/zárás, Unity Named Pipe, Windows egér, webes és
 beépített kattintás/húzás, programbezárás után a port felszabadulása.
-E tesztek sikeres hardveres futtatásáig a korábbi `RPLIDAR` mappa és
-`MainWindow` forrása visszaállítási lehetőségként megmarad.
-A játékhost és az általános menüből nyitható diagnosztika már nem
-példányosítja a régi drivert; a projektív kalibráció régi DTO overloadja
-a meglévő tesztek kompatibilitása miatt még létezik.
+A korábbi vezérlőmodul, annak ablaka és az elavult, már nem használt
+érintésdetektor teljes forrása törölve lett. Az EasyWall kizárólag a
+`LidarController`-t használja; későbbi hibák javítása ebben történik.
+Az ötpontos GameHost-kalibrációk és a LiDAR konfigurációk fájlformátuma
+változatlanul támogatott. A régi önálló diagnosztika helyi mentéseit
+nem töröljük a felhasználó gépéről, de a régi profilformátumnak nincs
+külön aktív betöltője. A fizikai hardveres próba továbbra is szükséges.

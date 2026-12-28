@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace EasyWall.Lidar;
 
-/// <summary>Az A1/A1M8 standard soros protokoll új, önálló implementációja. A régi RPLIDAR osztályokat nem használja.</summary>
+/// <summary>Az A1/A1M8 standard soros protokoll önálló implementációja.</summary>
 internal sealed class LidarSerialTransport : ILidarTransport
 {
     /// <summary>A válaszokban szereplő COM-port nevének mintája.</summary>

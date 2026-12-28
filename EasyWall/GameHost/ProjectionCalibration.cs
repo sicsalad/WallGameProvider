@@ -1,5 +1,3 @@
-using EasyWall.RPLIDAR;
-
 namespace EasyWall.GameHost;
 
 /// <summary>Maps LiDAR Cartesian millimetres to screen pixels. 3 points: affine; 4 points: projective.

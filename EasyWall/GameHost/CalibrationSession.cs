@@ -1,6 +1,5 @@
 using System.IO;
 using System.Text.Json;
-using EasyWall.RPLIDAR;
 
 namespace EasyWall.GameHost;
 
@@ -106,7 +105,6 @@ public sealed class CalibrationSession
         }
     }
     public void Cancel() { lock (_gate) { _active = false; _collecting = false; _samples.Clear(); } }
-    public void Observe(RplidarDeviationEventArgs e) => Observe(e.AngleDegrees, e.DistanceMillimeters);
     public void Observe(float angleDegrees, float distanceMillimeters)
     {
         lock (_gate)

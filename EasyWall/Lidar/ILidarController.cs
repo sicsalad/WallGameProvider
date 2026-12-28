@@ -1,6 +1,6 @@
 namespace EasyWall.Lidar;
 
-/// <summary>Az új LiDAR használati szerződése; nincs közvetlen kapcsolat a korábbi vezérlővel.</summary>
+/// <summary>Az EasyWall LiDAR-vezérlőjének publikus használati szerződése.</summary>
 public interface ILidarController : IAsyncDisposable
 {
     /// <summary>A kiválasztott vagy korábban csatlakoztatott eszköz információi.</summary>
