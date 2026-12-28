@@ -55,13 +55,13 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
     public LidarCalibrationFilter? ActiveCalibration => _controller.PointFilters.CurrentSnapshot.OfType<LidarCalibrationFilter>().LastOrDefault(f=>f.Enabled);
     public bool HasCalibrationFilter => _controller.PointFilters.CurrentSnapshot.Any(f=>f is LidarCalibrationFilter);
 
-    public void InstallCalibration(CalibrationMeasurement[] points,int width,int height,string displayId,int offsetX,int offsetY)
+    public void InstallCalibration(CalibrationMeasurement[] points,int width,int height,string displayId,int offsetX,int offsetY,int? displayOrientation=null)
     {
         var old = _controller.PointFilters.CurrentSnapshot.OfType<LidarCalibrationFilter>().LastOrDefault();
         var filter = new LidarCalibrationFilter
         {
             Points=points, Enabled=true, ReferenceWidth=width, ReferenceHeight=height,
-            DisplayId=displayId, ProjectionOffsetX=offsetX, ProjectionOffsetY=offsetY,
+            DisplayId=displayId, ProjectionOffsetX=offsetX, ProjectionOffsetY=offsetY, DisplayOrientationDegrees=displayOrientation,
             SonarColor=old?.SonarColor, ShowSonarPoints=old is null ? true : old.ShowSonarPoints
         };
         filter.Validate();
@@ -70,13 +70,17 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
     }
 
     /// <summary>Az újonnan kézzel létrehozott leképezést az aktuális vetítéshez társítjuk.</summary>
-    public void BindUnassignedCalibration(string displayId,int offsetX,int offsetY)
+    public void BindUnassignedCalibration(string displayId,int offsetX,int offsetY,int? displayOrientation=null)
     {
         foreach (var filter in _controller.PointFilters.CurrentSnapshot.OfType<LidarCalibrationFilter>())
             filter.Edit(() =>
             {
-                if (!string.IsNullOrWhiteSpace(filter.DisplayId)) return;
-                filter.DisplayId=displayId; filter.ProjectionOffsetX=offsetX; filter.ProjectionOffsetY=offsetY;
+                if (string.IsNullOrWhiteSpace(filter.DisplayId))
+                {
+                    filter.DisplayId=displayId; filter.ProjectionOffsetX=offsetX; filter.ProjectionOffsetY=offsetY;
+                }
+                if (filter.DisplayId==displayId && filter.DisplayOrientationDegrees is null)
+                    filter.DisplayOrientationDegrees=displayOrientation;
             });
     }
 
@@ -138,8 +142,8 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
     /// A mai, teljes LidarConfigJson esetében ezt soha nem hívjuk meg.</summary>
     public void ResetLegacyFilters() => _controller.PointFilters.SetFilters([
         new LidarQualityFilter(),
-        new LidarThresholdFilter { LearningMode = LidarThresholdLearningMode.Median, Margin = 44, MinimumDistanceMm = 15 },
         new LidarOrientationFilter(),
+        new LidarThresholdFilter { LearningMode = LidarThresholdLearningMode.Median, Margin = 44, MinimumDistanceMm = 15 },
         new LidarWindowFilter { MinimumX = -6000, MaximumX = 6000, MinimumY = -6000, MaximumY = 6000 }
     ]);
 
@@ -157,6 +161,7 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
         if (FirstOrientation is not { } orientation) return;
         orientation.Edit(() =>
         {
+            orientation.MirrorX = orientation.MirrorY = false;
             orientation.ReverseAngle = mirrorX != mirrorY;
             orientation.AngleOffset = ((mirrorX && mirrorY ? rotation + 180 :
                 mirrorX ? 180 - rotation : mirrorY ? -rotation : rotation) % 360 + 360) % 360;
@@ -204,12 +209,26 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
     {
         foreach(var filter in _controller.PointFilters.CurrentSnapshot)
             if(filter is LidarOrientationFilter orientation)
-            {
-                if (orientation.ReverseAngle) y=-y;
-                var (sin,cos)=Math.SinCos(orientation.AngleOffset*Math.PI/180);
-                (x,y)=(x*cos-y*sin+orientation.OffsetX,x*sin+y*cos+orientation.OffsetY);
-            }
+                (x,y)=orientation.Transform(x,y);
         return (x,y);
+    }
+    /// <summary>Infer the physical orientation from fresh ordered calibration targets.
+    /// The freshly learned raw threshold stays valid. Explicit manual/multiple orientation filters are left alone.</summary>
+    public bool ApplyAutomaticOrientation(IReadOnlyList<CalibrationMeasurement> points)
+    {
+        var chain=_controller.PointFilters.CurrentSnapshot;
+        var orientations=chain.OfType<LidarOrientationFilter>().ToArray();
+        if (orientations.Length!=1 || !orientations[0].AutoFromCalibration ||
+            LidarOrientationFilter.Infer(points) is not { } inferred) return false;
+        var current=orientations[0];
+        inferred.OffsetX=current.OffsetX; inferred.OffsetY=current.OffsetY;
+        inferred.SonarColor=current.SonarColor; inferred.ShowSonarPoints=current.ShowSonarPoints;
+        var ordered=chain.Where(f=>!ReferenceEquals(f,current)).ToList();
+        int insertion=ordered.TakeWhile(f=>f is LidarQualityFilter).Count();
+        if (current.SameGeometry(inferred) && Array.IndexOf(chain,current)==insertion) return false;
+        ordered.Insert(insertion,inferred);
+        _controller.PointFilters.ResetPlacement(ordered,keepFreshBackground:true);
+        return true;
     }
     public LidarPoint[] GetLatestPoints() { lock (_gate) return _points.Reverse().ToArray(); }
     private void OnRawPoint(object? sender, LidarPointEventArgs e)

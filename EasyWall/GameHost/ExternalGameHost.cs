@@ -190,8 +190,18 @@ public sealed class ExternalGameHost : IDisposable
 
         var point = new NativePoint { X = x, Y = y };
         if (!ClientToScreen(hwnd, ref point)) return false;
+        // Real mouse coordinates are signed desktop pixels, not primary-screen normalized values.
+        // Never allow Windows to clamp an off-monitor point and click a different application.
+        if (!System.Windows.Forms.Screen.AllScreens.Any(screen=>screen.Bounds.Contains(point.X,point.Y))) return false;
         SetForegroundWindow(hwnd);
         if (!SetCursorPos(point.X, point.Y)) return false;
+        if (action == "down" && !_mouseDown)
+        {
+            if (!GetCursorPos(out var actual) || actual.X!=point.X || actual.Y!=point.Y) return false;
+            var hitWindow=WindowFromPoint(actual);
+            var root=GetAncestor(hwnd,2);
+            if (hitWindow==IntPtr.Zero || root==IntPtr.Zero || GetAncestor(hitWindow,2)!=root) return false;
+        }
         if (action == "down" && !_mouseDown)
         {
             mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
@@ -275,6 +285,10 @@ public sealed class ExternalGameHost : IDisposable
     private static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out NativePoint point);
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(NativePoint point);
+    [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd,uint flags);
     [DllImport("user32.dll")]
     private static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extraInfo);
     [DllImport("gdi32.dll")] [return: MarshalAs(UnmanagedType.Bool)]

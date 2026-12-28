@@ -98,6 +98,17 @@ public sealed class LidarConverterFilter : LidarConfiguredFilter
         return true;
     }
 
+    internal (double X,double Y) TransformForDisplay(double x,double y)
+    {
+        lock (FilterGate)
+        {
+            if (Status!=LidarConverterStatus.Active || LearnedX1 is not double x1 || LearnedX2 is not double x2
+                || LearnedY1 is not double y1 || LearnedY2 is not double y2
+                || Math.Abs(x2-x1)<1e-9 || Math.Abs(y2-y1)<1e-9) return (x,y);
+            return (RefX1+(x-x1)*(RefX2-RefX1)/(x2-x1),RefY1+(y-y1)*(RefY2-RefY1)/(y2-y1));
+        }
+    }
+
     private void ValidateActive()
     {
         if (LearnedX1 is not double x1 || LearnedX2 is not double x2 || LearnedY1 is not double y1 || LearnedY2 is not double y2

@@ -18,14 +18,15 @@ public partial class LidarWindow : Window
     private bool _hostOwned;
     private bool _hostEditAllowed;
     private Func<bool>? _beginHostFilterChange;
-    private Action<bool>? _endHostFilterChange;
+    private Action<bool,bool>? _endHostFilterChange;
+    private bool _placementReset;
     private Func<string>? _saveHostCalibration, _reloadHostCalibration;
     private bool _editingFilter;
     internal bool IsBusy => _activeCommand is not null || _closing || _editingFilter;
 
     /// <summary>A közös portot a főablak vezérli, de a teljes aktív lánc a kezelőben szerkeszthető.
     /// A callback a játékbemenetet és a varázslót szünetelteti a szerkesztés idejére.</summary>
-    internal void SetHostContext(bool owned, bool editable, Func<bool>? begin, Action<bool>? end,
+    internal void SetHostContext(bool owned, bool editable, Func<bool>? begin, Action<bool,bool>? end,
         string? activeCalibration, Func<string>? saveCalibration, Func<string>? reloadCalibration)
     {
         bool ownershipChanged = _hostOwned != owned;
@@ -52,14 +53,26 @@ public partial class LidarWindow : Window
         if (_hostOwned && _beginHostFilterChange?.Invoke()!=true) return false;
         _editingFilter=true;
         bool changed=false;
+        _placementReset=false;
         try { changed=action(); return changed; }
         catch (Exception ex) { Log("Szűrő módosítása: "+ex.Message); return false; }
         finally
         {
             _editingFilter=false;
-            end?.Invoke(changed);
+            end?.Invoke(changed,changed && _placementReset);
             if (!_closing) { SetBusy(false); RefreshFilterCards(); ClearFilteredView(); }
         }
+    }
+
+    private bool ResetPlacement(IEnumerable<ILidarPointFilter> chain)
+    {
+        if (System.Windows.MessageBox.Show(this,
+            "A LiDAR új helyzete/tájolása miatt a Threshold, Converter, Window és ötpontos kalibráció helyfüggő adatai alaphelyzetbe kerülnek. A Quality, a színek és a mentett profilfájlok megmaradnak. Folytatod?",
+            "Új LiDAR-elhelyezés",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes) return false;
+        _controller.PointFilters.ResetPlacement(chain);
+        _placementReset=true;
+        Log("Új elhelyezés: új háttérbetanítás és öt pontos kalibráció szükséges.");
+        return true;
     }
 
     private void SaveHostCalibration_Click(object sender,RoutedEventArgs e)
@@ -382,7 +395,26 @@ public partial class LidarWindow : Window
                     margin=threshold.Margin; minimum=threshold.MinimumDistanceMm; active=threshold.Status==LidarThresholdStatus.Active;
                 });
             Size? projection=null;
-            Point[]? targets=null;
+            Point[]? targets=null, outline=null;
+            // Background is stored in raw polar coordinates. Use the same preceding geometric
+            // transforms as the stage's points, without invoking any learning/rejecting filters.
+            Func<double,double,(double X,double Y)>? physicalTransform=null;
+            if (thresholdDistances is not null || filter is LidarCalibrationFilter)
+            {
+                var transforms=chain.Take(i).Where(f=>f is LidarOrientationFilter
+                    or LidarConverterFilter { Status:LidarConverterStatus.Active }).ToArray();
+                if (transforms.Length>0) physicalTransform=(x,y)=>
+                {
+                    foreach (var transform in transforms)
+                    {
+                        if (transform is LidarOrientationFilter orientation)
+                            (x,y)=orientation.Transform(x,y);
+                        else if (transform is LidarConverterFilter converter)
+                            (x,y)=converter.TransformForDisplay(x,y);
+                    }
+                    return (x,y);
+                };
+            }
             if (filter is LidarCalibrationFilter calibration)
             {
                 calibration.Edit(() =>
@@ -390,14 +422,28 @@ public partial class LidarWindow : Window
                     if (calibration.IsReady)
                     {
                         projection=new Size(calibration.ReferenceWidth,calibration.ReferenceHeight);
-                        if (show) targets=calibration.Points.Select(p=>new Point(p.ScreenX,p.ScreenY)).ToArray();
+                        if (show)
+                        {
+                            targets=calibration.Points.Select(p=>new Point(p.ScreenX,p.ScreenY)).ToArray();
+                            var physical=new List<Point>();
+                            foreach(var corner in new[]{new Point(0,0),new Point(calibration.ReferenceWidth,0),
+                                new Point(calibration.ReferenceWidth,calibration.ReferenceHeight),new Point(0,calibration.ReferenceHeight)})
+                            {
+                                if (calibration.Inverse(corner.X,corner.Y) is not { } raw) break;
+                                var (sin,cos)=Math.SinCos(raw.Angle*Math.PI/180);
+                                var xy=physicalTransform?.Invoke(raw.Distance*cos,raw.Distance*sin) ?? (raw.Distance*cos,raw.Distance*sin);
+                                if (!double.IsFinite(xy.Item1)||!double.IsFinite(xy.Item2)) break;
+                                physical.Add(new Point(xy.Item1,xy.Item2));
+                            }
+                            if (physical.Count==4) outline=physical.ToArray();
+                        }
                     }
                     else show=false; // Kikapcsolt szűrő nem saját leképezés.
                 });
             }
             if (!show && bounds is null && thresholdDistances is null) continue;
             (LidarPoint[] prev,LidarPoint[] curr)=show ? _filterSweeps.Read(chain,i) : ([],[]);
-            result.Add(new LidarSonarLayer($"{i+1}. {filter.Name}",SonarColorOf(filter),show,prev,curr,bounds,thresholdDistances,margin,minimum,active,projection,targets));
+            result.Add(new LidarSonarLayer($"{i+1}. {filter.Name}",SonarColorOf(filter),show,prev,curr,bounds,thresholdDistances,margin,minimum,active,projection,targets,physicalTransform,outline));
         }
         return result;
     }
@@ -643,7 +689,22 @@ public partial class LidarWindow : Window
             3 => new LidarConverterFilter(), 4 => new LidarCutCountFilter(), 5 => new LidarWindowFilter(), 6 => new LidarCalibrationFilter(), _ => null
         };
         if (filter is null) return;
-        ChangeFilters(() => _controller.PointFilters.AddFilter(filter));
+        ChangeFilters(() =>
+        {
+            var chain=_controller.PointFilters.CurrentSnapshot.ToList();
+            if (filter is LidarQualityFilter)
+            {
+                chain.Insert(chain.TakeWhile(f=>f is LidarQualityFilter).Count(),filter);
+                _controller.PointFilters.SetFilters(chain);
+                return true;
+            }
+            if (filter is LidarOrientationFilter)
+            {
+                chain.Insert(chain.TakeWhile(f=>f is LidarQualityFilter).Count(),filter);
+                return ResetPlacement(chain);
+            }
+            return _controller.PointFilters.AddFilter(filter);
+        });
     }
 
     /// <summary>A tárolt sorrendből építi fel a kártyákat, konfiguráló/törlőgombbal és húzható fejléccel.</summary>
@@ -668,7 +729,9 @@ public partial class LidarWindow : Window
             var row = new Wpf.DockPanel();
             var remove = new Button { IsEnabled = CanEditFilters, Content = "🗑", ToolTip = "Eltávolítás az aktív láncból", Padding = new Thickness(3), Margin = new Thickness(2) };
             Wpf.DockPanel.SetDock(remove, Wpf.Dock.Right); row.Children.Add(remove);
-            remove.Click += (_, _) => ChangeFilters(() => _controller.PointFilters.RemoveFilter(filter));
+            remove.Click += (_, _) => ChangeFilters(() => filter is LidarOrientationFilter
+                ? ResetPlacement(_controller.PointFilters.CurrentSnapshot.Where(f=>!ReferenceEquals(f,filter)))
+                : _controller.PointFilters.RemoveFilter(filter));
             var edit = new Button { IsEnabled = CanEditFilters, Content = "Setup", ToolTip = "Szűrő paraméterei", Padding = new Thickness(3), Margin = new Thickness(2) };
             _filterEditButtons.Add(remove); _filterEditButtons.Add(edit);
             Wpf.DockPanel.SetDock(edit, Wpf.Dock.Right); row.Children.Add(edit);
@@ -746,13 +809,33 @@ public partial class LidarWindow : Window
                 limits.Unchecked+=(_,_)=> { window.Edit(()=>window.ShowSonarBounds=false); RenderTick(force:true); };
                 sonarOptions.Children.Add(limits);
             }
+            if (filter is LidarOrientationFilter)
+            {
+                var reset=new Button { Content="Új elhelyezés / újrakalibrálás", Margin=new Thickness(0,4,0,0),
+                    IsEnabled=CanEditFilters, ToolTip="Akkor is használd, ha a LiDAR helye változott, de a forgatási szög nem." };
+                _filterEditButtons.Add(reset);
+                reset.Click+=(_,_)=>ChangeFilters(()=>ResetPlacement(_controller.PointFilters.CurrentSnapshot));
+                content.Children.Add(reset);
+            }
             content.Children.Add(sonarOptions);
             card.Child = content;
             card.DragOver += (_, e) => { e.Effects = CanEditFilters && !_editingFilter && e.Data.GetDataPresent(FilterDragFormat) ? System.Windows.DragDropEffects.Move : System.Windows.DragDropEffects.None; e.Handled = true; };
             card.Drop += (_, e) =>
             {
                 if (e.Data.GetData(FilterDragFormat) is int from)
-                    ChangeFilters(() => _controller.PointFilters.MoveFilter(from,currentIndex));
+                    ChangeFilters(() =>
+                    {
+                        var chain=_controller.PointFilters.CurrentSnapshot.ToList();
+                        if (from<0 || from>=chain.Count || from==currentIndex) return false;
+                        // Moving across an orientation changes the coordinate frame of the affected filters.
+                        if (chain.Skip(Math.Min(from,currentIndex)).Take(Math.Abs(from-currentIndex)+1)
+                            .Any(f=>f is LidarOrientationFilter))
+                        {
+                            var moved=chain[from]; chain.RemoveAt(from); chain.Insert(currentIndex,moved);
+                            return ResetPlacement(chain);
+                        }
+                        return _controller.PointFilters.MoveFilter(from,currentIndex);
+                    });
                 e.Handled = true;
             };
             FilterCards.Children.Add(card);
@@ -796,6 +879,9 @@ public partial class LidarWindow : Window
                 if (!accepted) return false;
                 if (learningPreview)
                     return _controller.PointFilters.Filters.Any(f => ReferenceEquals(f,draft));
+                if (filter is LidarOrientationFilter oldOrientation && draft is LidarOrientationFilter newOrientation
+                    && !oldOrientation.SameGeometry(newOrientation))
+                    return ResetPlacement(_controller.PointFilters.CurrentSnapshot.Select(f=>ReferenceEquals(f,filter)?newOrientation:f));
                 return _controller.PointFilters.ReplaceFilter(filter,draft);
             }
             finally

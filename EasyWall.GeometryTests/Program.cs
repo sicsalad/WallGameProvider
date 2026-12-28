@@ -47,6 +47,24 @@ Assert(ProjectionGeometry.TryProjectionToClient(native4k, 2880, 540, native4k, o
 var offsetProjection = new PixelRect(-1800,200,1600,900);
 Assert(ProjectionGeometry.TryProjectionToClient(offsetProjection, 100, 200, native, out nativeX, out nativeY)
     && Near(nativeX,220.0/1920) && Near(nativeY,300.0/1080), "physical calibration offset mapped relative to actual window");
+var farDisplay=new DisplayProfile { Id="projector",Online=true,PhysicalX=-7680,PhysicalY=4320,PhysicalWidth=3840,PhysicalHeight=2160 };
+var farProjection=ProjectionGeometry.Placement(farDisplay,3840,2160);
+Assert(ProjectionGeometry.TryLocalToDesktop(farDisplay,farProjection,1920,1080,out var desktopX,out var desktopY)
+    && Near(desktopX,-5760)&&Near(desktopY,5400),"signed desktop origin added only at final conversion");
+Assert(!ProjectionGeometry.TryLocalToDesktop(farDisplay,farProjection,-1,100,out _,out _)
+    && !ProjectionGeometry.TryLocalToDesktop(farDisplay,farProjection,3840,0,out _,out _)
+    && !ProjectionGeometry.TryLocalToDesktop(farDisplay,farProjection,double.NaN,0,out _,out _),"outside or invalid local hits never enter other monitors");
+farDisplay.PhysicalX=5760; farDisplay.PhysicalY=-4320;
+farProjection=ProjectionGeometry.Placement(farDisplay,3840,2160);
+Assert(ProjectionGeometry.TryLocalToDesktop(farDisplay,farProjection,1920,1080,out desktopX,out desktopY)
+    && Near(desktopX,7680)&&Near(desktopY,-3240),"monitor moved to opposite side without changing local coordinate");
+var savedProjector=new DisplayProfile{Id="stable-projector",DeviceName="DISPLAY1",HardwareId="hardware-P",EdidIdentity="edid-P"};
+var savedMonitor=new DisplayProfile{Id="stable-monitor",DeviceName="DISPLAY2",HardwareId="hardware-M",EdidIdentity="edid-M"};
+DisplayProfile[] savedDisplays=[savedProjector,savedMonitor];
+Assert(ReferenceEquals(DisplayProfiles.MatchSaved(savedDisplays,"DISPLAY2","hardware-P","edid-P",true,true),savedProjector)
+    && savedProjector.Id=="stable-projector","Windows renumbering preserves physical projector profile");
+Assert(DisplayProfiles.MatchSaved(savedDisplays,"DISPLAY1","hardware-other","edid-other",true,true) is null,
+    "a different physical monitor does not silently inherit calibration");
 var training = new CalibrationSession();
 training.Begin(2000, 1200, new PixelRect(40, 60, 1920, 1080));
 var targets = training.Snapshot().Points;

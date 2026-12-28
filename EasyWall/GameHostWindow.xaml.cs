@@ -88,6 +88,7 @@ public partial class GameHostWindow : Window
         InitializeComponent();
         Themes.DarkWindowCaption.Attach(this);
         _displays = DisplayProfiles.Discover();
+        PersistDetectedDisplayProfiles();
         RefreshDisplayList();
         MiniGameResultLog.SetTeam(_settings.ActiveTeam);
         RefreshTeamList();
@@ -128,6 +129,12 @@ public partial class GameHostWindow : Window
         _timer.Start();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplaySettingsChanged;
     }
+    private void PersistDetectedDisplayProfiles()
+    {
+        try { DisplayProfiles.Save(_displays); }
+        catch (Exception ex) { GameStatus.Text="Kijelzőprofil mentése: "+ex.Message; }
+    }
+
     private void RefreshDisplayList()
     {
         var selected = _settings.TargetDisplayId;
@@ -143,7 +150,7 @@ public partial class GameHostWindow : Window
             return;
         }
         DisplayDetectedInfo.Text = d.Online
-            ? $"Tényleges: {d.PhysicalX},{d.PhysicalY} · {d.PhysicalWidth}×{d.PhysicalHeight} px · DPI {d.DpiX}/{d.DpiY} · forgatás {d.OrientationDegrees}° · EDID: {d.EdidManufacturer} {d.EdidModel} {d.EdidSerial} · {(d.Primary ? "elsődleges" : "másodlagos")}"
+            ? $"Windows: {d.DeviceName} · Tényleges: {d.PhysicalX},{d.PhysicalY} · {d.PhysicalWidth}×{d.PhysicalHeight} px · DPI {d.DpiX}/{d.DpiY} · forgatás {d.OrientationDegrees}° · EDID: {d.EdidManufacturer} {d.EdidModel} {d.EdidSerial} · {(d.Primary ? "elsődleges" : "másodlagos")}"
             : "Offline profil – nincs ellenőrizhető fizikai kijelző.";
         var changedDisplay = _settings.TargetDisplayId != d.Id;
         if (_ready && changedDisplay && GameInputSuspended)
@@ -192,7 +199,7 @@ public partial class GameHostWindow : Window
                 if (match.Length == 1) selected = match[0].Id;
             }
             bool changed = latest.Count != _displays.Count ||
-                latest.Any(n => !_displays.Any(o => o.Id == n.Id && o.HardwareId == n.HardwareId
+                latest.Any(n => !_displays.Any(o => o.Id == n.Id && o.DeviceName == n.DeviceName && o.HardwareId == n.HardwareId
                     && o.EdidIdentity == n.EdidIdentity && o.Online == n.Online && o.PhysicalX == n.PhysicalX && o.PhysicalY == n.PhysicalY
                     && o.PhysicalWidth == n.PhysicalWidth && o.PhysicalHeight == n.PhysicalHeight
                     && o.DpiX == n.DpiX && o.DpiY == n.DpiY && o.OrientationDegrees == n.OrientationDegrees));
@@ -203,6 +210,7 @@ public partial class GameHostWindow : Window
                 LidarStatus.Text = "A kijelző elrendezése megváltozott; indítsd újra a kalibrációt.";
             }
             _displays = latest;
+            PersistDetectedDisplayProfiles();
             _settings.TargetDisplayId = selected;
             RefreshDisplayList();
             SaveHostSettings();
@@ -667,7 +675,7 @@ public partial class GameHostWindow : Window
                 start.Environment["EASYWALL_DISPLAY_WORKAREA"] = FormattableString.Invariant(
                     $"{target.WorkX};{target.WorkY};{target.WorkWidth};{target.WorkHeight}");
                 var index = Array.FindIndex(System.Windows.Forms.Screen.AllScreens, screen =>
-                    string.Equals(screen.DeviceName, target.Id, StringComparison.OrdinalIgnoreCase));
+                    string.Equals(screen.DeviceName, target.DeviceName, StringComparison.OrdinalIgnoreCase));
                 if (index >= 0)
                     start.Environment["EASYWALL_DISPLAY_INDEX"] = index.ToString(CultureInfo.InvariantCulture);
             }
@@ -1228,13 +1236,27 @@ public partial class GameHostWindow : Window
         if (_calibration.Active) PauseWizard();
         return true;
     }
-    private void EndHostFilterChange(bool changed)
+    private void EndHostFilterChange(bool changed,bool placementReset)
     {
         InvalidatePendingHits();
         _hostFilterChange=false;
-        if (changed)
+        if (placementReset && _lidar is not null)
         {
-            _lidar?.BindUnassignedCalibration(_settings.TargetDisplayId,_settings.ProjectionOffsetX,_settings.ProjectionOffsetY);
+            // Old saved profiles remain selectable explicitly, but never auto-load after a physical move.
+            _activeProfile=null; _activeProfilePath=null;
+            _calibrationLoadFailed=true;
+            _settings.LastCalibrations[CalibrationKey(_lidar.SerialNumber)]="";
+            SaveHostSettings();
+            if (_calibration.Active) CancelWizard(restore:false);
+            ClearLidarHitTest_Click(this,new RoutedEventArgs());
+            _lidarHitTestWindow?.Close();
+            RefreshSavedCalibrations();
+            LidarStatus.Text="Új LiDAR-elhelyezés: új háttértanítás és öt pontos kalibráció szükséges. A játékbemenet tiltva.";
+        }
+        else if (changed)
+        {
+            _lidar?.BindUnassignedCalibration(_settings.TargetDisplayId,_settings.ProjectionOffsetX,_settings.ProjectionOffsetY,
+                (DisplayCombo.SelectedItem as DisplayProfile)?.OrientationDegrees);
             _calibrationLoadFailed=false;
             if (_calibration.Active) _wizardFiltersChanged=true;
             ClearLidarHitTest_Click(this,new RoutedEventArgs());
@@ -1324,10 +1346,11 @@ public partial class GameHostWindow : Window
         int ox=profile.ProjectionOffsetX ?? _settings.ProjectionOffsetX, oy=profile.ProjectionOffsetY ?? _settings.ProjectionOffsetY;
         // Régebben a geometria a láncon kívül volt. Egyszeri kompatibilitási migráció;
         // a mai, szándékosan törölt szűrőt sosem hozzuk vissza automatikusan.
+        int? displayOrientation=(DisplayCombo.SelectedItem as DisplayProfile)?.OrientationDegrees;
         if (!profile.CalibrationFilterManaged && !_lidar.HasCalibrationFilter)
             _lidar.InstallCalibration(profile.Points,profile.ProjectionWidth>0 ? profile.ProjectionWidth : _settings.ProjectionWidth,
-                profile.ProjectionHeight>0 ? profile.ProjectionHeight : _settings.ProjectionHeight,profile.DisplayId,ox,oy);
-        _lidar.BindUnassignedCalibration(profile.DisplayId,ox,oy);
+                profile.ProjectionHeight>0 ? profile.ProjectionHeight : _settings.ProjectionHeight,profile.DisplayId,ox,oy,displayOrientation);
+        _lidar.BindUnassignedCalibration(profile.DisplayId,ox,oy,displayOrientation);
     }
 
     private async void FindLidar_Click(object sender, RoutedEventArgs e)
@@ -1549,8 +1572,9 @@ public partial class GameHostWindow : Window
     {
         filter=CurrentCalibration; sx=sy=0;
         return !_calibrationLoadFailed && filter is not null
-            && DisplayCombo.SelectedItem is DisplayProfile { Online:true }
+            && DisplayCombo.SelectedItem is DisplayProfile { Online:true } display
             && filter.DisplayId==_settings.TargetDisplayId
+            && (filter.DisplayOrientationDegrees is null || filter.DisplayOrientationDegrees==display.OrientationDegrees)
             && filter.ProjectionOffsetX==_settings.ProjectionOffsetX && filter.ProjectionOffsetY==_settings.ProjectionOffsetY
             && filter.TryGetScale(_settings.ProjectionWidth,_settings.ProjectionHeight,out sx,out sy);
     }
@@ -1577,8 +1601,9 @@ public partial class GameHostWindow : Window
             var choices = CalibrationSession.ListSaved(_lidar.SerialNumber, _settings.TargetDisplayId)
                 .Select(saved => new SavedCalibrationChoice(saved.Path, saved.Profile)).ToArray();
             SavedCalibrationCombo.ItemsSource = choices;
-            _settings.LastCalibrations.TryGetValue(CalibrationKey(_lidar.SerialNumber), out var path);
-            SavedCalibrationCombo.SelectedItem = choices.FirstOrDefault(c => c.Path == path) ?? choices.FirstOrDefault();
+            bool remembered=_settings.LastCalibrations.TryGetValue(CalibrationKey(_lidar.SerialNumber),out var path);
+            SavedCalibrationCombo.SelectedItem = remembered && string.IsNullOrEmpty(path) ? null
+                : choices.FirstOrDefault(c=>c.Path==path) ?? choices.FirstOrDefault();
         }
         finally { _updatingLidarSelectors = false; }
     }
@@ -1609,7 +1634,7 @@ public partial class GameHostWindow : Window
         {
                 _touchEnabled = false;
             _externalGame.ReleasePointer();
-            LidarStatus.Text = "A mentett kalibráció képaránya eltér vagy nem számítható. Új kalibráció szükséges.";
+            LidarStatus.Text = "A kijelző, képarány, forgatás vagy vetítési hely eltér. Új kalibráció szükséges.";
         }
         else EnableLidarClicksIfCalibrated();
     }
@@ -1781,7 +1806,7 @@ public partial class GameHostWindow : Window
         {
             var r = ProjectionGeometry.Placement(d, _settings.ProjectionWidth, _settings.ProjectionHeight,
                 _settings.ProjectionOffsetX, _settings.ProjectionOffsetY);
-            return ProjectionGeometry.Contains(ProjectionGeometry.VisiblePart(d, r), r.X + x, r.Y + y);
+            return ProjectionGeometry.TryLocalToDesktop(d,r,x,y,out _,out _);
         }
         catch (Exception ex) when (ex is ArgumentException or OverflowException or InvalidOperationException) { return false; }
     }
@@ -1995,6 +2020,10 @@ public partial class GameHostWindow : Window
             if (_lidar?.State!=LidarConnectionState.Scanning) throw new InvalidOperationException("A LiDAR szkennelés megszakadt.");
             _settings.CalibrationRequiredSamples=count; _settings.CalibrationSampleWidthMm=sw; _settings.CalibrationSampleHeightMm=sh;
             SaveHostSettings();
+            // Automatic physical orientation needs fresh raw targets; stale learned transforms
+            // and the old physical Window must not hide the opposite side of the projected picture.
+            if (_sharedLidar.PointFilters.CurrentSnapshot.OfType<LidarOrientationFilter>().ToArray() is [ { AutoFromCalibration:true } ])
+                _sharedLidar.PointFilters.ResetPlacement(_sharedLidar.PointFilters.CurrentSnapshot);
             _calibration.Begin(full.Width,full.Height,new PixelRect(visible.X-full.X,visible.Y-full.Y,visible.Width,visible.Height),count,sw,sh);
             _calibrationStarting=false;
             SetWizardControls(true);
@@ -2278,8 +2307,10 @@ public partial class GameHostWindow : Window
         bool savedToDisk=false;
         try
         {
+            bool oriented=_lidar.ApplyAutomaticOrientation(snap.Recorded);
             _lidar.InstallCalibration(snap.Recorded.ToArray(),_settings.ProjectionWidth,_settings.ProjectionHeight,
-                _settings.TargetDisplayId,_settings.ProjectionOffsetX,_settings.ProjectionOffsetY);
+                _settings.TargetDisplayId,_settings.ProjectionOffsetX,_settings.ProjectionOffsetY,
+                (DisplayCombo.SelectedItem as DisplayProfile)?.OrientationDegrees);
             var limits=_lidar.GetBoxLimits();
             var saved=_calibration.Save(_lidar.SerialNumber,_settings.TargetDisplayId,_lidar.GetLearnedDistances(),
                 leftLimit:limits.Left,rightLimit:limits.Right,topLimit:limits.Top,bottomLimit:limits.Bottom,
@@ -2296,7 +2327,7 @@ public partial class GameHostWindow : Window
             RefreshSavedCalibrations();
             ClearLidarHitTest_Click(this,new RoutedEventArgs());
             EnableLidarClicksIfCalibrated();
-            LidarStatus.Text="Kalibráció mentve és aktív: "+CurrentCalibration!.Mode+".";
+            LidarStatus.Text="Kalibráció mentve és aktív: "+CurrentCalibration!.Mode+"."+(oriented ? " Automatikus tájolás beállítva." : "");
         }
         catch (Exception ex) { if (!savedToDisk) _sharedLidar.PointFilters.SetFilters(previous); LidarStatus.Text="Kalibráció mentése: "+ex.Message; }
     }

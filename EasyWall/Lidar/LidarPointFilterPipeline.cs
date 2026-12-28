@@ -123,6 +123,32 @@ public sealed class LidarPointFilterPipeline
 
     public void ClearFilters() => SetFilters([]);
 
+    /// <summary>New physical placement: publish one new snapshot, not partially reset live filters.
+    /// The raw background is retained only after the current wizard has just learned it.</summary>
+    internal void ResetPlacement(IEnumerable<ILidarPointFilter> filters, bool keepFreshBackground=false)
+    {
+        var next=filters.Select(f=>
+        {
+            if (f is not LidarConfiguredFilter configured) return f;
+            var copy=configured.Snapshot();
+            switch (copy)
+            {
+                case LidarThresholdFilter t when !keepFreshBackground:
+                    t.SetStatus(LidarThresholdStatus.Empty); break;
+                case LidarConverterFilter c:
+                    c.SetStatus(LidarConverterStatus.Empty); break;
+                case LidarCalibrationFilter k:
+                    k.Enabled=false; k.Points=[]; k.DisplayId=null; k.DisplayOrientationDegrees=null; break;
+                case LidarWindowFilter w:
+                    w.MinimumX=w.MinimumY=LidarWindowFilter.MinimumLimit;
+                    w.MaximumX=w.MaximumY=LidarWindowFilter.MaximumLimit; break;
+                // Snapshot also clears CutCount's non-persisted hit cache.
+            }
+            return (ILidarPointFilter)copy;
+        }).ToArray();
+        SetFilters(next);
+    }
+
     /// <summary>Az első elutasítás vagy kivétel megállítja a láncot; minden továbbjutó pont egyetlen eseményt vált ki.</summary>
     internal void Process(object sender, LidarPoint point)
     {

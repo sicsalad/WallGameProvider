@@ -81,13 +81,33 @@ public sealed class LidarSonarView : FrameworkElement
         {
             if (layer.ThresholdDistances is not { Length:360 } distances) continue;
             var brush=FrozenBrush(layer.Color.R,layer.Color.G,layer.Color.B);
-            DrawPolarCurve(dc,distances,0,center,scale,FrozenPen(brush,1.8));
+            DrawPolarCurve(dc,distances,0,center,scale,FrozenPen(brush,1.8),layer.PhysicalTransform);
             if (layer.ThresholdActive)
             {
                 var pen=new Pen(brush,1.3) { DashStyle=DashStyles.Dash }; pen.Freeze();
-                DrawPolarCurve(dc,distances,layer.ThresholdMargin,center,scale,pen);
+                DrawPolarCurve(dc,distances,layer.ThresholdMargin,center,scale,pen,layer.PhysicalTransform);
                 if (layer.ThresholdMinimum>0)
-                    dc.DrawEllipse(null,pen,center,layer.ThresholdMinimum*scale,layer.ThresholdMinimum*scale);
+                    DrawPolarCurve(dc,Enumerable.Repeat<float?>(layer.ThresholdMinimum,360).ToArray(),
+                        0,center,scale,pen,layer.PhysicalTransform);
+            }
+        }
+
+        // Show the actual calibrated picture footprint around the sensor, in millimetres.
+        foreach (var layer in _layers)
+        {
+            if (layer.PhysicalOutline is not { Length:4 } physical) continue;
+            var brush=FrozenBrush(layer.Color.R,layer.Color.G,layer.Color.B);
+            var pen=FrozenPen(brush,2);
+            var corners=physical.Select(p=>new Point(center.X+p.X*scale,center.Y+p.Y*scale)).ToArray();
+            for(int i=0;i<4;i++) dc.DrawLine(pen,corners[i],corners[(i+1)%4]);
+            DrawText(dc,"Kalibrált kép",corners[0],brush);
+            if (layer.PhysicalTransform?.Invoke(0,0) is { } origin &&
+                double.IsFinite(origin.X)&&double.IsFinite(origin.Y) &&
+                (Math.Abs(origin.X)>0.01 || Math.Abs(origin.Y)>0.01))
+            {
+                var sensor=new Point(center.X+origin.X*scale,center.Y+origin.Y*scale);
+                dc.DrawEllipse(null,pen,sensor,5,5);
+                DrawText(dc,"LiDAR (tájolt)",new Point(sensor.X+8,sensor.Y+4),brush);
             }
         }
 
@@ -127,14 +147,16 @@ public sealed class LidarSonarView : FrameworkElement
             DrawProjectionLayers(dc,projections,new Rect(width,0,fullWidth-width,height));
     }
 
-    private static void DrawPolarCurve(DrawingContext dc,float?[] values,int subtract,Point center,double scale,Pen pen)
+    private static void DrawPolarCurve(DrawingContext dc,float?[] values,int subtract,Point center,double scale,Pen pen,Func<double,double,(double X,double Y)>? transform)
     {
         Point? At(int i)
         {
             if (values[i] is not float value || value<=0 || !float.IsFinite(value)) return null;
             var (sin,cos)=Math.SinCos(i*Math.PI/180);
-            double radius=Math.Max(0,value-subtract)*scale;
-            return new Point(center.X+cos*radius,center.Y+sin*radius);
+            double radius=Math.Max(0,value-subtract);
+            var xy=transform?.Invoke(cos*radius,sin*radius) ?? (cos*radius,sin*radius);
+            if (!double.IsFinite(xy.Item1)||!double.IsFinite(xy.Item2)) return null;
+            return new Point(center.X+xy.Item1*scale,center.Y+xy.Item2*scale);
         }
         for(int i=0;i<360;i++)
         {

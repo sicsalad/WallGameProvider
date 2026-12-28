@@ -8,7 +8,9 @@ namespace EasyWall.GameHost;
 /// <summary>Detected physical screen geometry is never overwritten by user profile edits.</summary>
 public sealed class DisplayProfile
 {
+    // Id belongs to the saved physical profile; DeviceName is the current Windows DISPLAY number.
     public string Id { get; set; } = "";
+    public string DeviceName { get; set; } = "";
     public string Name { get; set; } = "";
     public string HardwareId { get; set; } = "";
     public string EdidIdentity { get; set; } = "";
@@ -34,7 +36,7 @@ public sealed class DisplayProfile
     public int WorkWidth { get; set; }
     public int WorkHeight { get; set; }
     public override string ToString() => Online
-        ? $"{Name} ({PhysicalWidth}×{PhysicalHeight} px) ●"
+        ? $"{Name}{(string.IsNullOrEmpty(DeviceName)||Name==DeviceName ? "" : $" [{DeviceName}]")} ({PhysicalWidth}×{PhysicalHeight} px) ●"
         : $"{Name} ({Width}×{Height} px, mentett) ○ offline";
 }
 
@@ -50,31 +52,28 @@ public static class DisplayProfiles
     {
         var saved = Load();
         foreach (var p in saved) p.Online = false;
-        foreach (var screen in Screen.AllScreens)
+        var detected=Screen.AllScreens.Select(screen=>
         {
-            var hardwareId = GetHardwareId(screen.DeviceName);
-            var edid = MonitorEdidReader.TryRead(hardwareId);
-            var identity = edid?.Identity ?? "";
-            // First try stable EDID identity, but never silently match ambiguous twins.
-            var identityMatches = !string.IsNullOrEmpty(identity)
-                ? saved.Where(x => x.EdidIdentity == identity && !x.Online).ToArray()
-                : [];
-            var p = identityMatches.Length == 1 ? identityMatches[0] :
-                saved.FirstOrDefault(x => x.Id == screen.DeviceName
-                    && (string.IsNullOrEmpty(identity) || string.IsNullOrEmpty(x.EdidIdentity)
-                        || x.EdidIdentity == identity));
-            if (p is not null) p.Id = screen.DeviceName;
-            // Recover a saved profile when Windows reassigns DISPLAY1/DISPLAY2.
-            if (p is null && !string.IsNullOrEmpty(hardwareId))
-            {
-                var matches = saved.Where(x => x.HardwareId == hardwareId && !x.Online).ToArray();
-                if (matches.Length == 1) { p = matches[0]; p.Id = screen.DeviceName; }
-            }
+            var hardwareId=GetHardwareId(screen.DeviceName);
+            return (Screen:screen,HardwareId:hardwareId,Edid:MonitorEdidReader.TryRead(hardwareId));
+        }).ToArray();
+        foreach (var item in detected)
+        {
+            var screen=item.Screen; var hardwareId=item.HardwareId; var edid=item.Edid;
+            var identity=edid?.Identity ?? "";
+            var p=MatchSaved(saved,screen.DeviceName,hardwareId,identity,
+                detected.Count(d=>!string.IsNullOrEmpty(identity)&&d.Edid?.Identity==identity)==1,
+                detected.Count(d=>!string.IsNullOrEmpty(hardwareId)&&d.HardwareId==hardwareId)==1);
             if (p is null)
             {
-                p = new DisplayProfile { Id = screen.DeviceName, Name = screen.DeviceName };
+                string id=screen.DeviceName;
+                if (saved.Any(x=>string.Equals(x.Id,id,StringComparison.OrdinalIgnoreCase)))
+                    id += "#"+Guid.NewGuid().ToString("N");
+                p=new DisplayProfile { Id=id, Name=screen.DeviceName };
                 saved.Add(p);
             }
+            // Never rename the persisted profile/calibration key after Windows rearranges the displays.
+            p.DeviceName=screen.DeviceName;
             // New/legacy profiles without user geometry get initial physical geometry.
             if (p.Width <= 0 || p.Height <= 0)
             {
@@ -96,6 +95,28 @@ public static class DisplayProfiles
         }
         return saved;
     }
+    internal static DisplayProfile? MatchSaved(IReadOnlyList<DisplayProfile> saved,string deviceName,
+        string hardwareId,string identity,bool uniqueIdentity,bool uniqueHardware)
+    {
+        if (!string.IsNullOrEmpty(identity) && uniqueIdentity)
+        {
+            var matches=saved.Where(x=>x.EdidIdentity==identity).ToArray();
+            if (matches.Length==1 && !matches[0].Online) return matches[0];
+        }
+        if (!string.IsNullOrEmpty(hardwareId) && uniqueHardware)
+        {
+            var matches=saved.Where(x=>x.HardwareId==hardwareId
+                && (string.IsNullOrEmpty(identity)||string.IsNullOrEmpty(x.EdidIdentity)||x.EdidIdentity==identity)).ToArray();
+            if (matches.Length==1 && !matches[0].Online) return matches[0];
+        }
+        // A Windows name is only a fallback, never override known contradictory hardware.
+        var byName=saved.Where(x=>!x.Online &&
+            string.Equals(string.IsNullOrEmpty(x.DeviceName)?x.Id:x.DeviceName,deviceName,StringComparison.OrdinalIgnoreCase)
+            && (string.IsNullOrEmpty(identity)||string.IsNullOrEmpty(x.EdidIdentity)||x.EdidIdentity==identity)
+            && (string.IsNullOrEmpty(hardwareId)||string.IsNullOrEmpty(x.HardwareId)||x.HardwareId==hardwareId)).ToArray();
+        return byName.Length==1 ? byName[0] : null;
+    }
+
     public static void Save(IEnumerable<DisplayProfile> profiles)
     {
         var array = profiles.ToArray();

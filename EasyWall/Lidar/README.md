@@ -382,3 +382,34 @@ Az ötpontos GameHost-kalibrációk és a LiDAR konfigurációk fájlformátuma
 változatlanul támogatott. A régi önálló diagnosztika helyi mentéseit
 nem töröljük a felhasználó gépéről, de a régi profilformátumnak nincs
 külön aktív betöltője. A fizikai hardveres próba továbbra is szükséges.
+
+
+## Fizikai elhelyezés, orientáció és több kijelző
+
+Az ajánlott sorrend: **Quality → Orientáció → Threshold → további fizikai szűrők → Kalibráció**.
+Az Orientáció önálló láncszem: a nyers mérés megmarad, a szonár és a fizikai szűrők számára a
+forgatott/tükrözött milliméteres koordináta készül. A bal/jobb, alul/felül elhelyezett vagy
+fejjel lefelé szerelt eszköznél használható az X/Y tükör, a 0–360° elforgatás és a negatív/pozitív
+eltolás. Az automatikus tájolás a négy megjelölt sarok irányából számol, csak egyetlen automatikus
+Orientáció szűrő esetén. Több egyedi Orientáció vagy kikapcsolt automatika esetén a kézi beállítás marad.
+
+1. Fizikai áthelyezés esetén kattints az Orientáció kártyáján az **Új elhelyezés / újrakalibrálás**
+   gombra (akkor is, ha a tájolási szám nem változik). Az aktuális Threshold és Converter tanult
+   adatai, a Window régi határai, a CutCount átmeneti találatai és a kalibráció érvénytelenné válnak.
+   A Quality és az általános paraméterek, a szonárszínek és a mentett fájlok megmaradnak.
+2. Válaszd ki a tényleges projektort, indítsd az ötpontos kalibrációt. Automatikus tájolásnál a
+   régi fizikai határok nem szűrik ki az új referenciákat; a varázsló új hátteret gyűjt.
+   Sikeres mentéskor az automatikus Orientáció és az ötpontos vászonleképezés együtt kerül a
+   profilba. A varázsló Cancel művelete a kezdéskori láncot visszaállítja.
+3. Ellenőrizd a szonáron a kalibrált kép körvonalát, és a tesztképernyőn a tényleges találatokat.
+   A Threshold tárolt görbéjét a szűrő előtti forgatás/tükrözés is követi, de a távolságok továbbra
+   is nyers LiDAR-szögekhez tartoznak. Állítsd be újra az opcionális Converter és Window szűrőt.
+4. A kalibráció vászonhelyi pixeleket ad (bal felső origó). A Windows virtuális asztal előjeles
+   monitorpozícióját csak a végső egér/ablak-leképezés használja. A Named Pipe továbbra is
+   normalizált játékkoordinátát kap. A kijelzőprofil azonosítója nem változik pusztán a Windows
+   sorszámának változásakor, ha a hardver/EDID azonosítható. Másik fizikai kijelző, elfordítás vagy
+   eltérő képarány esetén ellenőrizd és szükség esetén kalibráld újra.
+
+A LiDAR csak a saját mérési síkjában lát: döntött, a faltól elszakadt mérési sík vagy kitakart
+sarok esetén a szoftveres forgatás/tükrözés önmagában nem oldja meg a fizikai hibát.
+A LiDAR tényleges áthelyezését a szenzor nem jelzi automatikusan; ilyenkor használd az új elhelyezés gombot.

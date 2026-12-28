@@ -32,6 +32,19 @@ public static class ProjectionGeometry
     public static bool Contains(PixelRect r, double x, double y) =>
         x >= r.X && y >= r.Y && x < (long)r.X + r.Width && y < (long)r.Y + r.Height;
 
+    /// <summary>Physical local pixels are unsigned inside the canvas; the desktop origin is signed.
+    /// Reject points on other displays or outside even a partially visible projection.</summary>
+    public static bool TryLocalToDesktop(DisplayProfile display,PixelRect projection,double localX,double localY,
+        out double desktopX,out double desktopY)
+    {
+        desktopX=desktopY=0;
+        if (!display.Online || !Contains(new PixelRect(0,0,projection.Width,projection.Height),localX,localY))
+            return false;
+        double x=projection.X+localX,y=projection.Y+localY;
+        if (!Contains(VisiblePart(display,projection),x,y)) return false;
+        desktopX=x; desktopY=y; return true;
+    }
+
     /// <summary>Maps a calibrated physical projection point into the actual native game client.
     /// No aspect-fit transformation is used for a native, non-mirrored window.</summary>
     public static bool TryProjectionToClient(PixelRect projection, double localX, double localY,

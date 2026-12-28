@@ -267,17 +267,25 @@ public sealed class LidarFilterEditorWindow : Window
 
     private void BuildOrientation(LidarOrientationFilter f)
     {
-        Note("A ConvertedX/Y értéket tükrözi és forgatja, majd X/Y irányban eltolja; a nyers koordináta változatlan.");
-        var reverse = new Wpf.CheckBox { Content = "Szög irányának megfordítása", IsChecked = f.ReverseAngle, Margin = new Thickness(0, 5, 0, 5) };
+        Note("A LiDAR bárhol felszerelhető a kép körül. Forgatás: a kép jobbra irányához igazít; az X/Y tükör a forgatott tengelyekre hat. A nyers poláris mérés nem változik.");
+        var automatic=new Wpf.CheckBox { Content="Automatikus tájolás az új ötpontos kalibrációból", IsChecked=f.AutoFromCalibration, Margin=new Thickness(0,5,0,5) };
+        _fields.Children.Add(automatic);
+        var reverse=new Wpf.CheckBox { Content="Nyers szögirány megfordítása (régi beállítás)", IsChecked=f.ReverseAngle, Margin=new Thickness(0,5,0,5) };
         _fields.Children.Add(reverse);
-        var angle = Pair("Szögeltolás (°)", f.AngleOffset, 360, 9, 1, .1, "Egész fok", "Tizedfok", 360, true);
-        var x = Pair("X eltolás (mm)", f.OffsetX, 12, 999, 1000, 1, "Méter", "Milliméter", 12000);
-        var y = Pair("Y eltolás (mm)", f.OffsetY, 12, 999, 1000, 1, "Méter", "Milliméter", 12000);
-        _apply = () =>
+        var mirrorX=new Wpf.CheckBox { Content="Vízszintes tükrözés (X)", IsChecked=f.MirrorX, Margin=new Thickness(0,5,0,5) };
+        var mirrorY=new Wpf.CheckBox { Content="Függőleges tükrözés (Y)", IsChecked=f.MirrorY, Margin=new Thickness(0,5,0,5) };
+        _fields.Children.Add(mirrorX); _fields.Children.Add(mirrorY);
+        var angle=Pair("Szögeltolás (°)", f.AngleOffset,360,9,1,.1,"Egész fok","Tizedfok",360,true);
+        var x=Number("X eltolás (mm, előjeles)",f.OffsetX);
+        var y=Number("Y eltolás (mm, előjeles)",f.OffsetY);
+        Note("A tájolás megváltoztatása után új háttértanítás és kalibráció szükséges. A mentett profilfájl nem törlődik.");
+        _apply=()=>
         {
-            double a = Math.Round(Read(angle, "Szög", 0, 360), 1, MidpointRounding.AwayFromZero);
-            int dx = Int(x, "X", 0, 12000), dy = Int(y, "Y", 0, 12000);
-            f.ReverseAngle = reverse.IsChecked == true; f.AngleOffset = a; f.OffsetX = dx; f.OffsetY = dy;
+            double a=Read(angle,"Szög",0,360);
+            int dx=Int(x,"X",-12000,12000), dy=Int(y,"Y",-12000,12000);
+            f.AutoFromCalibration=automatic.IsChecked==true; f.ReverseAngle=reverse.IsChecked==true;
+            f.MirrorX=mirrorX.IsChecked==true; f.MirrorY=mirrorY.IsChecked==true;
+            f.AngleOffset=a; f.OffsetX=dx; f.OffsetY=dy;
         };
     }
 
@@ -372,7 +380,7 @@ public sealed class LidarFilterEditorWindow : Window
                     (float)Read(boxes[i,0],names[i]+" szög",0,360),(float)Read(boxes[i,1],names[i]+" távolság",0,1000000),
                     old.Length==5 ? old[i].Samples : 0);
             f.ReferenceWidth=w; f.ReferenceHeight=h; f.Points=points; f.Enabled=enabled.IsChecked==true;
-            if (rebind.IsChecked==true) f.DisplayId=null;
+            if (rebind.IsChecked==true) { f.DisplayId=null; f.DisplayOrientationDegrees=null; }
         };
         var check=new Wpf.Button { Content=_previewCalibration is null ? "Ellenőrzés / számítás" : "Ellenőrzés / élő szonár előnézet", Margin=new Thickness(0,8,0,4), Padding=new Thickness(6) };
         check.Click+=(_,_)=>

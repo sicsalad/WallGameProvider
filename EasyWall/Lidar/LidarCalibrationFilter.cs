@@ -20,6 +20,7 @@ public sealed class LidarCalibrationFilter : LidarConfiguredFilter
     /// <summary>Az a kijelző és vetítési eltolás, amelyhez az öt pont tartozik.
     /// Null kijelzőazonosító esetén a játékhost a kézi beállítás elfogadásakor társítja.</summary>
     public string? DisplayId { get; set; }
+    public int? DisplayOrientationDegrees { get; set; }
     public int ProjectionOffsetX { get; set; }
     public int ProjectionOffsetY { get; set; }
 
@@ -83,7 +84,7 @@ public sealed class LidarCalibrationFilter : LidarConfiguredFilter
 
     public override void Validate() => Edit(() =>
     {
-        if (ReferenceWidth<=0 || ReferenceHeight<=0 || _points.Length is not (0 or 5)
+        if (ReferenceWidth<=0 || ReferenceHeight<=0 || DisplayOrientationDegrees is not (null or 0 or 90 or 180 or 270) || _points.Length is not (0 or 5)
             || _points.Any(p=>p is null || !float.IsFinite(p.Angle) || !float.IsFinite(p.Distance)
                 || p.Distance<0 || !double.IsFinite(p.ScreenX) || !double.IsFinite(p.ScreenY) || p.Samples<0))
             throw new ArgumentException("Kalibráció: pozitív felbontás és öt véges referenciapont szükséges.");
