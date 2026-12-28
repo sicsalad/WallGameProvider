@@ -6,7 +6,8 @@ public sealed class LidarConverterFilter : LidarConfiguredFilter
 {
     public override string Name => "Converter";
     [System.Text.Json.Serialization.JsonInclude]
-    public LidarConverterStatus Status { get; private set; }
+    public LidarConverterStatus Status { get => _status; private set => _status = value; }
+    private volatile LidarConverterStatus _status;
     public int Tolerance { get; set; } = 10;
     // A tengelyenkénti lineáris együtthatók csak paramétermódosításkor számolódnak újra.
     private bool _coefficientsDirty = true;

@@ -6,6 +6,7 @@ namespace EasyWall.GameHost;
 public sealed class LidarForegroundEventArgs(LidarPoint point, float reference) : EventArgs
 {
     public LidarPoint Point { get; } = point;
+    internal ILidarPointFilter[]? FilterSnapshot { get; init; }
     public float AngleDegrees => Point.AngleDegrees;
     public float DistanceMillimeters => Point.DistanceMillimeters;
     public float ReferenceDistanceMillimeters { get; } = reference;

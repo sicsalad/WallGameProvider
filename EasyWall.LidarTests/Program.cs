@@ -399,7 +399,34 @@ Check(!median.Accept(ref medianNear), "A túl közeli mérés nem mehet tovább.
 medianNear = medianNear with { DistanceMillimeters = 150 };
 Check(median.Accept(ref medianNear), "A minimum távolságon álló előtérpont elfogadható.");
 
-// A játékhost a már kapcsolódó vezérlőt veszi át, nem hoz létre második COM-kapcsolatot.
+// Friss Threshold tanulás törli a korábbi, túl közeli minimumot.
+var relearn = new LidarThresholdFilter { Margin=44, MinimumDistanceMm=15 };
+relearn.RestartLearning();
+var close = decoded with { AngleDegrees=270, DistanceMillimeters=200 };
+relearn.Accept(ref close);
+relearn.SetStatus(LidarThresholdStatus.Active);
+relearn.RestartLearning();
+Check(relearn.Status==LidarThresholdStatus.Collect && relearn.Distances.All(x=>x is null), "A régi háttér nem törlődött.");
+var far = close with { DistanceMillimeters=2000 };
+relearn.Accept(ref far);
+relearn.SetStatus(LidarThresholdStatus.Active);
+Check(relearn.Distances[270]==2000 && relearn.MeasuredAngleCount==1, "A távolabbi háttér újratanítása hibás.");
+relearn.SetReference(90,1000);
+Check(relearn.Distances[180]==1500 && relearn.Interpolated[180], "Kézi háttérreferencia interpolációja hibás.");
+relearn.SetReference(90,null);
+Check(relearn.Distances[90]==2000 && relearn.Interpolated[90], "A törölt horgony nem lett újrainterpolálva.");
+
+// Lánccsere közben a korábbi pillanatkép eseménye nem jelenhet meg.
+var stalePipeline=new LidarPointFilterPipeline();
+int staleHits=0;
+stalePipeline.FilteredPointReceived+=(_,_)=>staleHits++;
+stalePipeline.AddFilter(_=> { stalePipeline.ClearFilters(); return true; });
+stalePipeline.Process(stalePipeline,decoded);
+Check(staleHits==0,"A lecserélt láncból régi találat érkezett.");
+stalePipeline.Process(stalePipeline,decoded);
+Check(staleHits==1,"Az üres lánc nem engedte át a pontot.");
+
+// A játékhost ugyanazt a mérési láncot használja, második COM-kapcsolat nélkül.
 var sharedTransport = new FakeTransport();
 await using var shared = new LidarController(sharedTransport);
 Check((await shared.Command(LidarCommand.QuickSetup)).Success, "Közös kapcsolat nem indult.");
@@ -412,15 +439,19 @@ await using (var host = new GameHostLidarSource(shared, sharedTransport.Devices[
     var hits = new List<LidarForegroundEventArgs>();
     host.DeviationDetected += (_, e) => hits.Add(e);
     var raw = decoded with { AngleDegrees = 0, DistanceMillimeters = 500, Timestamp = DateTimeOffset.UtcNow };
+    Check(shared.PointFilters.Filters.Count == 1 && !host.HasThreshold, "A felhasználó láncát felülírtuk.");
     shared.PointFilters.Process(shared, raw);
-    Check(hits.Count == 0, "Referenciaprofil nélkül nem lehet valódi találat.");
+    Check(hits.Count==1, "Rejtett háttérszűrő blokkolta a felhasználó láncát.");
+    hits.Clear();
+    host.ResetLegacyFilters();
+    Check(host.MinimumDistanceMm==15 && host.DeviationThresholdMm==44, "Hibás host alapértékek.");
+    ((LidarQualityFilter)shared.PointFilters.Filters[0]).Minimum=10;
     var emptyConfig = host.CaptureConfig();
     host.StartLearning();
-    host.RestoreConfig(emptyConfig, requireActiveBackground:false);
-    Check(!host.IsLearning && !host.HasActiveBackground, "Megszakított első kalibráció üres háttérrel nem állt helyre.");
-    host.StartLearning();
     shared.PointFilters.Process(shared, raw);
-    Check(hits.Count == 0, "Tanulás közben nem lehet valódi találat.");
+    Check(hits.Count==0 && host.IsLearning, "Tanulás közben nem lehet játékhost-találat.");
+    host.RestoreConfig(emptyConfig);
+    Check(!host.IsLearning && !host.HasActiveBackground, "Megszakított első kalibráció üres háttérrel nem állt helyre.");
     var references = Enumerable.Repeat<float?>(2000f, 360).ToArray();
     host.LoadLearnedDistances(references);
     host.SetBoxLimits(-1000, 1000, 1000, -1000);
@@ -430,31 +461,42 @@ await using (var host = new GameHostLidarSource(shared, sharedTransport.Devices[
         && Math.Abs(hits[0].Point.ConvertedY - 500) < 1e-8, "A játékhost orientált koordinátája hibás.");
     shared.PointFilters.Process(shared, raw with { DistanceMillimeters = 990 });
     shared.PointFilters.Process(shared, raw with { DistanceMillimeters = 1100 });
-    shared.PointFilters.Process(shared, raw with { DistanceMillimeters = 100 });
+    shared.PointFilters.Process(shared, raw with { DistanceMillimeters = 10 });
     shared.PointFilters.Process(shared, raw with { Quality = 0 });
-    Check(hits.Count == 1, "A margin, Window, minimum vagy Quality nem szűrt.");
+    Check(hits.Count == 2, "A Window, minimum, Quality vagy a rejtett második margin hibás.");
     var savedConfig = host.CaptureConfig();
-    host.ClearLearnedDistances();
-    shared.PointFilters.Process(shared, raw);
-    Check(hits.Count == 1, "Törölt háttér után nem lehet találat.");
-    host.RestoreConfig(savedConfig);
-    shared.PointFilters.Process(shared, raw);
-    Check(hits.Count == 2 && sharedTransport.OpenCount == 1, "A profil visszatöltése vagy a megosztott kapcsolat hibás.");
-    var priorConfig=host.CaptureConfig();
     var activeWindow=shared.PointFilters.Filters.OfType<LidarWindowFilter>().Single();
     var draft=(LidarWindowFilter)activeWindow.Snapshot();
     draft.MaximumY=400;
-    Check(host.ReplaceFilter(activeWindow,draft), "A host élő Window-szűrője nem módosítható.");
+    Check(shared.PointFilters.ReplaceFilter(activeWindow,draft), "A host élő Window-szűrője nem módosítható.");
     shared.PointFilters.Process(shared,raw);
     Check(hits.Count==2 && host.GetBoxLimits().Top==400,"A szerkesztett szűrő nem érvényesült.");
-    host.StartLearning();
-    host.RestoreConfig(priorConfig,requireActiveBackground:false);
+    Check(shared.PointFilters.RemoveFilter(draft), "Az aktív Window nem törölhető.");
+    shared.PointFilters.Process(shared,raw with { DistanceMillimeters=1955 });
+    shared.PointFilters.Process(shared,raw with { DistanceMillimeters=1956 });
+    Check(hits.Count==3,"A Threshold margin nem pontosan egyszer érvényesül.");
+    Check(shared.PointFilters.RemoveFilter(shared.PointFilters.Filters.OfType<LidarThresholdFilter>().Single()), "Az aktív Threshold nem törölhető.");
+    shared.PointFilters.Process(shared,raw with { DistanceMillimeters=3000 });
+    Check(hits.Count==4 && !host.HasThreshold,"A megszüntetett Threshold még szűr.");
+    shared.PointFilters.ClearFilters();
+    var noFilters=host.CaptureConfig();
+    host.RestoreConfig(savedConfig);
     shared.PointFilters.Process(shared,raw);
-    Check(hits.Count==3 && !host.IsLearning && host.HasActiveBackground && host.GetBoxLimits().Top==1000, "A megszakított kalibráció előtti háttér és szűrők nem álltak helyre.");
+    Check(hits.Count==5 && host.HasActiveBackground && sharedTransport.OpenCount==1,"A profil visszatöltése hibás.");
+    host.StartLearning();
+    host.RestoreConfig(savedConfig);
+    Check(!host.IsLearning && host.GetBoxLimits().Top==1000,"A kalibráció megszakítása nem állítja vissza a láncot.");
+    host.RestoreConfig(noFilters);
+    Check(shared.PointFilters.Filters.Count==0,"A mentett üres láncot felülírtuk.");
+    shared.PointFilters.SetFilters([new LidarCutCountFilter(),new LidarQualityFilter(),new LidarConverterFilter(),new LidarQualityFilter()]);
+    var ordered=host.CaptureConfig();
+    host.RestoreConfig(ordered);
+    Check(shared.PointFilters.Filters.Select(f=>f.GetType()).SequenceEqual(new[] {typeof(LidarCutCountFilter),typeof(LidarQualityFilter),typeof(LidarConverterFilter),typeof(LidarQualityFilter)}),
+        "A tetszőleges, ismételt szűrők sorrendje nem maradt meg.");
 }
 Check(!sharedTransport.IsOpen && ReferenceEquals(shared.PointFilters.Filters.Single(), diagnosticFilter),
     "A host elengedése nem állította helyre a diagnosztikai láncot.");
-Console.WriteLine("Medián, régi háttérimport, közös COM-kapcsolat és játékhost szűrés ellenőrizve.");
+Console.WriteLine("Élő szűrőszerkesztés, újratanítás, visszatöltés és közös COM-kapcsolat ellenőrizve.");
 
 var perfThreshold = new LidarThresholdFilter { Margin = 10, Distances = Enumerable.Repeat<int?>(10_000, 360).ToArray() };
 perfThreshold.SetStatus(LidarThresholdStatus.Active);

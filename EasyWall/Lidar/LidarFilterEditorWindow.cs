@@ -11,7 +11,6 @@ namespace EasyWall.Lidar;
 public sealed class LidarFilterEditorWindow : Window
 {
     private readonly LidarConfiguredFilter _filter;
-    private readonly bool _lockLearningStatus;
     private readonly Wpf.StackPanel _fields = new() { Margin = new Thickness(14) };
     private readonly Wpf.TextBlock _live = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DarkSlateGray, Margin = new Thickness(0, 8, 0, 8) };
     private readonly Wpf.TextBlock _error = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Firebrick, Margin = new Thickness(0, 6, 0, 0) };
@@ -19,9 +18,9 @@ public sealed class LidarFilterEditorWindow : Window
     private Action _apply = () => { };
     private Action? _refreshExtra;
 
-    public LidarFilterEditorWindow(LidarConfiguredFilter filter, bool lockLearningStatus = false)
+    public LidarFilterEditorWindow(LidarConfiguredFilter filter)
     {
-        _filter = filter; _lockLearningStatus = lockLearningStatus;
+        _filter = filter;
         Title = $"{filter.Name} – konfiguráció";
         Width = 560; Height = 650; MinWidth = 390; MinHeight = 340;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -150,7 +149,7 @@ public sealed class LidarFilterEditorWindow : Window
     }
 
     /// <summary>A státusz élőben vált; hibás paramétereknél az előző státusz marad.</summary>
-    private void Status<T>(T current, Action<T> setStatus) where T : struct, Enum
+    private Wpf.ComboBox Status<T>(T current, Action<T> setStatus) where T : struct, Enum
     {
         Label("Státusz");
         var combo = new Wpf.ComboBox { ItemsSource = Enum.GetValues<T>(), SelectedItem = current };
@@ -167,6 +166,7 @@ public sealed class LidarFilterEditorWindow : Window
             }
             changing = true; combo.SelectedItem = previous; changing = false;
         };
+        return combo;
     }
 
     private void BuildQuality(LidarQualityFilter f)
@@ -195,12 +195,52 @@ public sealed class LidarFilterEditorWindow : Window
             var selected = (LidarThresholdLearningMode)mode.SelectedItem;
             if (selected != f.LearningMode && f.Status == LidarThresholdStatus.Collect)
                 throw new ArgumentException("Tanulási módot gyűjtés előtt válts.");
+            int m=Int(margin, "Margin", 0, int.MaxValue);
+            float min=(float)Read(minDistance, "Minimum távolság", 0, int.MaxValue);
             f.LearningMode = selected;
-            f.Margin = Int(margin, "Margin", 0, int.MaxValue);
-            f.MinimumDistanceMm = Int(minDistance, "Minimum távolság", 0, int.MaxValue);
+            f.Margin = m;
+            f.MinimumDistanceMm = min;
         };
-        if (_lockLearningStatus) Note("A játékhost háttértanulását a kalibrációs varázsló kezeli; itt a szűrő paraméterei módosíthatók.");
-        else Status(f.Status, f.SetStatus);
+        var status = Status(f.Status, f.SetStatus);
+        var restart = new Wpf.Button { Content="Újratanulás – törlés + Collect", Margin=new Thickness(0,8,0,4), Padding=new Thickness(6) };
+        restart.Click += (_,_) =>
+        {
+            try
+            {
+                // A kiválasztott módot és paramétereket először ellenőrizzük, csak utána törlünk.
+                var selected=(LidarThresholdLearningMode)mode.SelectedItem;
+                int m=Int(margin,"Margin",0,int.MaxValue);
+                float min=(float)Read(minDistance,"Minimum távolság",0,int.MaxValue);
+                f.Edit(() => { f.SetStatus(LidarThresholdStatus.Empty); f.LearningMode=selected; f.Margin=m; f.MinimumDistanceMm=min; f.RestartLearning(); });
+                status.SelectedItem=LidarThresholdStatus.Collect;
+                _error.Text=""; RefreshLive();
+            }
+            catch(Exception ex) { _error.Text=ex.Message; }
+        };
+        _fields.Children.Add(restart);
+        Note("Újratanulás után ne érj a mérési területhez! A szonár és a lista élőben frissül. Ha elegendő szög megtanult, válts Active-ra, majd Save.");
+        Label("Egyedi háttértávolság módosítása (Stable / Active)");
+        var angle=Number("Szög (0–359°)",0);
+        var distance=Number("Háttér távolsága (mm)",0);
+        var row=new Wpf.WrapPanel();
+        void AddAction(string label,Action action)
+        {
+            var button=new Wpf.Button { Content=label, Margin=new Thickness(0,4,5,4), Padding=new Thickness(8,4,8,4) };
+            button.Click += (_,_) => { try { action(); _error.Text=""; RefreshLive(); } catch(Exception ex) { _error.Text=ex.Message; } };
+            row.Children.Add(button);
+        }
+        AddAction("Kiolvasás",() =>
+        {
+            int a=Int(angle,"Szög",0,359);
+            distance.Text=f.GetDistances()[a]?.ToString("0",CultureInfo.CurrentCulture) ?? "";
+        });
+        AddAction("Beállítás",() =>
+        {
+            int a=Int(angle,"Szög",0,359), d=Int(distance,"Távolság",1,int.MaxValue);
+            if(!TryApply()) throw new ArgumentException(_error.Text); f.SetReference(a,d);
+        });
+        AddAction("Törlés / pótlás",() => { int a=Int(angle,"Szög",0,359); if(!TryApply()) throw new ArgumentException(_error.Text); f.SetReference(a,null); });
+        _fields.Children.Add(row);
         Label("Háttértávolságok (fok: mm, * = interpolált)");
         var data = new Wpf.TextBox { IsReadOnly = true, Height = 160, VerticalScrollBarVisibility = Wpf.ScrollBarVisibility.Auto, TextWrapping = TextWrapping.Wrap, FontFamily = new System.Windows.Media.FontFamily("Consolas") };
         _fields.Children.Add(data);

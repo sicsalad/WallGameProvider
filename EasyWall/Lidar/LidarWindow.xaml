@@ -49,9 +49,17 @@
                                 <ComboBox x:Name="ConfigPicker" IsEditable="True" IsTextSearchEnabled="False" VerticalContentAlignment="Center"
                                           SelectionChanged="Config_SelectionChanged" ToolTip="Válassz mentett konfigurációt, vagy írj be új nevet a mentéshez."/>
                                 <Button Grid.Column="1" Content="💾" Padding="4" Margin="3,0,0,0" Click="SaveConfig_Click" ToolTip="Konfiguráció mentése"/>
-                                <Button Grid.Column="2" Content="↻" Padding="5,2" Margin="3,0,0,0" Click="RefreshConfig_Click" ToolTip="Újratöltés és újracsatlakozás"/>
+                                <Button Grid.Column="2" Content="↻" Padding="5,2" Margin="3,0,0,0" Click="RefreshConfig_Click" ToolTip="Mentett konfiguráció visszatöltése (játékhost mellett csak a szűrők)"/>
                                 <Button Grid.Column="3" Content="×" Padding="5,2" Margin="3,0,0,0" Click="ResetConfig_Click" ToolTip="Új, üres aktuális konfiguráció (a mentett profilok megmaradnak)"/>
                             </Grid>
+                            <StackPanel x:Name="HostCalibrationPanel" Visibility="Collapsed" Margin="0,0,0,9">
+                                <TextBlock Text="Aktív kalibráció" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="HostCalibrationName" TextWrapping="Wrap" Foreground="#496476" Margin="0,2,0,3"/>
+                                <Button x:Name="HostSaveCalibrationButton" Content="💾 Kalibráció mentése" Click="SaveHostCalibration_Click"
+                                        ToolTip="A jelenlegi szűrők mentése az aktív ötpontos kalibráció meglévő fájljába."/>
+                                <Button x:Name="HostReloadCalibrationButton" Content="↶ Szűrők visszatöltése" Click="ReloadHostCalibration_Click"
+                                        ToolTip="Az aktív kalibrációs fájl mentett szűrőinek visszaállítása, portbontás nélkül."/>
+                            </StackPanel>
                             <TextBlock Text="Parancsok" Style="{StaticResource SectionTitle}"/>
                             <StackPanel x:Name="CommandPanel">
                                 <Button Content="QuickSetup" Tag="QuickSetup" Click="Command_Click" Background="#B8E5D2" FontWeight="SemiBold"/>

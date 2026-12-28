@@ -416,7 +416,7 @@ A korábbi részletes állapotleírást az egységes, naprakész **Implementáci
 
 ## 2026-12-28 – A főablak négy vezérlősora
 
-- **Kijelző és LiDAR:** a kijelző, a felismert LiDAR és az adott eszköz/kijelző páros mentett kalibrációja mindig elérhető. A részletek alapból zártak. Az indulás és az Újraindítás a sorozatszám alapján keresi vissza az eszközt (COM-port változhat); a kapcsolat bontása után visszatölti az utoljára kiválasztott profilt, elindítja a motort és a scan-t. Ha nincs tárolt eszköz és pontosan egyet talál, azt használja; több eszköznél választani kell. Érvényes öt pontos kalibráció és aktív háttérszűrő esetén automatikusan engedélyezi a találatok továbbítását. Zöld = scan, piros = hiba, üres = nincs scan.
+- **Kijelző és LiDAR:** a kijelző, a felismert LiDAR és az adott eszköz/kijelző páros mentett kalibrációja mindig elérhető. A részletek alapból zártak. Az indulás és az Újraindítás a sorozatszám alapján keresi vissza az eszközt (COM-port változhat); a kapcsolat bontása után visszatölti az utoljára kiválasztott profilt, elindítja a motort és a scan-t. Ha nincs tárolt eszköz és pontosan egyet talál, azt használja; több eszköznél választani kell. Érvényes ötpontos kalibráció mellett a ténylegesen beállított szűrőlánc találatait továbbítja; a szűrők tanulása közben nem küld játékbemenetet. Zöld = scan, piros = hiba, üres = nincs scan.
 - **Alkalmazás vezérlése:** Webes (szerkeszthető URL, sikeres betöltések előzménye, dokumentumcím), Minijáték (telepített játékok), Alkalmazás (futó ablakok frissítése a lista megnyitásakor). Azonos gombpár, az aktív forrás típusától függő leállítás/leválasztás. A külső folyamat nem áll le leválasztáskor.
 - **Vetítés:** alapból teljes fizikai kijelző. Egyedi méret és X/Y eltolás fizikai pixelben, az eddigi középponthoz viszonyítva; a teljes téglalapot megőrizzük, csak a kijelzőre eső rész látható. A natív ablakrégió a másik monitorra kilógó pixeleket levágja. A LiDAR-találatokat is ezen a látható metszeten belül továbbítjuk; részben látható kalibráció esetén az öt célpont a metszetbe kerül, de a teljes vászon koordinátáiban mentődik. A képernyőkép és felvétel a látható területet rögzíti. A külső ablakot nem mozgatjuk: ha kliensfelülete pontosan a kívánt téglalapot foglalja el, natív képe látszik, nem tükrözzük. Más esetben a vetítés az előnézet ütemében (kb. 5 kép/s) tükrözi, ha a Windows képrögzítése támogatja. A Megjelenítés kikapcsolása a tükröt szünteti meg, a kapcsolt alkalmazás eredeti ablaka változatlan marad. Egyes GPU-s vagy védett ablakok fekete képet adhatnak; egymást fedő forrás- és vetítőablaknál nem használunk visszacsatolást okozó desktop másolást. A vetítés nélkül indított webes játék megjelenítésének bekapcsolása betölti a célkijelzős példányt (az oldal állapota ekkor újraindulhat).
 - **Csapat:** meglévő csapat kiválasztásakor azonnal aktív; új név esetén a szerkesztés hozza létre. A névsor, eredménynapló, fotó, egyetlen videó indító/leállító gomb és a mentések mappája a sorban található.
@@ -426,7 +426,7 @@ A korábbi részletes állapotleírást az egységes, naprakész **Implementáci
 
 - A játék-kattintás engedélyezése az első sorban van, alapértéke BE; a választás megmarad újraindításkor. A varázsló érvényteleníti a függőben lévő inputot, a játékbemenetet a mentésig vagy megszakításig blokkolja; a jelölőnégyzetet közben nem kapcsolgatja.
 - A második sorban Normál/Force rádiógomb (futó scan váltása stop/start, a motor nem áll le), motor+scan BE/KI (az eszközkapcsolat megmarad), Tesztképernyő kapcsoló és LiDAR kezelő van. Az első sor Újraindítás gombja továbbra is teljes bontást, profilbetöltést és csatlakozást indít.
-- A főablakban nincsenek fizikai határértékcsúszkák és találati listák. A host négy kötelező szűrőjének paraméterei a közös LiDAR kezelőben módosíthatók, rögzített sorrendben; tanítás közben zároltak. A kezelő Save gombjával alkalmazott paraméterek élőben hatnak, a következő elfogadott kalibráció JSON-ja menti a tényleges láncot; egy korábbi profil újratöltése annak mentett láncát állítja vissza.
+- A főablakban nincsenek fizikai határértékcsúszkák és találati listák. A közös LiDAR-kezelő mindig megnyitható. A teljes aktív lánc szabadon szerkeszthető, törölhető, bővíthető és átrendezhető; a kalibrációs varázsló ilyenkor szünetel. A kezelő külön Kalibráció mentése és Szűrők visszatöltése gombja a kiválasztott ötpontos fájl szűrőit kezeli a geometria módosítása nélkül.
 - Új kalibráció: alap 20 jó minta, 100×100 mm mintaterület (külön szélesség, magasság). A 10 másodperces háttértanulás után automatikus az öt célpont; minden célpont előtt újabb 10 másodperc piros visszaszámlálás. A gyűjtés alatt kék a mintát kapó cél, sárga az elegendő minta, zöld a rögzített pont. A cél mellett a jó minták száma látszik. A sárga rövid visszajelzése után automatikus továbblépés. Rendben: 1 mintától manuális elfogadás. Újra: ugyanaz a lépés nulláról; Vissza: előző pont újramérése (az első pontról a háttérre, háttérről megszakítás). Esc/R/Backspace/Enter a kivetítőn is működik.
 - A mintamátrix a nyers LiDAR X/Y minták térbeli indexe. Minden minta köré a megadott teljes szélességű/magasságú téglalapot tesszük; a benne található minták száma és koordinátaösszege frissül. A legtöbb mintát tartalmazó környezet átlagából számított poláris érték mentődik. A cella nem kerekíti a koordinátákat. Tartós zaj esetén 10 000 mintánál a legrégebbi 1000-et elhagyjuk. A célpont pixelkoordinátája a látható metszetre esik, a teljes vászon koordinátáiban.
 - Az eredményoldal a mért pontokat, leképezési módot és középponti eltérést mutatja. A homográfia az első választás; ha nem számítható, az érvényes affin modellek közül az összes ponton legkisebb négyzetes hibájút választjuk. Nagy eltéréssel is elfogadható, de semmilyen érvényes leképezés hiányában az Elfogadás gomb tiltott. A mentés aktiválja a pontos profilt. A megszakítás (törlés/Vissza a háttérnél) a korábbi teljes fizikai szűrőkonfigurációt és aktív leképezést állítja vissza; nem törli a korábbi mentett profilokat.
@@ -437,3 +437,45 @@ A korábbi részletes állapotleírást az egységes, naprakész **Implementáci
 - A `Themes/EasyWallDark.xaml` közös WPF erőforrásszótár tartalmazza a sötét palettát, gomb-, legördülőlista-, szövegmező-, jelölőnégyzet-, rádiógomb- és keretsablonokat, valamint a vektoros ikonokat. A `Themes/EasyWallArtwork.xaml` tartalmazza a felbontásfüggetlen projektor/LiDAR márkagrafikát. Ezek a főablakban vannak betöltve, így a többi kezelőablak később külön is átállítható ugyanerre az arculatra.
 - A készenléti kép csak akkor jelenik meg, amikor nincs aktív vagy betöltés alatt lévő játék, és nincs kalibrálás. A beágyazott WebView2 ilyenkor ténylegesen rejtett; működő játéknál a korábbi megjelenítési mód marad.
 - Windows alatt a natív címsor DWM sötét megjelenítést kér, a rendszerablak kezelése és a natív Snap megmarad. Az egyes Windows-verziók eltérő címsorszínt használhatnak.
+
+
+### Élő szűrőmódosítás és újratanítás
+
+A LiDAR kezelő az összecsukott fő fejlécben is elérhető. A játékhost és a
+kezelő egyetlen közös COM-kapcsolatot és szűrőláncot használ. A host nem
+kényszeríti ki a korábbi négy szűrőt, nem alkalmaz még egy Window- vagy
+Threshold-margin ellenőrzést. A szűrők pontos sorrendje, többszörös
+példányai és az üres lánc is megmaradnak a JSON-ban. Az ötpontos
+geometriai leképezés továbbra is a nyers poláris koordinátát használja.
+
+* A Threshold szerkesztőjében az **Újratanulás – törlés + Collect** mind a
+  360 régi, mért vagy interpolált értéket törli. Tanulás közben a mérés
+  fut; ne legyen kéz vagy labda a mérősíkban. Medián módban legalább három
+  minta kell egy fokhoz. Válts Active-ra, majd Save.
+* Stable módban nincs szűrés és nincs gyűjtés. Empty törli a hátteret.
+  Active módban a hiányzó irányok körkörösen interpolálódnak; a referencia
+  fokonként kiolvasható, átírható vagy törölhető. Törölt horgony esetén a
+  szomszédos horgonyokból új interpoláció készül.
+* Az új játékhost alap Threshold-beállítása 15 mm minimum és 44 mm margin;
+  a már mentett profil tényleges értékeit nem írjuk át. Például 2000 mm
+  háttérnél a 1956 mm-nél közeli, legalább 15 mm-es pontok jutnak tovább.
+* A szűrőszerkesztő Save alkalmazza a változást; Cancel az eredeti
+  példányt állítja vissza. A külön **Kalibráció mentése** az aktív
+  ötpontos profil meglévő fájljában frissíti a teljes szűrőláncot;
+  **Szűrők visszatöltése** a lemezről olvas, a portot és a geometriai
+  leképezést nem módosítja. Tanulás vagy folyamatban lévő ötpontos
+  varázsló alatt az aktív fájl felülírása nem lehetséges.
+* A varázsló Szünet gombja és a kezelő megnyitása megállítja a
+  visszaszámlálást és a kalibrációs mintagyűjtést. Folytatáskor az aktuális
+  célpont tíz másodperces visszaszámlálása újraindul, a korábban lezárt
+  pontok maradnak. Szüneteltetett háttérlépésben a kézzel elkészített aktív
+  Threshold használható, törölt Threshold esetén nincs háttértanulás.
+* Jó minta: a teljes láncon átjutott fizikai mérés, amely a nyers XY
+  koordináták legsűrűbb, alapból 100×100 mm-es téglalapjába tartozik.
+  Minden mérés körül fél szélességgel és fél magassággal vizsgáljuk a
+  szomszédokat, a legtöbb szomszédot tartalmazó csoport átlagát mentjük.
+  Egy érintés több mintát adhat. A Quality, Threshold, Window és
+  CutCount, illetve a tárgy távolsága vagy mozgása lassíthatja a gyűjtést.
+* Szűrőszerkesztés, tanulás és kalibrálás alatt nincs játék-kattintás.
+  A Threshold törlése vagy Stable/Empty állapot a háttérpontokat is
+  átengedheti; ilyen kísérlethez kapcsold ki a játék-kattintás jelölőnégyzetet.

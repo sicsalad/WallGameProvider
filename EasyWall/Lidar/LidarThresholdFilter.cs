@@ -7,7 +7,8 @@ public sealed class LidarThresholdFilter : LidarConfiguredFilter
     private const int AngleCount = 360;
     public override string Name => "Threshold";
     [System.Text.Json.Serialization.JsonInclude]
-    public LidarThresholdStatus Status { get; private set; }
+    public LidarThresholdStatus Status { get => _status; private set => _status = value; }
+    private volatile LidarThresholdStatus _status;
     public int Margin { get; set; } = 0;
     /// <summary>A korábbi minimumos tanítás marad az alapértelmezés a diagnosztikai profilokban.</summary>
     public LidarThresholdLearningMode LearningMode { get; set; }
@@ -75,6 +76,30 @@ public sealed class LidarThresholdFilter : LidarConfiguredFilter
     /// <summary>Jelzi, mely távolságok keletkeztek interpolációval, nem közvetlen méréssel.
     /// A JSON-ban is megmarad, hogy új Collect esetén csak a valóban mért hátteret tartsuk meg.</summary>
     public bool[] Interpolated { get; set; } = new bool[AngleCount];
+
+    /// <summary>Teljesen friss tanítás: a régi mért és interpolált minimumokat is eldobja.</summary>
+    public void RestartLearning() => Edit(() =>
+    {
+        SetStatus(LidarThresholdStatus.Empty);
+        SetStatus(LidarThresholdStatus.Collect);
+    });
+
+    /// <summary>Egy egészfokos referencia kézi módosítása. Active módban a hiányzó
+    /// szögek a megmaradt mért/kézi horgonyokból ismét kiszámolódnak.</summary>
+    public void SetReference(int angle,int? distance) => Edit(() =>
+    {
+        if (angle is <0 or >=AngleCount || distance is <=0)
+            throw new ArgumentException("Szög: 0–359; távolság: pozitív mm vagy törlés.");
+        if (Status is not (LidarThresholdStatus.Stable or LidarThresholdStatus.Active))
+            throw new InvalidOperationException("A kézi háttérszerkesztéshez Stable vagy Active állapot szükséges.");
+        if (Status == LidarThresholdStatus.Active && distance is null
+            && !Enumerable.Range(0,AngleCount).Any(i=>i!=angle && Distances[i]>0 && !Interpolated[i]))
+            throw new InvalidOperationException("Az utolsó referencia nem törölhető Active módban. Válts Stable-ra.");
+        RemoveInterpolatedDistances();
+        Distances[angle]=distance;
+        Interpolated[angle]=false;
+        if (Status == LidarThresholdStatus.Active) FillMissingDistances();
+    });
 
     /// <summary>Empty törli az összes adatot, Collect a becsléseket törli, Active kitölti a hiányzókat.
     /// Stable nem szűr és nem gyűjt. Sikertelen Active kérésnél az előző állapot marad.</summary>

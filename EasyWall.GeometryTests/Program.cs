@@ -102,6 +102,40 @@ Assert(wizard.Stage==CalibrationStage.Countdown && wizard.Snapshot(time).Recorde
 time=time.AddSeconds(10); wizard.Advance(time);
 var displaced=Polar(800,550); wizard.Observe(displaced.Angle,displaced.Distance,time); wizard.ConfirmPoint(time);
 Assert(wizard.Snapshot(time).CanAccept && wizard.Snapshot(time).MaxErrorPixels is >50,"large residual is shown but can be accepted");
+var savedPoints=wizard.Snapshot(time).Recorded.ToArray();
+var pausedWizard=new CalibrationSession();
+pausedWizard.Begin(1000,1000,now:t0);
+Assert(pausedWizard.Pause() && !pausedWizard.BackgroundElapsed(t0.AddMinutes(1)), "paused background does not elapse");
+pausedWizard.Resume(useExistingBackground:true,now:t0.AddMinutes(1));
+Assert(pausedWizard.Stage==CalibrationStage.Countdown,"manual background can be reused");
+pausedWizard.Advance(t0.AddMinutes(2)); pausedWizard.Observe(30,1000,t0.AddMinutes(2));
+pausedWizard.ConfirmPoint(t0.AddMinutes(2));
+pausedWizard.Advance(t0.AddMinutes(3)); pausedWizard.Observe(45,1000,t0.AddMinutes(3));
+Assert(pausedWizard.Pause(),"point collection can pause");
+pausedWizard.Observe(45,1001,t0.AddMinutes(4)); pausedWizard.Advance(t0.AddMinutes(4));
+Assert(!pausedWizard.ConfirmPoint() && !pausedWizard.Snapshot().CanConfirm && pausedWizard.Snapshot().SampleCount==1,"paused point ignores new measurements and confirm");
+pausedWizard.Resume(now:t0.AddMinutes(4));
+Assert(pausedWizard.Snapshot(t0.AddMinutes(4)).Recorded.Count==1 && pausedWizard.Snapshot(t0.AddMinutes(4)).SampleCount==0
+    && pausedWizard.Snapshot(t0.AddMinutes(4)).SecondsRemaining==10,"resume preserves completed points and starts clean countdown");
+
+var testFolder=Path.Combine(Path.GetTempPath(),"EasyWall-calibration-"+Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(testFolder);
+try
+{
+    var file=Path.Combine(testFolder,"test.json");
+    var profile=new CalibrationProfile("lidar","screen",t0,savedPoints,ProjectionWidth:1000,ProjectionHeight:1000,LidarConfigJson:"original");
+    File.WriteAllText(file,System.Text.Json.JsonSerializer.Serialize(profile));
+    var restored=CalibrationSession.ReadSaved(file,"lidar","screen");
+    CalibrationSession.UpdateSaved(file,restored with {LidarConfigJson="updated",MinimumDistanceMm=15,DeviationThresholdMm=44});
+    var updated=CalibrationSession.ReadSaved(file,"lidar","screen");
+    Assert(updated.Points.SequenceEqual(savedPoints) && updated.ProjectionWidth==1000 && updated.LidarConfigJson=="updated"
+        && updated.MinimumDistanceMm==15 && updated.DeviationThresholdMm==44 && Directory.GetFiles(testFolder).Length==1,"filter-only update keeps five points and geometry in same file");
+    bool mismatch=false;
+    try { CalibrationSession.ReadSaved(file,"other","screen"); } catch (InvalidDataException) { mismatch=true; }
+    Assert(mismatch,"different physical device cannot load calibration");
+}
+finally { Directory.Delete(testFolder,true); }
+
 var identical = Enumerable.Range(1,5).Select(i=>new CalibrationMeasurement(i,i*10,i*20,30,1000,1)).ToArray();
 Assert(ProjectionCalibration.TryCreate(identical) is null,"degenerate uncomputable calibration rejected");
 var fallbackPoints=new List<CalibrationMeasurement>();

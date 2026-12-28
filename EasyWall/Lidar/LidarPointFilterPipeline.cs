@@ -9,6 +9,8 @@ public sealed class LidarPointFilterPipeline
     private long _filterErrorCount;
     private string? _lastFilterError;
     public IReadOnlyList<ILidarPointFilter> Filters => Array.AsReadOnly(Volatile.Read(ref _filters));
+    // Belső, nem módosíthatóként kezelt tömbpillanatkép; pontonként nem allokálunk listát.
+    internal ILidarPointFilter[] CurrentSnapshot => Volatile.Read(ref _filters);
     public long FilterErrorCount => Interlocked.Read(ref _filterErrorCount);
     public string? LastFilterError => Volatile.Read(ref _lastFilterError);
     // A feliratkozók tömbjét csak fel-/leiratkozáskor építjük újra, nem minden pontnál.
@@ -110,7 +112,8 @@ public sealed class LidarPointFilterPipeline
     internal void Process(object sender, LidarPoint point)
     {
         var original = point;
-        foreach (var filter in Volatile.Read(ref _filters))
+        var snapshot = CurrentSnapshot;
+        foreach (var filter in snapshot)
         {
             try
             {
@@ -126,9 +129,10 @@ public sealed class LidarPointFilterPipeline
                 return;
             }
         }
+        if (!ReferenceEquals(snapshot,CurrentSnapshot)) return;
         var handlers = Volatile.Read(ref _filteredSubscribers);
         if (handlers.Length == 0) return;
-        var e = new LidarPointEventArgs(point);
+        var e = new LidarPointEventArgs(point) { FilterSnapshot = snapshot };
         foreach (EventHandler<LidarPointEventArgs> handler in handlers)
         {
             try { handler(sender, e); }

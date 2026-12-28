@@ -7,11 +7,11 @@ public sealed record CalibrationTarget(int Number, string Label, double X, doubl
 public enum CalibrationStage { Inactive, Background, BackgroundFailed, Countdown, Collecting, PointReady, Review }
 public sealed record CalibrationSnapshot(bool Completed, string Description, IReadOnlyList<CalibrationTarget> Points,
     CalibrationStage Stage, int SecondsRemaining, int SampleCount, int TotalSamples, int RequiredSamples,
-    bool CanAccept, double? CenterErrorPixels, double? MaxErrorPixels, string? MappingMode, IReadOnlyList<CalibrationMeasurement> Recorded, IReadOnlyList<double>? ErrorsPixels)
+    bool CanAccept, double? CenterErrorPixels, double? MaxErrorPixels, string? MappingMode, IReadOnlyList<CalibrationMeasurement> Recorded, IReadOnlyList<double>? ErrorsPixels, bool IsPaused = false)
 {
-    public bool CanConfirm => Stage is CalibrationStage.Collecting or CalibrationStage.PointReady && SampleCount > 0;
-    public bool Touching => Stage == CalibrationStage.Collecting && SampleCount > 0;
-    public bool Ready => Stage == CalibrationStage.PointReady;
+    public bool CanConfirm => !IsPaused && (Stage is CalibrationStage.Collecting or CalibrationStage.PointReady) && SampleCount > 0;
+    public bool Touching => !IsPaused && Stage == CalibrationStage.Collecting && SampleCount > 0;
+    public bool Ready => !IsPaused && Stage == CalibrationStage.PointReady;
 }
 public sealed record CalibrationMeasurement(int Number, double ScreenX, double ScreenY, float Angle, float Distance, int Samples);
 public sealed record CalibrationProfile(string LidarSerial, string DisplayId, DateTimeOffset SavedAt, CalibrationMeasurement[] Points, float?[]? LearnedDistances = null, int ProjectionWidth = 0, int ProjectionHeight = 0,
@@ -36,6 +36,8 @@ public sealed class CalibrationSession
     private int _width, _height, _requiredSamples = 20, _sampleWidth = 100, _sampleHeight = 100;
     private DateTimeOffset _deadline;
     private string? _backgroundError;
+    private bool _paused;
+    public bool Paused { get { lock (_gate) return _paused; } }
     public bool Active { get { lock (_gate) return _stage != CalibrationStage.Inactive; } }
     public CalibrationStage Stage { get { lock (_gate) return _stage; } }
 
@@ -54,6 +56,7 @@ public sealed class CalibrationSession
             _sampleWidth = sampleWidthMm; _sampleHeight = sampleHeightMm;
             // A célok a kijelzőn ténylegesen látható metszetbe kerülnek, a teljes vászon koordinátáiban.
             _targets = DefaultTargets.Select(t => (t.Label, (r.X+t.X*r.Width)/width, (r.Y+t.Y*r.Height)/height)).ToArray();
+            _paused=false;
             StartBackgroundLocked(now ?? DateTimeOffset.UtcNow);
         }
     }
@@ -64,13 +67,13 @@ public sealed class CalibrationSession
         _stage = CalibrationStage.Background; _deadline = now.AddSeconds(10); _backgroundError = null;
     }
     public bool BackgroundElapsed(DateTimeOffset? now = null)
-    { lock (_gate) return _stage == CalibrationStage.Background && (now ?? DateTimeOffset.UtcNow) >= _deadline; }
+    { lock (_gate) return !_paused && _stage == CalibrationStage.Background && (now ?? DateTimeOffset.UtcNow) >= _deadline; }
 
     public void FinishBackground(bool success, string? error = null, DateTimeOffset? now = null)
     {
         lock (_gate)
         {
-            if (_stage != CalibrationStage.Background) return;
+            if (_paused || _stage != CalibrationStage.Background) return;
             if (success) StartPointLocked(now ?? DateTimeOffset.UtcNow);
             else { _stage = CalibrationStage.BackgroundFailed; _backgroundError = error; }
         }
@@ -88,6 +91,7 @@ public sealed class CalibrationSession
     {
         lock (_gate)
         {
+            if (_paused) return;
             var time = now ?? DateTimeOffset.UtcNow;
             if (_stage == CalibrationStage.Countdown && time >= _deadline) _stage = CalibrationStage.Collecting;
             else if (_stage == CalibrationStage.PointReady && time >= _deadline) ConfirmLocked(time);
@@ -99,7 +103,7 @@ public sealed class CalibrationSession
         if (!float.IsFinite(angleDegrees) || !float.IsFinite(distanceMillimeters) || distanceMillimeters <= 0) return;
         lock (_gate)
         {
-            if (_stage != CalibrationStage.Collecting) return;
+            if (_paused || _stage != CalibrationStage.Collecting) return;
             var radians = angleDegrees * Math.PI / 180d;
             _cluster.Add(distanceMillimeters * Math.Cos(radians), distanceMillimeters * Math.Sin(radians));
             if (_cluster.BestCount >= _requiredSamples)
@@ -112,7 +116,7 @@ public sealed class CalibrationSession
     { lock (_gate) return ConfirmLocked(now ?? DateTimeOffset.UtcNow); }
     private bool ConfirmLocked(DateTimeOffset now)
     {
-        if (_stage is not (CalibrationStage.Collecting or CalibrationStage.PointReady)
+        if (_paused || _stage is not (CalibrationStage.Collecting or CalibrationStage.PointReady)
             || _cluster.Average is not { } p || _completed.Count >= _targets.Length) return false;
         var target = _targets[_completed.Count];
         _completed.Add(new CalibrationMeasurement(_completed.Count+1, target.X*_width, target.Y*_height,
@@ -128,6 +132,7 @@ public sealed class CalibrationSession
     {
         lock (_gate)
         {
+            if (_paused) return;
             var time = now ?? DateTimeOffset.UtcNow;
             if (_stage is CalibrationStage.Background or CalibrationStage.BackgroundFailed) StartBackgroundLocked(time);
             else if (_stage is CalibrationStage.Countdown or CalibrationStage.Collecting or CalibrationStage.PointReady) StartPointLocked(time);
@@ -140,6 +145,7 @@ public sealed class CalibrationSession
     {
         lock (_gate)
         {
+            if (_paused) return;
             var time = now ?? DateTimeOffset.UtcNow;
             if (_stage is CalibrationStage.Background or CalibrationStage.BackgroundFailed) { CancelLocked(); return; }
             if (_stage == CalibrationStage.Inactive) return;
@@ -148,8 +154,37 @@ public sealed class CalibrationSession
         }
     }
 
+    /// <summary>A pontgyűjtés és az automatikus továbblépés szünetel, a hardver mérhet tovább.</summary>
+    public bool Pause()
+    {
+        lock (_gate)
+        {
+            if (_stage==CalibrationStage.Inactive || _paused) return false;
+            _paused=true; return true;
+        }
+    }
+
+    /// <summary>Folytatáskor az aktuális, félbemért pont mintáit eldobjuk, hogy különböző
+    /// szűrőbeállítások mintái ne keveredjenek. A már rögzített pontok megmaradnak.</summary>
+    public void Resume(bool useExistingBackground=false, DateTimeOffset? now=null)
+    {
+        lock (_gate)
+        {
+            if (!_paused) return;
+            _paused=false;
+            var time=now ?? DateTimeOffset.UtcNow;
+            if (_stage is CalibrationStage.Background or CalibrationStage.BackgroundFailed)
+            {
+                if (useExistingBackground) StartPointLocked(time);
+                else StartBackgroundLocked(time);
+            }
+            else if (_stage is CalibrationStage.Countdown or CalibrationStage.Collecting or CalibrationStage.PointReady)
+                StartPointLocked(time);
+        }
+    }
+
     public void Cancel() { lock (_gate) CancelLocked(); }
-    private void CancelLocked() { _stage = CalibrationStage.Inactive; _cluster = new(_sampleWidth, _sampleHeight); _completed.Clear(); }
+    private void CancelLocked() { _paused=false; _stage = CalibrationStage.Inactive; _cluster = new(_sampleWidth, _sampleHeight); _completed.Clear(); }
 
     public CalibrationSnapshot Snapshot(DateTimeOffset? now = null)
     {
@@ -179,8 +214,9 @@ public sealed class CalibrationSession
                     (maxError > 50 ? " Figyelem: nagy eltérés, de a kalibráció elfogadható." : " Elfogadható."),
                 _ => "Nincs aktív kalibrálás."
             };
+            if (_paused) description="Kalibrálás szünetel – a LiDAR szűrői szerkeszthetők. Folytatáskor az aktuális pont újraindul.";
             return new CalibrationSnapshot(completed,description,points,_stage,seconds,
-                _cluster.BestCount,_cluster.TotalCount,_requiredSamples,model is not null,centerError,maxError,model?.Mode,_completed.ToArray(),errors);
+                _cluster.BestCount,_cluster.TotalCount,_requiredSamples,model is not null && !_paused,centerError,maxError,model?.Mode,_completed.ToArray(),errors,_paused);
         }
     }
     private static string DisplayKey(string displayId)
@@ -211,6 +247,33 @@ public sealed class CalibrationSession
         if (model is null) return null;
         return profile;
     }
+    /// <summary>A konkrét, korábban kiválasztott kalibrációs fájl friss beolvasása.
+    /// A mentés és visszatöltés nem használja a legördülő lista elavult példányát.</summary>
+    public static CalibrationProfile ReadSaved(string path,string serial,string displayId)
+    {
+        var profile=JsonSerializer.Deserialize<CalibrationProfile>(File.ReadAllText(path))
+            ?? throw new InvalidDataException("Üres kalibráció.");
+        if (!string.Equals(profile.LidarSerial,serial,StringComparison.OrdinalIgnoreCase) || profile.DisplayId!=displayId
+            || profile.Points is not { Length:5 } || ProjectionCalibration.TryCreate(profile.Points) is null)
+            throw new InvalidDataException("A fájl nem érvényes kalibráció ehhez a LiDAR-hoz és kijelzőhöz.");
+        return profile;
+    }
+
+    /// <summary>Az aktív kalibráció már létező fájljának atomi cseréje. A pontok és a
+    /// vetítési geometria nem változnak, csak a caller által megadott konfiguráció.</summary>
+    public static void UpdateSaved(string path,CalibrationProfile profile)
+    {
+        if (!File.Exists(path)) throw new FileNotFoundException("A mentett kalibrációs fájl nem található.",path);
+        _=ReadSaved(path,profile.LidarSerial,profile.DisplayId);
+        string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try
+        {
+            File.WriteAllText(tmp,JsonSerializer.Serialize(profile,new JsonSerializerOptions { WriteIndented=true }));
+            File.Move(tmp,path,true);
+        }
+        finally { if (File.Exists(tmp)) File.Delete(tmp); }
+    }
+
     public static IReadOnlyList<(string Path, CalibrationProfile Profile)> ListSaved(string serial, string displayId)
     {
         if (string.IsNullOrWhiteSpace(serial) || string.IsNullOrWhiteSpace(displayId))
@@ -240,7 +303,7 @@ public sealed class CalibrationSession
         CalibrationMeasurement[] points;
         lock (_gate)
         {
-            if (_stage != CalibrationStage.Review || _completed.Count != _targets.Length || ProjectionCalibration.TryCreate(_completed) is null)
+            if (_paused || _stage != CalibrationStage.Review || _completed.Count != _targets.Length || ProjectionCalibration.TryCreate(_completed) is null)
                 throw new InvalidOperationException("Öt rögzített pontból számítható leképezés szükséges.");
             points = _completed.ToArray();
         }
