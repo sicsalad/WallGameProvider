@@ -183,17 +183,17 @@ public sealed class LidarFilterEditorWindow : Window
 
     private void BuildThreshold(LidarThresholdFilter f)
     {
-        Note("Collect: fokonként a legkisebb távolságot tanulja. Stable: megőrzi a tanult értékeket, nem szűr. Active: a határ mínusz margin előtti pontokat engedi át. Empty: tanult adatok törlése.");
+        Note("Collect: fokonként a legkisebb távolságot tanulja. Stable: megőrzi a tanult értékeket, nem szűr. Active: körkörösen pótolja a hiányzó szögeket, majd a határ mínusz margin előtti pontokat engedi át. Empty: tanult adatok törlése.");
         var margin = Number("Margin (mm)", f.Margin);
         _apply = () => f.Margin = Int(margin, "Margin", 0, int.MaxValue);
         Status(f.Status, f.SetStatus);
-        Label("Tanult távolságok (fok: mm)");
+        Label("Háttértávolságok (fok: mm, * = interpolált)");
         var data = new Wpf.TextBox { IsReadOnly = true, Height = 160, VerticalScrollBarVisibility = Wpf.ScrollBarVisibility.Auto, TextWrapping = TextWrapping.Wrap, FontFamily = new System.Windows.Media.FontFamily("Consolas") };
         _fields.Children.Add(data);
         _refreshExtra = () =>
         {
             string text = "";
-            f.Edit(() => text = string.Join("  ", f.Distances.Select((d, i) => $"{i:000}°:{d?.ToString() ?? "–"}")));
+            f.Edit(() => text = string.Join("  ", f.Distances.Select((d, i) => $"{i:000}°:{d?.ToString() ?? "–"}{(f.Interpolated[i] ? "*" : "")}")));
             if (data.Text != text) data.Text = text;
         };
     }

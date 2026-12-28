@@ -87,9 +87,59 @@ Check(!threshold.Accept(ref foreground), "A Threshold határérték egyenlőség
 foreground = foreground with { DistanceMillimeters = 799 };
 Check(threshold.Accept(ref foreground), "A háttér előtti pont kiesett.");
 var unknown = foreground with { AngleDegrees = 14 };
-Check(!threshold.Accept(ref unknown), "Tanulatlan rekesz Active módban nem igazolt.");
+Check(threshold.Accept(ref unknown) && threshold.Distances[14] == 900 && threshold.Interpolated[14],
+    "Egyetlen mért referencia esetén a hiányzó rekeszek ugyanazt a távolságot kapják.");
 threshold.SetStatus(LidarThresholdStatus.Empty);
-Check(threshold.Distances.All(x => x is null), "Empty nem törölte a tanulást.");
+Check(threshold.Distances.All(x => x is null) && threshold.Interpolated.All(x => !x), "Empty nem törölte a tanulást.");
+
+// Körkörös interpoláció valódi mérések között, a 359°–0° átmenettel együtt.
+var circularThreshold = new LidarThresholdFilter { Margin = 100 };
+bool noReferenceRejected = false;
+try { circularThreshold.SetStatus(LidarThresholdStatus.Active); }
+catch (ArgumentException) { noReferenceRejected = true; }
+Check(noReferenceRejected && circularThreshold.Status == LidarThresholdStatus.Empty,
+    "Mért háttér nélkül nem szabad Active-ra váltani.");
+circularThreshold.SetStatus(LidarThresholdStatus.Collect);
+foreach (var (angle, distanceMm) in new (int, int)[] { (358, 1000), (2, 1200), (6, 1600), (180, 2000) })
+{
+    var sample = decoded with { AngleDegrees = angle, DistanceMillimeters = distanceMm };
+    circularThreshold.Accept(ref sample);
+}
+circularThreshold.SetStatus(LidarThresholdStatus.Stable);
+Check(circularThreshold.Distances[0] is null, "Stable még nem pótolhatja a hiányzó rekeszeket.");
+circularThreshold.SetStatus(LidarThresholdStatus.Active);
+Check(circularThreshold.Distances.All(d => d.HasValue)
+    && circularThreshold.Distances[359] == 1050 && circularThreshold.Distances[0] == 1100
+    && circularThreshold.Distances[1] == 1150 && circularThreshold.Distances[3] == 1300
+    && circularThreshold.Distances[4] == 1400 && circularThreshold.Distances[5] == 1500
+    && circularThreshold.Distances[358] == 1000 && circularThreshold.Distances[2] == 1200
+    && circularThreshold.Distances[6] == 1600 && circularThreshold.Distances[180] == 2000
+    && circularThreshold.Interpolated.Count(x => x) == 356,
+    "A körkörös interpoláció vagy a mért referencia megőrzése hibás.");
+var estimatedForeground = decoded with { AngleDegrees = 0, DistanceMillimeters = 999 };
+Check(circularThreshold.Accept(ref estimatedForeground), "A pótolt háttér előtti pontot tovább kell engedni.");
+estimatedForeground = estimatedForeground with { DistanceMillimeters = 1000 };
+Check(!circularThreshold.Accept(ref estimatedForeground), "A pótolt határ mínusz margin egyenlősége nem elfogadott.");
+
+// JSON roundtrip és régi (még hiányos Active) JSON betöltése.
+var circularProfile = new LidarConfig { Name = "Interpoláció", Filters = [circularThreshold] };
+var restoredCircular = (LidarThresholdFilter)LidarConfig.FromJson(circularProfile.ToJson()).Filters[0];
+Check(restoredCircular.Distances.SequenceEqual(circularThreshold.Distances)
+    && restoredCircular.Interpolated.SequenceEqual(circularThreshold.Interpolated),
+    "A kiszámított háttér és eredetének jelölése nem maradt meg a JSON-ban.");
+const string oldActiveJson = """{"Filters":[{"type":"threshold","Status":"Active","Margin":100,"Distances":DISTANCES}]}""";
+string distancesJson = System.Text.Json.JsonSerializer.Serialize(
+    Enumerable.Range(0, 360).Select(i => i == 358 ? (int?)1000 : i == 2 ? (int?)1200 : null).ToArray());
+var restoredOld = (LidarThresholdFilter)LidarConfig.FromJson(oldActiveJson.Replace("DISTANCES", distancesJson)).Filters[0];
+Check(restoredOld.Distances[0] == 1100 && restoredOld.Interpolated[0], "Régi Active JSON hiányzó rekeszeit is pótolni kell.");
+restoredCircular.SetStatus(LidarThresholdStatus.Collect);
+Check(restoredCircular.Distances.Count(x => x.HasValue) == 4 && restoredCircular.Interpolated.All(x => !x),
+    "Újratanuláskor a becsült és a mért referencia elkülönítése hibás.");
+var remeasurement = decoded with { AngleDegrees = 0, DistanceMillimeters = 1300 };
+restoredCircular.Accept(ref remeasurement);
+restoredCircular.SetStatus(LidarThresholdStatus.Active);
+Check(restoredCircular.Distances[0] == 1300 && !restoredCircular.Interpolated[0],
+    "A valódi új mérés nem írhatatlan a korábbi becslés miatt.");
 
 var converter = new LidarConverterFilter { RefX1 = 0, RefX2 = 2000, RefY1 = 0, RefY2 = 4000 };
 void FeedReference(LidarConverterStatus mode, double x, double y)

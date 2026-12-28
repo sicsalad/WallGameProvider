@@ -156,9 +156,19 @@ Csak az intervallumba eső értékeket továbbítja.
    eddig látott távolságot tartja meg, egész mm-re lefelé kerekítve. Nulla
    távolságot nem tanul. Közben minden pontot továbbenged.
 3. Stable: a 360 rekesz megmarad; nem tanul és nem szűr.
-4. Adjuk meg a Margin értéket mm-ben, majd Active. Csak akkor továbbít,
-   ha distance < tanultDistance − Margin. Egyenlőség vagy tanulatlan (null)
-   rekesz esetén elutasít. A határ nyers polaritásban van, nem converted térben.
+4. Adjuk meg a Margin értéket mm-ben, majd Active. Ekkor a hiányzó egészfokos
+   rekeszeket automatikusan kitölti a két szomszédos mért sugárhossz szög
+   szerinti lineáris interpolációjával, a 359°–0° átmenetnél is. Például
+   358° = 1000 mm és 2° = 1200 mm esetén 359° = 1050 mm, 0° = 1100 mm,
+   1° = 1150 mm. Az értékeket egész mm-re lefelé kerekíti. A mért
+   referenciák változatlanok. Egyetlen mért szög esetén minden hiányzó rekesz
+   ugyanazt az értéket kapja; mért háttér nélkül nem lehet Active-ra váltani.
+   A popup *-gal jelöli a pótolt értékeket, amelyek az Interpolated jelzőkkel
+   együtt a JSON-ban is megmaradnak. Új Collect esetén csak a valóban mért
+   rekeszek maradnak meg, a becslések helyére új mérés érkezhet.
+   Active csak akkor továbbít, ha distance < tanultDistance − Margin;
+   egyenlőségnél elutasít. A határ nyers polaritásban van, nem converted térben.
+   A régebbi, hiányos Active profilok rekeszei betöltéskor ugyanígy kitöltődnek.
 5. Empty: minden tanult távolság nullra áll, nincs szűrés.
 6. Save a popupban, majd a konfiguráció mentése, hogy a tanult háttér megmaradjon.
 
