@@ -76,7 +76,8 @@ namespace WallGames.Launcher
         {
             var canvas = GetComponentInParent<Canvas>() ?? FindFirstObjectByType<Canvas>();
             if (canvas == null) return;
-            var panel = new GameObject("Kijelző és kilépés", typeof(RectTransform), typeof(Image));
+            bool isMainMenu = page == "MainMenu";
+            var panel = new GameObject(isMainMenu ? "Kijelző és kilépés" : "Kijelző", typeof(RectTransform), typeof(Image));
             panel.transform.SetParent(canvas.transform, false);
             var rect = (RectTransform)panel.transform;
             rect.anchorMin = rect.anchorMax = new Vector2(1, 1);
@@ -95,9 +96,9 @@ namespace WallGames.Launcher
             resolutionLabel.color = Color.white; resolutionLabel.alignment = TextAnchor.MiddleCenter;
             resolutionLabel.resizeTextForBestFit = true; resolutionLabel.resizeTextMinSize = 11; resolutionLabel.resizeTextMaxSize = 15;
             resolutionLabel.raycastTarget = false;
-            windowModeLabel = MakeButton(panel.transform, "ToggleWindow", "Ablak", center, new Vector2(-90, -36), new Vector2(194, 34),
+            windowModeLabel = MakeButton(panel.transform, "ToggleWindow", "Ablak", center, new Vector2(isMainMenu ? -90 : 0, -36), new Vector2(isMainMenu ? 194 : 382, 34),
                 () => Core.WallDisplayController.Instance?.ToggleMenuWindow()).GetComponentInChildren<Text>();
-            MakeButton(panel.transform, "Quit", "✕ Kilépés", center, new Vector2(107, -36), new Vector2(176, 34), Core.WallGamesLifecycle.Quit);
+            if (isMainMenu) MakeButton(panel.transform, "Quit", "✕ Kilépés", center, new Vector2(107, -36), new Vector2(176, 34), Core.WallGamesLifecycle.Quit);
             RefreshDisplayControls();
         }
 
@@ -128,7 +129,6 @@ namespace WallGames.Launcher
                 page == "MainMenu" ? new Vector2(70,-335) : new Vector2(0,86),
                 page == "MainMenu" ? new Vector2(420,64) : new Vector2(850,85), () =>
                 {
-                    global::WallGames.Games.HitTestScreen.ReturnScene = page;
                     Core.Input.WallHitBridge.DiscardPendingHits();
                     SceneManager.LoadScene("HitTest");
                 });

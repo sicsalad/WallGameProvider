@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using WallGames.Core.Events;
 using WallGames.Core.Input;
 using WallGames.Core.Services;
@@ -21,6 +22,13 @@ namespace WallGames.Core
         public static void Quit()
         {
             if (stopping) return;
+            // UI quit requests outside the main menu must never stop the application.
+            if (SceneManager.GetActiveScene().name != "MainMenu")
+            {
+                WallHitBridge.DiscardPendingHits();
+                SceneManager.LoadScene("MainMenu");
+                return;
+            }
             Cleanup();
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;

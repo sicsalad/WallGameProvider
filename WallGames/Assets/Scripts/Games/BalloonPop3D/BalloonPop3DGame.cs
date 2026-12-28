@@ -30,6 +30,7 @@ namespace WallGames.Games.BalloonPop3D
         private readonly float[] _markerEnd=new float[64];
         private int _markerIndex, _spawnIndex, _lastSeconds=-1;
         private double _elapsed;
+        private bool _leaving;
         private float _rate;
         private BalloonSequence _sequence;
         private UnityEngine.InputSystem.InputAction _click, _pause, _exit;
@@ -76,8 +77,8 @@ namespace WallGames.Games.BalloonPop3D
         private void OnClick(UnityEngine.InputSystem.InputAction.CallbackContext _) { if(UnityEngine.InputSystem.Mouse.current!=null) PointerHit(UnityEngine.InputSystem.Mouse.current.position.ReadValue()); }
         private void OnFinger(UnityEngine.InputSystem.EnhancedTouch.Finger finger) { PointerHit(finger.currentTouch.screenPosition); }
         private void OnPause(UnityEngine.InputSystem.InputAction.CallbackContext _) { TogglePause(); }
-        private void OnExit(UnityEngine.InputSystem.InputAction.CallbackContext _) { if(State==BalloonRoundState.Menu) ExitToMainMenu(); else ReturnToSetup(); }
-        private void PointerHit(Vector2 point) { if(!_wallInput.RouteUI(point,false)) ProcessHit(point); }
+        private void OnExit(UnityEngine.InputSystem.InputAction.CallbackContext _) { ExitToMainMenu(); }
+        private void PointerHit(Vector2 point) { if(!_leaving && !_wallInput.RouteUI(point,false)) ProcessHit(point); }
         public string StartRound()
         {
             var active=Settings.players.FindAll(p=>p.active);
@@ -101,7 +102,17 @@ namespace WallGames.Games.BalloonPop3D
         public void ReturnToSetup() { Team.Save(Settings); Setup(); }
         public void Setup() { ClearBalloons(); ClearMarkers();_effects.Clear();_music.SetPaused(false);_audio.Stop(); State=BalloonRoundState.Menu; Changed?.Invoke(); }
         private void ClearMarkers() { foreach(var marker in _markers) marker.gameObject.SetActive(false); }
-        public void ExitToMainMenu(){ Team.Save(Settings); ClearBalloons(); SceneManager.LoadScene("MainMenu"); }
+        public void ExitToMainMenu()
+        {
+            if (_leaving) return;
+            _leaving = true;
+            State = BalloonRoundState.Menu;
+            Team.Save(Settings);
+            ClearBalloons(); ClearMarkers(); _effects.Clear(); _audio.Stop();
+            // Drop old game hits but keep the application-wide pipe connection alive.
+            WallHitBridge.DiscardPendingHits();
+            SceneManager.LoadScene("MainMenu");
+        }
         private void Update()
         {
             // Full viewport: the logical balloon positions map to all physical pixels, irrespective of aspect ratio.
@@ -140,6 +151,7 @@ namespace WallGames.Games.BalloonPop3D
         }
         public void ProcessHit(Vector2 screenPoint)
         {
+            if(_leaving) return;
             if(Settings.clickTest) Mark(screenPoint);
             if(State!=BalloonRoundState.Playing || !_camera.pixelRect.Contains(screenPoint)) return;
             Physics.SyncTransforms();

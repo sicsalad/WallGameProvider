@@ -26,7 +26,7 @@ namespace WallGames.Games.BalloonPop3D
         private bool _changingTeam;
         // Presentation-only toggles: gameplay, scoring and LiDAR hit handling stay active.
         private bool _showControls = true, _showScores = true, _showHud = true;
-        private GameObject _pauseButton, _exitButton, _backButton, _scorePanel;
+        private GameObject _pauseButton, _exitButton, _scorePanel;
         private void Update()
         {
             var keyboard = UnityEngine.InputSystem.Keyboard.current;
@@ -44,7 +44,6 @@ namespace WallGames.Games.BalloonPop3D
                 {
                     if (button.name == "Pause") _pauseButton = button.gameObject;
                     else if (button.name == "Exit") _exitButton = button.gameObject;
-                    else if (button.name == "BackToSetup") _backButton = button.gameObject;
                 }
             }
             if (_scorePanel == null) _scorePanel = _hudContent.parent.parent.gameObject;
@@ -63,7 +62,6 @@ namespace WallGames.Games.BalloonPop3D
             _hud.SetActive(playing && _showHud);
             if (_pauseButton != null) _pauseButton.SetActive(_showControls);
             if (_exitButton != null) _exitButton.SetActive(_showControls);
-            if (_backButton != null) _backButton.SetActive(_showControls);
             if (_scorePanel != null)
                 _scorePanel.SetActive(_showScores && !_game.Settings.cooperative && _game.Players.Count > 1);
             // The paused banner follows the whole-HUD toggle but remains independent of F1/F2.
@@ -85,14 +83,17 @@ namespace WallGames.Games.BalloonPop3D
                 if (_timer != null) _timer.rectTransform.anchoredPosition = new Vector2(180, 0);
                 var pause = top.Find("Pause") as RectTransform;
                 var exit = top.Find("Exit") as RectTransform;
-                if (pause != null) { pause.anchoredPosition = new Vector2(316,0); pause.sizeDelta = new Vector2(130,56); }
+                if (pause != null) { pause.anchoredPosition = new Vector2(335,0); pause.sizeDelta = new Vector2(140,56); }
                 if (exit != null)
                 {
-                    exit.anchoredPosition = new Vector2(565,0); exit.sizeDelta = new Vector2(116,56);
+                    exit.anchoredPosition = new Vector2(515,0); exit.sizeDelta = new Vector2(210,56);
                     var label = exit.GetComponentInChildren<UnityEngine.UI.Text>();
-                    if (label != null) label.text = "Kilépés";
+                    if (label != null)
+                    {
+                        label.text = "Vissza a főmenübe";
+                        label.rectTransform.sizeDelta = new Vector2(192, 50);
+                    }
                 }
-                ActionButton(top,"BackToSetup","Vissza",445,0,116,56,_game.ReturnToSetup);
             }
             if (_hudContent != null && _hudContent.parent.parent is RectTransform scorePanel)
             {
@@ -126,13 +127,15 @@ namespace WallGames.Games.BalloonPop3D
             Bind(_menu,"ClickTest",()=>{_game.Settings.clickTest=!_game.Settings.clickTest;SettingsLabels();Save();});
             Bind(_menu,"Start",()=>{_status.text=_game.StartRound();});
             Bind(_menu,"MainMenu",_game.ExitToMainMenu);
+            foreach(var button in _menu.GetComponentsInChildren<UnityEngine.UI.Button>(true))
+                if(button.name=="MainMenu") { var label=button.GetComponentInChildren<UnityEngine.UI.Text>(true); if(label!=null) label.text="Főmenü"; }
             Bind(_menu,"AddPlayer",()=>{if(_game.Settings.players.Count>=100)return;var used=new HashSet<int>();foreach(var p in _game.Settings.players)used.Add(p.color);int c=0;while(c<99&&used.Contains(c))c++;_game.Settings.players.Add(new BalloonPlayer{name="Player "+(_game.Settings.players.Count+1),color=c});RebuildRoster();Save();});
             Bind(_menu,"TeamEditor",()=>{Save();UnityEngine.SceneManagement.SceneManager.LoadScene("TeamEditor");});
-            Bind(_hud,"Pause",_game.TogglePause); Bind(_hud,"Exit",WallGames.Core.WallGamesLifecycle.Quit);
-            Bind(_results,"NewGame",_game.ReturnToSetup); Bind(_results,"MainMenu",_game.ReturnToSetup);
-            // Existing authored scenes still contain the former Main Menu caption.
+            Bind(_hud,"Pause",_game.TogglePause); Bind(_hud,"Exit",_game.ExitToMainMenu);
+            Bind(_results,"NewGame",_game.ReturnToSetup); Bind(_results,"MainMenu",_game.ExitToMainMenu);
+            // Keep navigation captions correct even with previously authored scenes.
             foreach(var button in _results.GetComponentsInChildren<UnityEngine.UI.Button>(true))
-                if(button.name=="MainMenu") { var label=button.GetComponentInChildren<UnityEngine.UI.Text>(true); if(label!=null) label.text="Setup"; }
+                if(button.name=="MainMenu") { var label=button.GetComponentInChildren<UnityEngine.UI.Text>(true); if(label!=null) label.text="Főmenü"; }
             Bind(_palette,"Close",()=>_palette.SetActive(false));
             for(int i=0;i<100;i++) { int color=i; var button=ActionButton(_paletteContent,"Color "+i,BalloonPalette.Name(i),0,0,440,42,()=>{if(_colorPlayer!=null){_colorPlayer.color=color;RebuildRoster();Save();}_palette.SetActive(false);});button.GetComponent<UnityEngine.UI.Image>().color=Color.white;Swatch(button.transform,BalloonPalette.Color(i));RowHeight(button.gameObject,46); }
             _game.Changed+=Refresh; RebuildRoster();SettingsLabels();Refresh();
@@ -245,19 +248,19 @@ namespace WallGames.Games.BalloonPop3D
             _rosterContent=Scroll(_menu.transform,"Roster",0,-136,1030,250);
             _counts=Label(_menu.transform,"",0,-285,970,32,20,Cyan);
             _status=Label(_menu.transform,"",0,-315,1080,32,19,Gold);
-            ActionButton(_menu.transform,"Start","START ROUND",145,-350,480,54,null);ActionButton(_menu.transform,"MainMenu","Main Menu",-360,-350,260,54,null);
+            ActionButton(_menu.transform,"Start","START ROUND",145,-350,480,54,null);ActionButton(_menu.transform,"MainMenu","Főmenü",-360,-350,260,54,null);
             _hud=Box(safe,"HUD",0,0,1280,800,Color.clear,false).gameObject;
             var top=Box(_hud.transform,"TopBar",0,353,1260,92,Navy);
             _teamTitle=Label(top,"",-358,20,520,30,23,Gold);_summary=Label(top,"",-255,-18,725,34,20,Color.white);
-            _timer=Label(top,"1:00",227,0,130,62,38,Cyan);
-            _pauseCaption=ActionButton(top,"Pause","Pause",401,0,170,56,null).GetComponentInChildren<UnityEngine.UI.Text>();ActionButton(top,"Exit","Exit",560,0,116,56,null);
+            _timer=Label(top,"1:00",180,0,130,62,38,Cyan);
+            _pauseCaption=ActionButton(top,"Pause","Pause",335,0,140,56,null).GetComponentInChildren<UnityEngine.UI.Text>();ActionButton(top,"Exit","Vissza a főmenübe",515,0,210,56,null);
             _hudContent=Scroll(_hud.transform,"All player scores",-424,207,422,174);
             _paused=Box(_hud.transform,"PauseIndicator",0,0,600,230,Navy).gameObject;Label(_paused.transform,"PAUSED",0,38,550,60,48,Gold);Label(_paused.transform,"Space or Resume to continue",0,-38,540,50,24,Color.white);
             _results=Box(safe,"Results",0,0,1160,760,Navy).gameObject;Label(_results.transform,"ROUND COMPLETE",0,322,1050,65,44,Gold);_resultTitle=Label(_results.transform,"",0,263,1050,55,26,Cyan);
             _podiumLabels=new UnityEngine.UI.Text[3];_podiumColors=new UnityEngine.UI.Image[3];
             for(int i=0;i<3;i++) { int[] x={0,-336,336};float y=i==0?135:111;var podium=Box(_results.transform,"Podium "+(i+1),x[i],y,300,i==0?170:122,i==0?new Color(.7f,.49f,.1f):i==1?new Color(.4f,.5f,.6f):new Color(.52f,.29f,.14f));_podiumLabels[i]=Label(podium,"",0,0,270,110,24,Color.white);_podiumColors[i]=Box(podium,"PlayerColor",0,-(i==0?73:49),250,10,Cyan).GetComponent<UnityEngine.UI.Image>(); }
             _resultContent=Scroll(_results.transform,"Full ranking",0,-127,1030,282);
-            ActionButton(_results.transform,"NewGame","New Game",240,-325,410,58,null);ActionButton(_results.transform,"MainMenu","Setup",-240,-325,410,58,null);
+            ActionButton(_results.transform,"NewGame","New Game",240,-325,410,58,null);ActionButton(_results.transform,"MainMenu","Főmenü",-240,-325,410,58,null);
             _palette=Box(safe,"Choose color",0,0,600,710,Navy).gameObject;Label(_palette.transform,"CHOOSE BALLOON COLOR",0,303,550,55,28,Cyan);_paletteContent=Scroll(_palette.transform,"100 colors",0,0,520,510);ActionButton(_palette.transform,"Close","Close",0,-300,300,50,null);
             _hud.SetActive(false);_results.SetActive(false);_palette.SetActive(false);_paused.SetActive(false);
         }

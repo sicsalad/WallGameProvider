@@ -159,7 +159,7 @@ namespace WallGames.Core.UI
                 return;
             }
 
-            Application.Quit();
+            global::WallGames.Core.WallGamesLifecycle.Quit();
         }
 
         public void LoadTemporaryScene(string sceneName)

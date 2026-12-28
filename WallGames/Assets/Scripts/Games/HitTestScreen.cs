@@ -14,7 +14,6 @@ namespace WallGames.Games
     public sealed class HitTestScreen : MonoBehaviour
     {
         public const double MarkerLifetimeSeconds = 30;
-        public static string ReturnScene { get; set; } = "MainMenu";
         private sealed class Marker { public Text Text; public double Expires; }
         private readonly Queue<Marker> markers = new Queue<Marker>();
         private WallHitBridge bridge;
@@ -60,7 +59,7 @@ namespace WallGames.Games
             Anchor((RectTransform)back.transform, Vector2.one, Vector2.one, new Vector2(-12,-12), new Vector2(170,52));
             back.GetComponent<Image>().color = new Color(.12f,.33f,.52f);
             back.GetComponent<Button>().onClick.AddListener(Back);
-            var backLabel = Label(back.transform, "Label", "← Vissza", 24, Color.white);
+            var backLabel = Label(back.transform, "Label", "← Főmenü", 24, Color.white);
             Stretch(backLabel.rectTransform);
             markerLayer.SetAsLastSibling();
             bridge = gameObject.AddComponent<WallHitBridge>();
@@ -126,7 +125,7 @@ namespace WallGames.Games
             if (leaving) return;
             leaving = true;
             WallHitBridge.DiscardPendingHits();
-            SceneManager.LoadScene(ReturnScene == "GameSelection" ? "GameSelection" : "MainMenu");
+            SceneManager.LoadScene("MainMenu");
         }
 
         private void OnDestroy()
