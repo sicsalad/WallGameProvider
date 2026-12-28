@@ -16,6 +16,8 @@ public abstract class LidarConfiguredFilter : ILidarPointFilter
 {
     /// <summary>A tanuló minták és paraméterek közös zárja; a UI mindig az Edit és Snapshot műveletet használja.</summary>
     private readonly object _gate = new();
+    /// <summary>A származtatott típus gyors, allokációmentes állapotolvasásához.</summary>
+    protected object FilterGate => _gate;
     [JsonIgnore] public abstract string Name { get; }
 
     public bool Accept(ref LidarPoint point)

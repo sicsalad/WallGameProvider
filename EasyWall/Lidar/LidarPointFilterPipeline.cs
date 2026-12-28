@@ -11,7 +11,14 @@ public sealed class LidarPointFilterPipeline
     public IReadOnlyList<ILidarPointFilter> Filters => Array.AsReadOnly(Volatile.Read(ref _filters));
     public long FilterErrorCount => Interlocked.Read(ref _filterErrorCount);
     public string? LastFilterError => Volatile.Read(ref _lastFilterError);
-    public event EventHandler<LidarPointEventArgs>? FilteredPointReceived;
+    // A feliratkozók tömbjét csak fel-/leiratkozáskor építjük újra, nem minden pontnál.
+    private EventHandler<LidarPointEventArgs>? _filteredEvent;
+    private Delegate[] _filteredSubscribers = [];
+    public event EventHandler<LidarPointEventArgs>? FilteredPointReceived
+    {
+        add { lock (_gate) { _filteredEvent += value; Volatile.Write(ref _filteredSubscribers, _filteredEvent?.GetInvocationList() ?? []); } }
+        remove { lock (_gate) { _filteredEvent -= value; Volatile.Write(ref _filteredSubscribers, _filteredEvent?.GetInvocationList() ?? []); } }
+    }
 
     /// <summary>Egyszerű predikátum regisztrálása; azonos delegált nem kerül be kétszer.</summary>
     public bool AddFilter(LidarPointFilter filter)
@@ -119,10 +126,10 @@ public sealed class LidarPointFilterPipeline
                 return;
             }
         }
-        var handlers = FilteredPointReceived;
-        if (handlers is null) return;
+        var handlers = Volatile.Read(ref _filteredSubscribers);
+        if (handlers.Length == 0) return;
         var e = new LidarPointEventArgs(point);
-        foreach (EventHandler<LidarPointEventArgs> handler in handlers.GetInvocationList())
+        foreach (EventHandler<LidarPointEventArgs> handler in handlers)
         {
             try { handler(sender, e); }
             catch (Exception) { }

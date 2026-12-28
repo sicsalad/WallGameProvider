@@ -120,7 +120,7 @@ internal sealed class LidarSerialTransport : ILidarTransport
     public LidarPoint ReadPoint(CancellationToken ct)
     {
         var port = RequirePort();
-        var watch = Stopwatch.StartNew();
+        var watch = Stopwatch.GetTimestamp();
         Span<byte> frame = stackalloc byte[5];
         for (int i = 0; i < frame.Length; i++) frame[i] = ReadByte(port, watch, 2500, ct);
         // Hibás szinkronbiteknél egy bájttal továbblépünk, nem tételezzük fel,
@@ -203,7 +203,7 @@ internal sealed class LidarSerialTransport : ILidarTransport
     /// <summary>A válasz szinkronbájtjait határidőn belül keresi, majd ellenőrzi a hossz-, mód- és típusmezőket.</summary>
     private static void ReadDescriptor(SerialPort port, uint size, int mode, byte type, CancellationToken ct)
     {
-        var watch = Stopwatch.StartNew();
+        var watch = Stopwatch.GetTimestamp();
         bool first = false;
         while (true)
         {
@@ -222,19 +222,19 @@ internal sealed class LidarSerialTransport : ILidarTransport
     /// <summary>A leíró után a teljes adatblokkot közös határidővel olvassa be.</summary>
     private static byte[] ReadPayload(SerialPort port, int count, CancellationToken ct)
     {
-        var watch = Stopwatch.StartNew();
+        var watch = Stopwatch.GetTimestamp();
         var data = new byte[count];
         for (int i = 0; i < count; i++) data[i] = ReadByte(port, watch, 2500, ct);
         return data;
     }
 
     /// <summary>Rövid soros időtúllépések mellett figyeli a megszakítást és a teljes olvasási határidőt.</summary>
-    private static byte ReadByte(SerialPort port, Stopwatch watch, int timeoutMilliseconds, CancellationToken ct)
+    private static byte ReadByte(SerialPort port, long watch, int timeoutMilliseconds, CancellationToken ct)
     {
         while (true)
         {
             ct.ThrowIfCancellationRequested();
-            if (watch.ElapsedMilliseconds >= timeoutMilliseconds)
+            if (Stopwatch.GetElapsedTime(watch).TotalMilliseconds >= timeoutMilliseconds)
                 throw new TimeoutException("Nem érkezett érvényes LiDAR-válasz a határidőn belül.");
             try
             {
@@ -242,7 +242,7 @@ internal sealed class LidarSerialTransport : ILidarTransport
                 if (value < 0) throw new IOException("A LiDAR adatfolyam megszakadt.");
                 return (byte)value;
             }
-            catch (TimeoutException) when (watch.ElapsedMilliseconds < timeoutMilliseconds) { }
+            catch (TimeoutException) when (Stopwatch.GetElapsedTime(watch).TotalMilliseconds < timeoutMilliseconds) { }
         }
     }
 

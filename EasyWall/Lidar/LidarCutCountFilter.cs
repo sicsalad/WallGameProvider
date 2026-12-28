@@ -11,13 +11,14 @@ public sealed class LidarCutCountFilter : LidarConfiguredFilter
     private readonly List<(double X, double Y, DateTimeOffset Last)> _hits = new(100);
     protected override bool Process(ref LidarPoint point)
     {
-        double x = point.ConvertedX, y = point.ConvertedY;
+        var (x, y) = point.GetConvertedXY();
         if (point.DistanceMillimeters <= 0 || !double.IsFinite(x) || !double.IsFinite(y)) return false;
-        int index = -1;
+        int index = -1, oldest = 0;
         double nearest = (double)MaxDistance * MaxDistance;
         for (int i = 0; i < _hits.Count; i++)
         {
             var hit = _hits[i];
+            if (hit.Last < _hits[oldest].Last) oldest = i;
             double d = (x - hit.X) * (x - hit.X) + (y - hit.Y) * (y - hit.Y);
             if (d <= nearest) { index = i; nearest = d; }
         }
@@ -30,8 +31,6 @@ public sealed class LidarCutCountFilter : LidarConfiguredFilter
         }
         if (_hits.Count >= 100)
         {
-            int oldest = 0;
-            for (int i = 1; i < _hits.Count; i++) if (_hits[i].Last < _hits[oldest].Last) oldest = i;
             _hits.RemoveAt(oldest);
         }
         _hits.Add((x, y, point.Timestamp));

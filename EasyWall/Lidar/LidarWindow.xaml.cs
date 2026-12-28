@@ -8,11 +8,22 @@ using Button = System.Windows.Controls.Button;
 
 namespace EasyWall.Lidar;
 
-/// <summary>Az új vezérlő önálló diagnosztikai ablaka. A régi játékvezérlővel nem oszt meg kapcsolatot vagy kalibrációt.</summary>
+/// <summary>A LiDAR diagnosztikai ablaka, önálló vagy a játékhosttal közös vezérlővel.</summary>
 public partial class LidarWindow : Window
 {
     /// <summary>A felület saját vezérlője, amelyet az ablak bezárásakor felszabadít.</summary>
-    private readonly ILidarController _controller = new LidarController();
+    private readonly ILidarController _controller;
+    private readonly bool _ownsController;
+    private bool _hostOwned;
+    internal bool IsBusy => _activeCommand is not null || _closing;
+    internal void SetHostOwned(bool value)
+    {
+        _hostOwned = value;
+        SetBusy(_activeCommand is not null);
+        RefreshFilterCards();
+        Log(value ? "A játékhost használja a közös vezérlőt; a diagnosztika csak megfigyel." : "A közös vezérlő szerkeszthető.");
+    }
+    internal void RefreshHostFilters() => RefreshFilterCards();
     /// <summary>A mérőszál és az UI közötti rövid pufferzár.</summary>
     private readonly object _pointGate = new();
     /// <summary>A pontlista gördülő története, érkezési sorrendben.</summary>
@@ -27,7 +38,7 @@ public partial class LidarWindow : Window
     private readonly List<(LidarConfiguredFilter Filter, Wpf.TextBlock Summary)> _filterSummaries = new();
     private const string FilterDragFormat = "EasyWall.Lidar.FilterIndex";
     /// <summary>Az élő lista memóriahatára; a teljes érkezésszám ettől függetlenül megmarad.</summary>
-    private const int HistoryCapacity = 20_000;
+    private const int HistoryCapacity = 1_000;
     /// <summary>Az aktuális fordulat és a megelőző fordulat szonár-pufferei.</summary>
     private readonly List<LidarPoint> _currentSweep = new();
     /// <summary>A legutóbbi lezárt fordulat független rajzolási másolata.</summary>
@@ -64,8 +75,11 @@ public partial class LidarWindow : Window
     private bool _closed;
 
     /// <summary>Inicializálja a saját vezérlőt és elindítja a kötegelt UI-frissítést.</summary>
-    public LidarWindow()
+    public LidarWindow() : this(new LidarController(), true) { }
+    internal LidarWindow(ILidarController controller, bool ownsController = false)
     {
+        _controller = controller;
+        _ownsController = ownsController;
         InitializeComponent();
         Closed += (_, _) => _closed = true;
         _controller.PointReceived += OnPointReceived;
@@ -77,7 +91,7 @@ public partial class LidarWindow : Window
         Log("Új LiDAR vezérlő kész. Keress eszközt vagy indíts QuickSetup-ot.");
         UpdateSections();
         RefreshFilterCards();
-        Loaded += async (_, _) => await LoadLastProfileAsync();
+        Loaded += async (_, _) => { if (!_hostOwned && !_controller.State.IsConnected) await LoadLastProfileAsync(); else ReloadProfileNames(null); };
     }
 
     /// <summary>A fizikai mérések fogadása háttérszálon; itt nincs WPF vezérlő-hozzáférés.</summary>
@@ -321,9 +335,11 @@ public partial class LidarWindow : Window
     /// <summary>A hardverparancs alatt ne lehessen másik profilt vagy szűrőt betölteni.</summary>
     private void SetBusy(bool busy)
     {
-        CommandPanel.IsEnabled = !busy;
-        ConfigPanel.IsEnabled = !busy;
-        FiltersExpander.IsEnabled = !busy;
+        CommandPanel.IsEnabled = !busy && !_hostOwned;
+        ConfigPanel.IsEnabled = !busy && !_hostOwned;
+        FilterCards.IsEnabled = !busy && !_hostOwned;
+        FilterTypePicker.IsEnabled = !busy && !_hostOwned;
+        AddFilterButton.IsEnabled = !busy && !_hostOwned;
         CancelCommandButton.IsEnabled = busy;
     }
 
@@ -355,7 +371,7 @@ public partial class LidarWindow : Window
 
     private async void Config_SelectionChanged(object sender, Wpf.SelectionChangedEventArgs e)
     {
-        if (!_ready || _changingProfiles || _closing || _activeCommand is not null || ConfigPicker.SelectedItem is not string name) return;
+        if (!_ready || _changingProfiles || _closing || _hostOwned || _activeCommand is not null || ConfigPicker.SelectedItem is not string name) return;
         try { await ApplyProfileAsync(_configStore.Load(name)); }
         catch (Exception ex) { Log("Konfiguráció betöltési hiba: " + ex.Message); }
     }
@@ -602,7 +618,16 @@ public partial class LidarWindow : Window
     /// <summary>Az ablak és a főablak bezárási folyamatából is biztonságosan bevárható takarítás.</summary>
     private async Task CloseControllerAsync()
     {
-        try { await _controller.DisposeAsync(); }
+        try
+        {
+            if (_ownsController) await _controller.DisposeAsync();
+            else
+            {
+                // A közös portot nem zárjuk, de az éppen megszakított profil/parancs takarítását
+                // megvárjuk; a host csak az ablak tényleges zárása után veheti át a láncot.
+                while (_activeCommand is not null) await Task.Delay(20);
+            }
+        }
         catch (Exception ex) { Log("Bezárási hiba: " + ex.Message); }
     }
 

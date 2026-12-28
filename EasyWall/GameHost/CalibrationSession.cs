@@ -9,7 +9,7 @@ public sealed record CalibrationSnapshot(bool Completed, string Description, IRe
 public sealed record CalibrationMeasurement(int Number, double ScreenX, double ScreenY, float Angle, float Distance, int Samples);
 public sealed record CalibrationProfile(string LidarSerial, string DisplayId, DateTimeOffset SavedAt, CalibrationMeasurement[] Points, float?[]? LearnedDistances = null, int ProjectionWidth = 0, int ProjectionHeight = 0,
     float LeftLimit = -6000, float RightLimit = 6000, float TopLimit = 6000, float BottomLimit = -6000,
-    bool UseDisplayScaling = true, float MinimumDistanceMm = 150, float DeviationThresholdMm = 40, int RotationDegrees = 0, bool MirrorX = false, bool MirrorY = false);
+    bool UseDisplayScaling = true, float MinimumDistanceMm = 150, float DeviationThresholdMm = 40, int RotationDegrees = 0, bool MirrorX = false, bool MirrorY = false, string? LidarConfigJson = null, int? ProjectionOffsetX = null, int? ProjectionOffsetY = null);
 
 /// <summary>Collects learned-background deviations for as long as a finger remains in the scan plane.
 /// The controller supplies only real foreground deviations; the session owns release debouncing.</summary>
@@ -106,20 +106,21 @@ public sealed class CalibrationSession
         }
     }
     public void Cancel() { lock (_gate) { _active = false; _collecting = false; _samples.Clear(); } }
-    public void Observe(RplidarDeviationEventArgs e)
+    public void Observe(RplidarDeviationEventArgs e) => Observe(e.AngleDegrees, e.DistanceMillimeters);
+    public void Observe(float angleDegrees, float distanceMillimeters)
     {
         lock (_gate)
         {
             if (!_active || !_armed || _completed.Count >= Targets.Length) return;
-            if (!float.IsFinite(e.AngleDegrees) || !float.IsFinite(e.DistanceMillimeters)
-                || e.DistanceMillimeters <= 0) return;
-            var angle = e.AngleDegrees * Math.PI / 180d;
-            var x = e.DistanceMillimeters * Math.Cos(angle);
-            var y = e.DistanceMillimeters * Math.Sin(angle);
+            if (!float.IsFinite(angleDegrees) || !float.IsFinite(distanceMillimeters)
+                || distanceMillimeters <= 0) return;
+            var angle = angleDegrees * Math.PI / 180d;
+            var x = distanceMillimeters * Math.Cos(angle);
+            var y = distanceMillimeters * Math.Sin(angle);
             var now = DateTimeOffset.UtcNow;
             _lastRawHit = now;
-            _rawAngle = e.AngleDegrees;
-            _rawDistance = e.DistanceMillimeters;
+            _rawAngle = angleDegrees;
+            _rawDistance = distanceMillimeters;
             if (now < _ignoreUntil) return;
             // Do not accept a touch close to any already calibrated point.
             // A new target requires a genuinely different physical LiDAR position.
@@ -283,7 +284,7 @@ public sealed class CalibrationSession
     }
     public void Save(string serial, string displayId, float?[]? learnedDistances = null,
         float leftLimit = -6000, float rightLimit = 6000, float topLimit = 6000, float bottomLimit = -6000,
-        bool useDisplayScaling = true, float minimumDistanceMm = 150, float deviationThresholdMm = 40, int rotationDegrees = 0, bool mirrorX = false, bool mirrorY = false)
+        bool useDisplayScaling = true, float minimumDistanceMm = 150, float deviationThresholdMm = 40, int rotationDegrees = 0, bool mirrorX = false, bool mirrorY = false, string? lidarConfigJson = null, int? projectionOffsetX = null, int? projectionOffsetY = null)
     {
         CalibrationMeasurement[] points;
         lock (_gate)
@@ -303,7 +304,7 @@ public sealed class CalibrationSession
         var path = Path.Combine(folder, safe + "_" + DisplayKey(displayId) + "_" + DateTimeOffset.UtcNow.ToString("yyyyMMdd_HHmmss_fff") + ".json");
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(new CalibrationProfile(serial, displayId, DateTimeOffset.UtcNow, points, learnedDistances, _width, _height,
-            leftLimit, rightLimit, topLimit, bottomLimit, useDisplayScaling, minimumDistanceMm, deviationThresholdMm, rotationDegrees, mirrorX, mirrorY),
+            leftLimit, rightLimit, topLimit, bottomLimit, useDisplayScaling, minimumDistanceMm, deviationThresholdMm, rotationDegrees, mirrorX, mirrorY, lidarConfigJson, projectionOffsetX, projectionOffsetY),
             new JsonSerializerOptions { WriteIndented = true }));
         File.Move(tmp, path, true);
     }

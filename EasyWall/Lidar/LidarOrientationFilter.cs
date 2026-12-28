@@ -5,14 +5,21 @@ public sealed class LidarOrientationFilter : LidarConfiguredFilter
 {
     public override string Name => "Orientáció";
     public bool ReverseAngle { get; set; }
-    public double AngleOffset { get; set; }
+    private double _angleOffset, _cos = 1, _sin;
+    public double AngleOffset
+    {
+        get => _angleOffset;
+        set { _angleOffset = value; (_sin, _cos) = Math.SinCos(value * Math.PI / 180d);
+            if (Math.Abs(_sin) < 1e-12) _sin = 0;
+            if (Math.Abs(_cos) < 1e-12) _cos = 0; }
+    }
     public int OffsetX { get; set; }
     public int OffsetY { get; set; }
     protected override bool Process(ref LidarPoint point)
     {
-        double x = point.ConvertedX, y = ReverseAngle ? -point.ConvertedY : point.ConvertedY;
-        double angle = AngleOffset * Math.PI / 180d;
-        double c = Math.Cos(angle), s = Math.Sin(angle);
+        var (x, y) = point.GetConvertedXY();
+        if (ReverseAngle) y = -y;
+        double c = _cos, s = _sin;
         point = point.WithConverted(x * c - y * s + OffsetX, x * s + y * c + OffsetY);
         return true;
     }

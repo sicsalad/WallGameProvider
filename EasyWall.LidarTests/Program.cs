@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using EasyWall.Lidar;
+using EasyWall.GameHost;
 
 static void Check(bool condition, string message)
 {
@@ -369,12 +370,102 @@ Check(controller.State.ConnectionState == LidarConnectionState.Disposed && !tran
 Check(!(await controller.Command(LidarCommand.GetState)).Success, "Felszabadított vezérlő parancsot fogadott.");
 Console.WriteLine("LiDAR parancs-, állapot-, dekóder- és megszakítási ellenőrzések sikeresek.");
 
+// Mediános tanulás: rövid közeli zavar ne kerülhessen a végleges háttérbe.
+// A folyó tanulás JSON-ból folytatható; az egy-két mintás rekesz csak interpoláció.
+var median = new LidarThresholdFilter { LearningMode = LidarThresholdLearningMode.Median, Margin = 40, MinimumDistanceMm = 150 };
+median.SetStatus(LidarThresholdStatus.Collect);
+foreach (float mm in new[] { 200f, 950f, 1000f })
+{
+    var sample = decoded with { AngleDegrees = 359.2f, DistanceMillimeters = mm };
+    Check(median.Accept(ref sample), "Collect nem adta tovább a pontot.");
+}
+median = (LidarThresholdFilter)LidarConfig.FromJson(new LidarConfig { Filters = [median] }.ToJson()).Filters[0];
+foreach (float mm in new[] { 1050f, 1100f, 1150f })
+{
+    var sample = decoded with { AngleDegrees = 1.2f, DistanceMillimeters = mm };
+    median.Accept(ref sample);
+}
+var single = decoded with { AngleDegrees = 0.1f, DistanceMillimeters = 100 };
+median.Accept(ref single);
+Check(median.LearningAngleCount == 2, "A medián fedettségébe egyetlen minta nem számíthat bele.");
+median.SetStatus(LidarThresholdStatus.Stable);
+Check(median.Distances[359] == 950 && median.Distances[1] == 1100 && median.Distances[0] is null,
+    "Hibás medián vagy elégtelen minták elfogadása.");
+median.SetStatus(LidarThresholdStatus.Active);
+Check(median.Distances[0] == 1025 && median.Interpolated[0] && median.MeasuredAngleCount == 2,
+    "Hibás körkörös mediáninterpoláció.");
+var medianNear = decoded with { AngleDegrees = 0, DistanceMillimeters = 149 };
+Check(!median.Accept(ref medianNear), "A túl közeli mérés nem mehet tovább.");
+medianNear = medianNear with { DistanceMillimeters = 150 };
+Check(median.Accept(ref medianNear), "A minimum távolságon álló előtérpont elfogadható.");
+
+// A játékhost a már kapcsolódó vezérlőt veszi át, nem hoz létre második COM-kapcsolatot.
+var sharedTransport = new FakeTransport();
+await using var shared = new LidarController(sharedTransport);
+Check((await shared.Command(LidarCommand.QuickSetup)).Success, "Közös kapcsolat nem indult.");
+var diagnosticFilter = new LidarQualityFilter { Minimum = 10 };
+shared.PointFilters.AddFilter(diagnosticFilter);
+await using (var host = new GameHostLidarSource(shared, sharedTransport.Devices[0]))
+{
+    await host.ConnectAsync();
+    Check(sharedTransport.OpenCount == 1, "A játékhost második COM-kapcsolatot nyitott.");
+    var hits = new List<LidarForegroundEventArgs>();
+    host.DeviationDetected += (_, e) => hits.Add(e);
+    var raw = decoded with { AngleDegrees = 0, DistanceMillimeters = 500, Timestamp = DateTimeOffset.UtcNow };
+    shared.PointFilters.Process(shared, raw);
+    Check(hits.Count == 0, "Referenciaprofil nélkül nem lehet valódi találat.");
+    host.StartLearning();
+    shared.PointFilters.Process(shared, raw);
+    Check(hits.Count == 0, "Tanulás közben nem lehet valódi találat.");
+    var references = Enumerable.Repeat<float?>(2000f, 360).ToArray();
+    host.LoadLearnedDistances(references);
+    host.SetBoxLimits(-1000, 1000, 1000, -1000);
+    host.SetOrientation(90, true, false);
+    shared.PointFilters.Process(shared, raw);
+    Check(hits.Count == 1 && Math.Abs(hits[0].Point.ConvertedX) < 1e-8
+        && Math.Abs(hits[0].Point.ConvertedY - 500) < 1e-8, "A játékhost orientált koordinátája hibás.");
+    shared.PointFilters.Process(shared, raw with { DistanceMillimeters = 990 });
+    shared.PointFilters.Process(shared, raw with { DistanceMillimeters = 1100 });
+    shared.PointFilters.Process(shared, raw with { DistanceMillimeters = 100 });
+    shared.PointFilters.Process(shared, raw with { Quality = 0 });
+    Check(hits.Count == 1, "A margin, Window, minimum vagy Quality nem szűrt.");
+    var savedConfig = host.CaptureConfig();
+    host.ClearLearnedDistances();
+    shared.PointFilters.Process(shared, raw);
+    Check(hits.Count == 1, "Törölt háttér után nem lehet találat.");
+    host.RestoreConfig(savedConfig);
+    shared.PointFilters.Process(shared, raw);
+    Check(hits.Count == 2 && sharedTransport.OpenCount == 1, "A profil visszatöltése vagy a megosztott kapcsolat hibás.");
+}
+Check(!sharedTransport.IsOpen && ReferenceEquals(shared.PointFilters.Filters.Single(), diagnosticFilter),
+    "A host elengedése nem állította helyre a diagnosztikai láncot.");
+Console.WriteLine("Medián, régi háttérimport, közös COM-kapcsolat és játékhost szűrés ellenőrizve.");
+
+var perfThreshold = new LidarThresholdFilter { Margin = 10, Distances = Enumerable.Repeat<int?>(10_000, 360).ToArray() };
+perfThreshold.SetStatus(LidarThresholdStatus.Active);
+var perfConverter = new LidarConverterFilter { LearnedX1 = 0, LearnedX2 = 1000, LearnedY1 = 0, LearnedY2 = 1000 };
+perfConverter.SetStatus(LidarConverterStatus.Active);
+var perf = new LidarPointFilterPipeline();
+perf.SetFilters([new LidarQualityFilter(), perfThreshold, new LidarOrientationFilter { AngleOffset = 10 },
+    perfConverter, new LidarWindowFilter { MinimumX = -12000, MaximumX = 12000, MinimumY = -12000, MaximumY = 12000 }, new LidarCutCountFilter()]);
+int passed = 0;
+perf.FilteredPointReceived += (_, _) => passed++;
+var perfStart = System.Diagnostics.Stopwatch.GetTimestamp();
+long bytesBefore = GC.GetAllocatedBytesForCurrentThread();
+for (int i = 0; i < 100_000; i++)
+    perf.Process(perf, decoded with { AngleDegrees = (i % 3600) / 10f, DistanceMillimeters = 1000 + (i % 80) * 70,
+        Timestamp = decoded.Timestamp.AddMilliseconds(i) });
+long allocated = GC.GetAllocatedBytesForCurrentThread() - bytesBefore;
+Check(perf.FilterErrorCount == 0 && passed > 0, "A hat szűrőből álló lánc hibás.");
+Console.WriteLine($"100 000 pont, 6 szűrő: {System.Diagnostics.Stopwatch.GetElapsedTime(perfStart).TotalMilliseconds:0.0} ms, {allocated:N0} allokált bájt, {passed} továbbított pont.");
+
 /// <summary>Memóriabeli protokoll-helyettesítő a vezérlési logika hardver nélküli ellenőrzéséhez.</summary>
 sealed class FakeTransport : ILidarTransport
 {
     private readonly BlockingCollection<LidarPoint> _points = new();
     public List<LidarInfo> Devices { get; } = [new("Teszt LiDAR", "ABCD", "COM7", 1, "1.02", 1)];
     public bool IsOpen { get; private set; }
+    public int OpenCount { get; private set; }
     public bool MotorRunning { get; private set; }
     public LidarScanMode? ScanMode { get; private set; }
     public CancellationTokenSource? CancelOnStart { get; set; }
@@ -389,7 +480,7 @@ sealed class FakeTransport : ILidarTransport
     {
         ct.ThrowIfCancellationRequested();
         var info = Devices.Single(d => d.PortName == portName && (expectedSerial is null || d.SerialNumber == expectedSerial));
-        IsOpen = true;
+        IsOpen = true; OpenCount++;
         return info with { Health = ReadHealth(ct) };
     }
     public LidarHealth ReadHealth(CancellationToken ct) => new(LidarHealthStatus.Good, 0, DateTimeOffset.UtcNow);

@@ -11,6 +11,7 @@ public sealed class LidarHitTestWindow : Window
     private readonly Canvas _canvas = new() { Background = Brushes.Black, ClipToBounds = true };
     private readonly List<(int Number, double X, double Y)> _hits = new();
     private readonly int _width, _height;
+    private bool _dirty;
     public LidarHitTestWindow(DisplayProfile display, int width, int height, int offsetX, int offsetY)
     {
         _width = width; _height = height;
@@ -40,8 +41,10 @@ public sealed class LidarHitTestWindow : Window
     public void AddHit(int number, double x, double y)
     {
         _hits.Add((number, x, y));
-        Redraw();
+        if (_hits.Count > 200) _hits.RemoveAt(0);
+        _dirty = true;
     }
+    public void RenderPending() { if (_dirty) { _dirty = false; Redraw(); } }
     public void ClearHits() { _hits.Clear(); Redraw(); }
     private void Redraw()
     {
@@ -56,13 +59,6 @@ public sealed class LidarHitTestWindow : Window
             Stroke = Brushes.Gray, StrokeThickness = 2, IsHitTestVisible = false
         };
         Canvas.SetLeft(border, 1); Canvas.SetTop(border, 1); _canvas.Children.Add(border);
-        var info = new TextBlock
-        {
-            Text = $"LiDAR teszt | {_hits.Count} találat | {_width} × {_height} px",
-            Foreground = Brushes.White, Background = Brushes.Black, FontSize = 13,
-            IsHitTestVisible = false
-        };
-        Canvas.SetLeft(info, 10); Canvas.SetTop(info, 10); _canvas.Children.Add(info);
         foreach (var hit in _hits)
         {
             if (!double.IsFinite(hit.X) || !double.IsFinite(hit.Y)) continue;
@@ -71,15 +67,10 @@ public sealed class LidarHitTestWindow : Window
             double x = hit.X / _width * w, y = hit.Y / _height * h;
             var circle = new Ellipse { Width = 16, Height = 16, Stroke = Brushes.Yellow,
                 StrokeThickness = 2, Fill = Brushes.Red, IsHitTestVisible = false };
-            Canvas.SetLeft(circle, Math.Clamp(x - 8, 0, Math.Max(0, w - 16)));
-            Canvas.SetTop(circle, Math.Clamp(y - 8, 0, Math.Max(0, h - 16)));
+            Canvas.SetLeft(circle, x - 8);
+            Canvas.SetTop(circle, y - 8);
             _canvas.Children.Add(circle);
-            var label = new TextBlock { Text = $"#{hit.Number}",
-                Foreground = Brushes.Yellow, Background = Brushes.Black,
-                FontSize = 14, IsHitTestVisible = false };
-            Canvas.SetLeft(label, Math.Clamp(x + 9, 0, Math.Max(0, w - 45)));
-            Canvas.SetTop(label, Math.Clamp(y + 9, 0, Math.Max(0, h - 24)));
-            _canvas.Children.Add(label);
+
         }
     }
 }

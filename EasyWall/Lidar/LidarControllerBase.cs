@@ -42,7 +42,14 @@ public abstract class LidarControllerBase
     protected ILidarState StateCore { get { lock (_stateGate) return SnapshotLocked(); } }
 
     /// <summary>A belső mérőszál ponteseménye; a publikus vezérlő erre irányítja a feliratkozásokat.</summary>
-    protected event EventHandler<LidarPointEventArgs>? PointReceivedCore;
+    private readonly object _rawSubscriberGate = new();
+    private EventHandler<LidarPointEventArgs>? _rawEvent;
+    private Delegate[] _rawSubscribers = [];
+    protected event EventHandler<LidarPointEventArgs>? PointReceivedCore
+    {
+        add { lock (_rawSubscriberGate) { _rawEvent += value; Volatile.Write(ref _rawSubscribers, _rawEvent?.GetInvocationList() ?? []); } }
+        remove { lock (_rawSubscriberGate) { _rawEvent -= value; Volatile.Write(ref _rawSubscribers, _rawEvent?.GetInvocationList() ?? []); } }
+    }
     
     /// <summary>A publikus vezérlő által továbbadott, állandó szűrőlánc.</summary>
     protected LidarPointFilterPipeline PointFiltersCore => _pointFilters;
@@ -364,11 +371,11 @@ public abstract class LidarControllerBase
                 }
 
                 // A feliratkozók kivételei nem állíthatják le a fizikai szkennelést.
-                var handlers = PointReceivedCore;
-                if (handlers is not null)
+                var handlers = Volatile.Read(ref _rawSubscribers);
+                if (handlers.Length > 0)
                 {
                     var e = new LidarPointEventArgs(point);
-                    foreach (EventHandler<LidarPointEventArgs> handler in handlers.GetInvocationList())
+                    foreach (EventHandler<LidarPointEventArgs> handler in handlers)
                     {
                         try { handler(this, e); }
                         catch (Exception) { }

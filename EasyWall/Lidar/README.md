@@ -252,3 +252,107 @@ szűrőlánc, X/Y és konverzió, Threshold, Converter, Window, CutCount, profil
 utolsó mentett profil és a konfigurációs újracsatlakozás ellenőrzését végzik.
 A tényleges COM-portos LiDAR-on és WPF ablakban külön érdemes kipróbálni a
 mentést, tanítást és nézetmozgatást.
+
+## Játékhost-integráció (új közös vezérlő)
+
+A játékmegjelenítő főablak egyetlen `LidarController` példányt birtokol.
+A LiDAR diagnosztikai gombok ugyanarra a vezérlőre nyitnak szonárt; ha a
+játékhost aktív, az ablakban megfigyelhető a nyers és szűrt pontfolyam, de
+a parancs- és profilszerkesztés zárolt. A diagnosztika bezárása nem állítja
+le a játékhost LiDAR-ját. A LiDAR KI gomb a host munkamenetét lezárja,
+felszabadítja a portot, és visszaadja a diagnosztikai szűrőláncot.
+A főablak bezárásakor a közös vezérlő is felszabadul.
+
+A `GameHostLidarSource` nem hardverdriver, hanem a játékhost adaptere:
+a rendezett lánc **Quality → Threshold → Orientation → Window**. A
+Threshold csak aktív háttér mellett szolgáltat előtérreferenciát. A régi
+minimumtávolságot, margin-t és az origóból számított téglalap-kilépési
+korlátot is alkalmazzuk. A régi forgatás utáni tükrözést megfelelő
+forgatás előtti szögtükrözéssé alakítjuk.
+
+A játékhost saját ötpontos homográfiája a NYERS poláris mérésből számolja
+a vászonkoordinátát (a negyedik sarokig a projektív transzformációt,
+az ötödik középponttal ellenőrizhető a hiba). Ezért a diagnosztikai
+Converter és CutCount nem kerül kétszer, a homográfia és a játékspecifikus
+érintéskövetés elé: az elnyelhetné a húzást vagy torzíthatná a
+leképezést. A diagnosztika önálló láncában mind a hat szűrő továbbra is
+használható. A Quality beállítás és a Threshold tanulási mód átvehető
+a diagnosztikai láncból a host indulásakor. Az új host-kalibráció mindig
+külön háttértanítást igényel, vagy mentett ötpontos profilt kell betölteni.
+
+### Betanítás és betöltés
+
+1. Keresés, LiDAR BE. Már csatlakozott azonos eszköz esetén a meglévő
+   portot használjuk; másik eszközt előbb le kell kapcsolni.
+2. Kalibrálás: 10 másodperces háttértanulás, a fal előtt ne legyen
+   mozgó tárgy. A GameHost alapértelmezett módszere Median, míg a
+   diagnosztikai Threshold régi alapértelmezése Minimum maradt.
+3. A Median szögenként legfeljebb 256 távolságot vesz fel; legalább 3
+   minta kell a mért rekeszhez. A rendezett minták felső mediánja lesz a
+   referencia. A host legalább 30 valóban mért szöget igényel új
+   kalibráláskor, a hiányokat körkörösen interpolálja. A diagnosztikai
+   Threshold szerkesztőjében Collect előtt választható a módszer.
+4. Állítsd be a tájolást és a fizikai téglalapot; az öt pontot a meglévő
+   varázslóban mérd meg. Mentéskor az eddigi profilformátum megmarad,
+   kiegészül a teljes host `LidarConfigJson` mezővel és a vetítés
+   eltolásával. A régi 360 elemű háttérprofilok importálhatók, egész
+   milliméterre kerekítve. A fájlhely és a sorozatszám/kijelző társítás
+   nem változik. A korábbi pontossági figyelmeztetés továbbra is
+   enged felhasználói elfogadást, ha a homográfia számítható.
+5. Betöltéskor ugyanazon eszköz/kijelző profilja és minden hozzá tartozó
+   fizikai határ visszaáll. Az új profil a scan módját és a vetítés
+   eltolását is megőrzi. Azonos képaránynál megmarad a korábbi
+   koordinátaátméretezés; eltérő aránynál nincs játékérintés.
+6. A tényleges találatlistába csak aktív háttérrel, érvényes ötpontos
+   leképezéssel és a milliméteres, valamint a vetített pixelhatárokon
+   belül kerülnek pontok. A tesztablak ugyanazokat a koordinátákat
+   használja, a gomb második megnyomásával bezárható.
+
+### Teljesítmény és kommunikáció
+
+- A pontszögek trigonometriai függvénypárja együtt számolható; az
+  orientáció állandó szöge és a Converter két skálaegyütthatója cache-elt.
+- Az eseményfeliratkozók tömbje csak változáskor készül újra;
+  a soros timeout ellenőrzés nem hoz létre mérésenként Stopwatche-ot.
+- A CutCount 100 bejegyzésének legközelebbi és legrégebbi elemét egy
+  bejárásban keressük. A szonár változatlanul minden pillanatnyi
+  fordulatpontot rajzol; a guruló diagnosztikai listák a legutóbbi
+  1000 pontot tartják, a teljes számláló tovább nő.
+- A host tesztelőzmény legutóbbi 200 pontját rajzoljuk, 100 ms-os
+  kötegekben. A fő mini-szonár pontfelhője DrawingContext-alapú, nem
+  1200 külön WPF Ellipse vezérlő. A játékbemenet külön, azonnali
+  dispatcher-kötegen érkezik; 256 várakozó pont, 250 ms maximális
+  várakozási kor. Túlterheléskor a legrégebbi, még nem kezelt pontot
+  elengedjük, hogy ne várakozzon másodpercekig a valós találat.
+- A Named Pipe protokoll változatlan: `EasyWall.Unity.Hits.v1`,
+  normalizált `x;y` sor. Egy aszinkron küldő egyszerre, legfeljebb
+  16 várakozó küldés, rövid timeout; a játéktól független manuális
+  kattintás, Windows egérháttér és web/built-in input útvonal megmarad.
+  A háttérben várakozó automatikus pipe találat egy új kalibráció vagy
+  kikapcsolt érintés után már nem küldhető el.
+
+### Ellenőrzés és a régi driver kivezetése
+
+```powershell
+dotnet build EasyWall/EasyWall.csproj -c Release
+dotnet run --project EasyWall.GeometryTests/EasyWall.GeometryTests.csproj -c Release
+dotnet run --project EasyWall.LidarTests/EasyWall.LidarTests.csproj -c Release
+```
+
+A LiDAR tesztben a fake transport ellenőrzi a közös portot, a szűrőket,
+a mediános profil folytatását és visszatöltését; 100 000 pont hat aktív
+szűrővel fut át a pipeline-on. Az időmérés és az allokáció diagnosztikai
+érték, nem hardveres A1 mintavételi sebességmérés. A Windows build a
+main ágra érkező EasyWall-változásra is elindul a meglévő Actions
+workflow-ban (ha a repó Actions futtatása engedélyezett).
+
+Valós A1M8 + vetítő ellenőrzési lista: QuickSetup és host átvétel egyetlen
+porton, normál/Force scan, régi kalibráció betöltése, új 10 mp + 5 pontos
+kalibrálás, új profil visszatöltése, határon kívüli és belüli találat,
+tesztablak nyitás/zárás, Unity Named Pipe, Windows egér, webes és
+beépített kattintás/húzás, programbezárás után a port felszabadulása.
+E tesztek sikeres hardveres futtatásáig a korábbi `RPLIDAR` mappa és
+`MainWindow` forrása visszaállítási lehetőségként megmarad.
+A játékhost és az általános menüből nyitható diagnosztika már nem
+példányosítja a régi drivert; a projektív kalibráció régi DTO overloadja
+a meglévő tesztek kompatibilitása miatt még létezik.

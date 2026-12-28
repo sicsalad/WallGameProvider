@@ -183,9 +183,21 @@ public sealed class LidarFilterEditorWindow : Window
 
     private void BuildThreshold(LidarThresholdFilter f)
     {
-        Note("Collect: fokonként a legkisebb távolságot tanulja. Stable: megőrzi a tanult értékeket, nem szűr. Active: körkörösen pótolja a hiányzó szögeket, majd a határ mínusz margin előtti pontokat engedi át. Empty: tanult adatok törlése.");
+        Note("Collect: a kiválasztott minimumos vagy mediános tanulás (mediánhoz legalább 3 minta/fok). Stable: megőrzi a tanult értékeket, nem szűr. Active: körkörösen pótolja a hiányzó szögeket, majd a határ mínusz margin előtti pontokat engedi át. Empty: tanult adatok törlése.");
+        Label("Tanulási mód (új tanításhoz)");
+        var mode = new Wpf.ComboBox { ItemsSource = Enum.GetValues<LidarThresholdLearningMode>(), SelectedItem = f.LearningMode };
+        _fields.Children.Add(mode);
         var margin = Number("Margin (mm)", f.Margin);
-        _apply = () => f.Margin = Int(margin, "Margin", 0, int.MaxValue);
+        var minDistance = Number("Minimum távolság (mm)", f.MinimumDistanceMm);
+        _apply = () =>
+        {
+            var selected = (LidarThresholdLearningMode)mode.SelectedItem;
+            if (selected != f.LearningMode && f.Status == LidarThresholdStatus.Collect)
+                throw new ArgumentException("Tanulási módot gyűjtés előtt válts.");
+            f.LearningMode = selected;
+            f.Margin = Int(margin, "Margin", 0, int.MaxValue);
+            f.MinimumDistanceMm = Int(minDistance, "Minimum távolság", 0, int.MaxValue);
+        };
         Status(f.Status, f.SetStatus);
         Label("Háttértávolságok (fok: mm, * = interpolált)");
         var data = new Wpf.TextBox { IsReadOnly = true, Height = 160, VerticalScrollBarVisibility = Wpf.ScrollBarVisibility.Auto, TextWrapping = TextWrapping.Wrap, FontFamily = new System.Windows.Media.FontFamily("Consolas") };
@@ -193,7 +205,11 @@ public sealed class LidarFilterEditorWindow : Window
         _refreshExtra = () =>
         {
             string text = "";
-            f.Edit(() => text = string.Join("  ", f.Distances.Select((d, i) => $"{i:000}°:{d?.ToString() ?? "–"}{(f.Interpolated[i] ? "*" : "")}")));
+            f.Edit(() =>
+            {
+                var distances = f.GetLearningPreview();
+                text = string.Join("  ", distances.Select((d, i) => $"{i:000}°:{d?.ToString("0") ?? "–"}{(f.Interpolated[i] ? "*" : "")}"));
+            });
             if (data.Text != text) data.Text = text;
         };
     }

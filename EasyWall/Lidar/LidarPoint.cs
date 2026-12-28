@@ -15,6 +15,19 @@ public readonly record struct LidarPoint(float AngleDegrees, float DistanceMilli
     public double ConvertedX { get => _convertedX ?? X; init => _convertedX = value; }
     /// <summary>Az előző transzformáció eredménye, kezdetben a nyers Y.</summary>
     public double ConvertedY { get => _convertedY ?? Y; init => _convertedY = value; }
+    /// <summary>A nyers X és Y együttes lekérése, trigonometriai függvénypár egyszeri számolásával.</summary>
+    public (double X, double Y) GetRawXY()
+    {
+        var (sin, cos) = Math.SinCos(AngleDegrees * Math.PI / 180d);
+        return (DistanceMillimeters * cos, DistanceMillimeters * sin);
+    }
+    /// <summary>A két koordináta együttes lekérése egyetlen SinCos számítással, ha még nyers.</summary>
+    public (double X, double Y) GetConvertedXY()
+    {
+        if (_convertedX.HasValue && _convertedY.HasValue) return (_convertedX.Value, _convertedY.Value);
+        var (sin, cos) = Math.SinCos(AngleDegrees * Math.PI / 180d);
+        return (_convertedX ?? DistanceMillimeters * cos, _convertedY ?? DistanceMillimeters * sin);
+    }
     /// <summary>Új pontértéket ad, a mérési adatok érintetlenek maradnak.</summary>
     public LidarPoint WithConverted(double x, double y) => this with { ConvertedX = x, ConvertedY = y };
     /// <summary>Azonos nyers minta ellenőrzése a konvertált koordinátától függetlenül.</summary>

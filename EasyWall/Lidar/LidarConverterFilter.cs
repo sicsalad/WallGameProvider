@@ -8,10 +8,17 @@ public sealed class LidarConverterFilter : LidarConfiguredFilter
     [System.Text.Json.Serialization.JsonInclude]
     public LidarConverterStatus Status { get; private set; }
     public int Tolerance { get; set; } = 10;
-    public double RefX1 { get; set; }
-    public double RefX2 { get; set; } = 1000;
-    public double RefY1 { get; set; }
-    public double RefY2 { get; set; } = 1000;
+    // A tengelyenkénti lineáris együtthatók csak paramétermódosításkor számolódnak újra.
+    private bool _coefficientsDirty = true;
+    private double _scaleX, _scaleY;
+    private double _refX1;
+    public double RefX1 { get => _refX1; set { _refX1 = value; _coefficientsDirty = true; } }
+    private double _refX2 = 1000;
+    public double RefX2 { get => _refX2; set { _refX2 = value; _coefficientsDirty = true; } }
+    private double _refY1;
+    public double RefY1 { get => _refY1; set { _refY1 = value; _coefficientsDirty = true; } }
+    private double _refY2 = 1000;
+    public double RefY2 { get => _refY2; set { _refY2 = value; _coefficientsDirty = true; } }
     public Queue<double> SamplesX1 { get; set; } = new();
     public Queue<double> SamplesX2 { get; set; } = new();
     public Queue<double> SamplesY1 { get; set; } = new();
@@ -20,10 +27,14 @@ public sealed class LidarConverterFilter : LidarConfiguredFilter
     public long CountX2 { get; set; }
     public long CountY1 { get; set; }
     public long CountY2 { get; set; }
-    public double? LearnedX1 { get; set; }
-    public double? LearnedX2 { get; set; }
-    public double? LearnedY1 { get; set; }
-    public double? LearnedY2 { get; set; }
+    private double? _learnedX1;
+    public double? LearnedX1 { get => _learnedX1; set { _learnedX1 = value; _coefficientsDirty = true; } }
+    private double? _learnedX2;
+    public double? LearnedX2 { get => _learnedX2; set { _learnedX2 = value; _coefficientsDirty = true; } }
+    private double? _learnedY1;
+    public double? LearnedY1 { get => _learnedY1; set { _learnedY1 = value; _coefficientsDirty = true; } }
+    private double? _learnedY2;
+    public double? LearnedY2 { get => _learnedY2; set { _learnedY2 = value; _coefficientsDirty = true; } }
 
     /// <summary>Az adott referencia utolsó 1000 érvényes mintáját őrzi. Új get mód választásakor a gyűjtés folytatódik.</summary>
     private static void Remember(Queue<double> samples, double coordinate)
@@ -59,14 +70,20 @@ public sealed class LidarConverterFilter : LidarConfiguredFilter
     protected override bool Process(ref LidarPoint point)
     {
         if (Status is LidarConverterStatus.Empty or LidarConverterStatus.Stable) return true;
-        double x = point.ConvertedX, y = point.ConvertedY;
+        var (x, y) = point.GetConvertedXY();
         if (Status == LidarConverterStatus.Active)
         {
             // Normalizálás a két megtanult tengelyvégpont közé (0...1), majd a megadott referencia-tartományra.
             // A képlet a tartományon kívüli pontokat is lineárisan extrapolálja; fordított tengely is megengedett.
-            point = point.WithConverted(
-                RefX1 + (x - LearnedX1!.Value) / (LearnedX2!.Value - LearnedX1.Value) * (RefX2 - RefX1),
-                RefY1 + (y - LearnedY1!.Value) / (LearnedY2!.Value - LearnedY1.Value) * (RefY2 - RefY1));
+            if (_coefficientsDirty)
+            {
+                ValidateActive();
+                _scaleX = (RefX2 - RefX1) / (LearnedX2!.Value - LearnedX1!.Value);
+                _scaleY = (RefY2 - RefY1) / (LearnedY2!.Value - LearnedY1!.Value);
+                _coefficientsDirty = false;
+            }
+            point = point.WithConverted(RefX1 + (x - LearnedX1!.Value) * _scaleX,
+                RefY1 + (y - LearnedY1!.Value) * _scaleY);
             return true;
         }
         if (point.DistanceMillimeters <= 0 || !double.IsFinite(x) || !double.IsFinite(y)) return true;

@@ -1,6 +1,6 @@
 namespace EasyWall.Lidar;
 
-/// <summary>Fokonként a legközelebbi megtanult háttérpontot tárolja. Active-ra váltáskor
+/// <summary>Fokonként a legközelebbi megtanult háttérpontot vagy a robusztus mediánt tárolja. Active-ra váltáskor
 /// a hiányzó távolságokat körkörösen interpolálja, majd csak a háttér előtt lévő pontokat engedi át.</summary>
 public sealed class LidarThresholdFilter : LidarConfiguredFilter
 {
@@ -9,6 +9,65 @@ public sealed class LidarThresholdFilter : LidarConfiguredFilter
     [System.Text.Json.Serialization.JsonInclude]
     public LidarThresholdStatus Status { get; private set; }
     public int Margin { get; set; } = 0;
+    /// <summary>A korábbi minimumos tanítás marad az alapértelmezés a diagnosztikai profilokban.</summary>
+    public LidarThresholdLearningMode LearningMode { get; set; }
+    /// <summary>Active módban az ennél közelebbi mérések kiesnek.</summary>
+    public float MinimumDistanceMm { get; set; }
+    // Csak mediános Collect alatt telik; szögenként legfeljebb 256 minta. A gyűjtés JSON-ból folytatható.
+    public List<int>?[] MedianSamples { get; set; } = new List<int>?[AngleCount];
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int MeasuredAngleCount { get { int count = 0; Edit(() => count = Distances.Where((d, i) => d > 0 && !Interpolated[i]).Count()); return count; } }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int LearningAngleCount { get { int count = 0; Edit(() => count = LearningMode == LidarThresholdLearningMode.Median && Status == LidarThresholdStatus.Collect
+        ? MedianSamples.Count(x => x is { Count: >= 3 }) : MeasuredAngleCount); return count; } }
+
+    /// <summary>Visszaadja a kész háttér vagy az éppen gyűjtött minták pillanatnyi minimumának másolatát.</summary>
+    public float?[] GetDistances() { float?[] result = []; Edit(() => result = Distances.Select(d => (float?)d).ToArray()); return result; }
+
+    /// <summary>A mediános tanulás közbeni előnézet időben korlátozott: legfeljebb 4 frissítés/mp.</summary>
+    private float?[]? _medianPreview;
+    private long _previewAt;
+    public float?[] GetLearningPreview()
+    {
+        lock (FilterGate)
+        {
+            if (Status != LidarThresholdStatus.Collect || LearningMode != LidarThresholdLearningMode.Median) return GetDistances();
+            if (_medianPreview is null || System.Diagnostics.Stopwatch.GetElapsedTime(_previewAt).TotalMilliseconds >= 250)
+            {
+                _medianPreview = MedianSamples.Select(list =>
+                {
+                    if (list is not { Count: > 0 }) return (float?)null;
+                    var values = list.ToArray();
+                    Array.Sort(values);
+                    return (float?)values[values.Length / 2];
+                }).ToArray();
+                _previewAt = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+            return (float?[])_medianPreview.Clone();
+        }
+    }
+
+    /// <summary>A kész háttér referenciája; tanítás alatt nincs foreground esemény.</summary>
+    public int? GetActiveReference(float angle)
+    {
+        lock (FilterGate) return Status == LidarThresholdStatus.Active && float.IsFinite(angle) ? Distances[AngleIndex(angle)] : null;
+    }
+
+    private static int AngleIndex(float angle) => ((int)Math.Floor(angle % 360) + 360) % 360;
+
+    private void FinishMedian()
+    {
+        if (LearningMode != LidarThresholdLearningMode.Median || Status != LidarThresholdStatus.Collect) return;
+        Array.Clear(Interpolated);
+        for (int i = 0; i < AngleCount; i++)
+        {
+            var samples = MedianSamples[i];
+            if (samples is { Count: >= 3 }) { samples.Sort(); Distances[i] = samples[samples.Count / 2]; }
+            else Distances[i] = null;
+        }
+        // A kész referencia elég, a mintákra ezután nincs szükség.
+        Array.Clear(MedianSamples);
+    }
     /// <summary>360 egészfokos rekesz (360° = 0°), null = még nem tanult/kiszámított távolság.
     /// Active módban a hiányzó rekeszek interpolált távolsággal töltődnek fel.</summary>
     public int?[] Distances { get; set; } = new int?[AngleCount];
@@ -27,15 +86,24 @@ public sealed class LidarThresholdFilter : LidarConfiguredFilter
         {
             Array.Clear(Distances);
             Array.Clear(Interpolated);
+            Array.Clear(MedianSamples);
         }
         else if (status == LidarThresholdStatus.Collect)
         {
             RemoveInterpolatedDistances();
+            if (Status != LidarThresholdStatus.Collect && LearningMode == LidarThresholdLearningMode.Median)
+            { Array.Clear(Distances); Array.Clear(MedianSamples); }
         }
-        else if (status == LidarThresholdStatus.Active)
+        else if (status is LidarThresholdStatus.Active or LidarThresholdStatus.Stable)
         {
-            FillMissingDistances();
+            // Sikertelen Active kérésnél a gyűjtés és a minták maradjanak meg.
+            if (status == LidarThresholdStatus.Active && Status == LidarThresholdStatus.Collect
+                && LearningMode == LidarThresholdLearningMode.Median && !MedianSamples.Any(x => x is { Count: >= 3 }))
+                throw new ArgumentException("Legalább három minta szükséges egy szögben.");
+            FinishMedian();
+            if (status == LidarThresholdStatus.Active) FillMissingDistances();
         }
+        _medianPreview = null;
         Status = status;
     });
 
@@ -88,22 +156,28 @@ public sealed class LidarThresholdFilter : LidarConfiguredFilter
         if (Status == LidarThresholdStatus.Empty || Status == LidarThresholdStatus.Stable) return true;
         if (point.DistanceMillimeters <= 0 || !float.IsFinite(point.DistanceMillimeters) || !float.IsFinite(point.AngleDegrees))
             return Status != LidarThresholdStatus.Active;
-        int index = (int)Math.Floor((point.AngleDegrees % 360 + 360) % 360);
+        int index = AngleIndex(point.AngleDegrees);
         int distance = (int)Math.Floor(point.DistanceMillimeters);
         if (Status == LidarThresholdStatus.Collect)
         {
+            if (LearningMode == LidarThresholdLearningMode.Median)
+            {
+                var samples = MedianSamples[index] ??= new List<int>(32);
+                if (samples.Count < 256) samples.Add(distance);
+            }
             if (Distances[index] is not int old || distance < old) Distances[index] = distance;
             return true;
         }
         // Active-ra váltáskor minden rekesz értéket kapott. Egy esetleges hiányzó referencia
         // (például közvetlen programozói módosítás) továbbra sem enged át igazolatlan találatot.
-        return Distances[index] is int threshold && point.DistanceMillimeters < threshold - (double)Margin;
+        return point.DistanceMillimeters >= MinimumDistanceMm && Distances[index] is int threshold && point.DistanceMillimeters < threshold - (double)Margin;
     }
 
     /// <summary>A tömbök és a paraméterek ellenőrzése, állapotváltoztatás nélkül.</summary>
     private void ValidateData()
     {
-        if (!Enum.IsDefined(Status) || Margin < 0 || Distances is null || Distances.Length != AngleCount
+        if (!Enum.IsDefined(Status) || !Enum.IsDefined(LearningMode) || !float.IsFinite(MinimumDistanceMm) || MinimumDistanceMm < 0
+            || MedianSamples is null || MedianSamples.Length != AngleCount || MedianSamples.Any(x => x is not null && (x.Count > 256 || x.Any(d => d < 0))) || Margin < 0 || Distances is null || Distances.Length != AngleCount
             || Distances.Any(x => x is < 0) || Interpolated is null || Interpolated.Length != AngleCount
             || Interpolated.Where((isInterpolated, i) => isInterpolated && !Distances[i].HasValue).Any())
             throw new ArgumentException("Érvénytelen Threshold beállítás.");
@@ -117,6 +191,7 @@ public sealed class LidarThresholdFilter : LidarConfiguredFilter
         {
             Array.Clear(Distances);
             Array.Clear(Interpolated);
+            Array.Clear(MedianSamples);
         }
         else if (Status == LidarThresholdStatus.Collect) RemoveInterpolatedDistances();
         else if (Status == LidarThresholdStatus.Active) FillMissingDistances();
@@ -126,6 +201,6 @@ public sealed class LidarThresholdFilter : LidarConfiguredFilter
     {
         int measured = Distances.Where((d, i) => d.HasValue && !Interpolated[i]).Count();
         int interpolated = Interpolated.Count(x => x);
-        return $"{Status} · {measured + interpolated}/360 ({measured} mért, {interpolated} pótolt) · margin {Margin} mm";
+        return $"{Status} · {LearningMode} · {measured + interpolated}/360 ({measured} mért, {interpolated} pótolt) · margin {Margin} mm";
     }
 }

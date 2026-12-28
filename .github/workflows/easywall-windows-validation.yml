@@ -1,6 +1,13 @@
 name: EasyWall Windows build and geometry validation
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'EasyWall/**'
+      - 'EasyWall.GeometryTests/**'
+      - 'EasyWall.LidarTests/**'
+      - '.github/workflows/easywall-windows-validation.yml'
 
 jobs:
   build:

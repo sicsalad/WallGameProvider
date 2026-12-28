@@ -88,7 +88,7 @@ public sealed class LidarSonarView : FrameworkElement
         foreach (var p in points)
         {
             if (p.DistanceMillimeters <= 0) continue;
-            double x = converted ? p.ConvertedX : p.X, y = converted ? p.ConvertedY : p.Y;
+            var (x, y) = converted ? p.GetConvertedXY() : p.GetRawXY();
             if (!double.IsFinite(x) || !double.IsFinite(y)) continue;
             var at = new Point(center.X + x * scale, center.Y + y * scale);
             // Csak valóban kilógó pontot hagyunk ki; semmilyen koordinátát nem clampelünk.

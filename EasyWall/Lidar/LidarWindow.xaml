@@ -133,7 +133,7 @@
                     <Expander HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" x:Name="FiltersExpander" Grid.Row="2" Header="Filterek" IsExpanded="True" Expanded="Section_Changed" Collapsed="Section_Changed">
                         <DockPanel>
                             <DockPanel DockPanel.Dock="Top" Margin="0,4">
-                                <Button DockPanel.Dock="Right" Content="+" Padding="9,4" Click="AddFilter_Click" ToolTip="Szűrő hozzáadása"/>
+                                <Button x:Name="AddFilterButton" DockPanel.Dock="Right" Content="+" Padding="9,4" Click="AddFilter_Click" ToolTip="Szűrő hozzáadása"/>
                                 <ComboBox x:Name="FilterTypePicker" SelectedIndex="0">
                                     <ComboBoxItem Content="Quality"/><ComboBoxItem Content="Threshold"/><ComboBoxItem Content="Orientáció"/>
                                     <ComboBoxItem Content="Converter"/><ComboBoxItem Content="CutCount"/><ComboBoxItem Content="Window"/>

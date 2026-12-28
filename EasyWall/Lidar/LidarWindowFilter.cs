@@ -25,7 +25,7 @@ public sealed class LidarWindowFilter : LidarConfiguredFilter
     /// A nem véges koordináták is kiesnek.</summary>
     protected override bool Process(ref LidarPoint point)
     {
-        double x = point.ConvertedX, y = point.ConvertedY;
+        var (x, y) = point.GetConvertedXY();
         return x >= MinimumX && x <= MaximumX && y >= MinimumY && y <= MaximumY;
     }
 
