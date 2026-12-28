@@ -43,6 +43,7 @@ public sealed class LidarFilterEditorWindow : Window
             case LidarOrientationFilter o: BuildOrientation(o); break;
             case LidarConverterFilter c: BuildConverter(c); break;
             case LidarCutCountFilter k: BuildCutCount(k); break;
+            case LidarWindowFilter w: BuildWindow(w); break;
             default: throw new NotSupportedException(filter.GetType().Name);
         }
         _fields.Children.Add(_live);
@@ -237,6 +238,25 @@ public sealed class LidarFilterEditorWindow : Window
                 Row("X2", f.CountX2, f.SamplesX2.Count, f.LearnedX2), Row("Y1", f.CountY1, f.SamplesY1.Count, f.LearnedY1),
                 Row("Y2", f.CountY2, f.SamplesY2.Count, f.LearnedY2));
         });
+    }
+
+    /// <summary>A már konvertált koordinátákat határoló ablak négy egész mm-es paramétere.
+    /// A módosítás csak érvényes tartomány esetén kerül a szerkesztési példányba.</summary>
+    private void BuildWindow(LidarWindowFilter f)
+    {
+        Note("Csak a megadott X és Y tartományon belüli ConvertedX/Y pontokat továbbítja. A határok is elfogadottak; a konvertált koordináta nem változik.");
+        var minX = Number("X minimum (mm)", f.MinimumX);
+        var maxX = Number("X maximum (mm)", f.MaximumX);
+        var minY = Number("Y minimum (mm)", f.MinimumY);
+        var maxY = Number("Y maximum (mm)", f.MaximumY);
+        _apply = () =>
+        {
+            const int min = LidarWindowFilter.MinimumLimit, max = LidarWindowFilter.MaximumLimit;
+            int x1 = Int(minX, "X minimum", min, max), x2 = Int(maxX, "X maximum", min, max);
+            int y1 = Int(minY, "Y minimum", min, max), y2 = Int(maxY, "Y maximum", min, max);
+            if (x1 > x2 || y1 > y2) throw new ArgumentException("A minimum egyik tengelyen sem lehet nagyobb a maximumnál.");
+            f.MinimumX = x1; f.MaximumX = x2; f.MinimumY = y1; f.MaximumY = y2;
+        };
     }
 
     private void BuildCutCount(LidarCutCountFilter f)

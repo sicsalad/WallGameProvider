@@ -133,6 +133,45 @@ Check(composition is LidarPoint composed && composed.SameMeasurement(decoded)
     && Math.Abs(composed.ConvertedX - 2100) < 1e-7 && Math.Abs(composed.ConvertedY - 1200) < 1e-7,
     "A második transzformáció nem az első eredményét kapta, vagy az eredeti mérés megváltozott.");
 
+// Window: a megelőző transzformáció után kapott ConvertedX/Y alapján szűr, a koordinátákat nem változtatja.
+var windowFilter = new LidarWindowFilter();
+Check(windowFilter.MinimumX == 100 && windowFilter.MaximumX == 8000 &&
+    windowFilter.MinimumY == 100 && windowFilter.MaximumY == 8000, "Window alapértelmezés hiba.");
+foreach (var (x, y, expected) in new (double, double, bool)[]
+{
+    (100, 100, true), (8000, 8000, true), (100, 8000, true), (8000, 100, true),
+    (99.9, 500, false), (8000.1, 500, false), (500, 99.9, false), (500, 8000.1, false),
+    (double.NaN, 500, false), (500, double.PositiveInfinity, false)
+})
+{
+    var p = decoded.WithConverted(x, y);
+    var originalPoint = p;
+    Check(windowFilter.Accept(ref p) == expected && p == originalPoint, "Window határ vagy koordinátamegőrzés hiba.");
+}
+var signedWindow = new LidarWindowFilter { MinimumX = -12000, MaximumX = -100, MinimumY = -300, MaximumY = 12000 };
+signedWindow.Validate();
+var negativePoint = decoded.WithConverted(-12000, 12000);
+Check(signedWindow.Accept(ref negativePoint), "Window: az előjeles tartomány szélei érvényesek.");
+var invalidWindow = new LidarWindowFilter { MinimumX = 9000, MaximumX = 8000 };
+bool rejectedWindow = false;
+try { invalidWindow.Validate(); } catch (ArgumentException) { rejectedWindow = true; }
+Check(rejectedWindow, "Window: fordított intervallum nem megengedett.");
+invalidWindow = new LidarWindowFilter { MaximumY = 12001 };
+rejectedWindow = false;
+try { invalidWindow.Validate(); } catch (ArgumentException) { rejectedWindow = true; }
+Check(rejectedWindow, "Window: a 12000 mm-es korláton kívüli beállítást el kell utasítani.");
+var windowPipeline = new LidarPointFilterPipeline();
+windowPipeline.SetFilters([orientation, windowFilter]);
+int windowEvents = 0;
+LidarPoint? acceptedWindowPoint = null;
+windowPipeline.FilteredPointReceived += (_, e) => { windowEvents++; acceptedWindowPoint = e.Point; };
+windowPipeline.Process(windowPipeline, decoded); // Nyers X ≈ 0, de orientálva X=1100, Y=200.
+Check(windowEvents == 1 && acceptedWindowPoint is LidarPoint wp
+    && Math.Abs(wp.ConvertedX - 1100) < 1e-7 && Math.Abs(wp.ConvertedY - 200) < 1e-7,
+    "Window nem az előző szűrő converted koordinátáját vizsgálta vagy módosította a pontot.");
+windowPipeline.Process(windowPipeline, decoded.WithConverted(0, -1000)); // Orientálva X=-900.
+Check(windowEvents == 1, "Window-on kívül eső pont eseményt váltott ki.");
+
 threshold.SetStatus(LidarThresholdStatus.Collect);
 threshold.Accept(ref background);
 threshold.SetStatus(LidarThresholdStatus.Active);
@@ -140,12 +179,14 @@ var profile = new LidarConfig
 {
     Name = "Teszt", PortName = "COM7", Device = new("Teszt LiDAR", "ABCD", "COM7", 1, "1.02", 1),
     ScanMode = LidarScanMode.Force, StartDataCollection = true, Zoom = 2, PanX = 200, PanY = -300,
-    Filters = [qualityFilter, threshold, orientation, converter, cut]
+    Filters = [qualityFilter, threshold, orientation, converter, signedWindow, cut]
 };
 var roundtrip = LidarConfig.FromJson(profile.ToJson());
-Check(roundtrip.Filters.Count == 5 && roundtrip.Filters[1] is LidarThresholdFilter { Status: LidarThresholdStatus.Active } rt
+Check(roundtrip.Filters.Count == 6 && roundtrip.Filters[1] is LidarThresholdFilter { Status: LidarThresholdStatus.Active } rt
     && rt.Distances[12] == 1000 && roundtrip.Filters[3] is LidarConverterFilter rc && rc.LearnedX1 == 101
-    && rc.SamplesX1.Count == 1000 && roundtrip.ScanMode == LidarScanMode.Force && roundtrip.PanY == -300,
+    && rc.SamplesX1.Count == 1000
+    && roundtrip.Filters[4] is LidarWindowFilter { MinimumX: -12000, MaximumX: -100, MinimumY: -300, MaximumY: 12000 }
+    && roundtrip.ScanMode == LidarScanMode.Force && roundtrip.PanY == -300,
     "A JSON nem őrzi meg a konfigurációt, a tanult értékeket vagy a sorrendet.");
 string temp = Path.Combine(Path.GetTempPath(), "EasyWallLidarTests-" + Guid.NewGuid().ToString("N"));
 try
@@ -267,7 +308,7 @@ Check(mismatch.Any(r => !r.Success) && !transport.IsOpen && !transport.MotorRunn
 var apply = await controller.ApplyConfigAsync(roundtrip);
 Check(apply.All(r => r.Success) && controller.Info?.PortName == "COM7"
     && controller.State.ScanMode == LidarScanMode.Force && controller.State.IsCollectingData
-    && controller.PointFilters.Filters.Count == 5, "Automatikus profilbetöltés/újraindítás hibás.");
+    && controller.PointFilters.Filters.Count == 6, "Automatikus profilbetöltés/újraindítás hibás.");
 var empty = await controller.ApplyConfigAsync(new LidarConfig());
 Check(empty.All(r => r.Success) && !transport.IsOpen && controller.Info is null
     && controller.PointFilters.Filters.Count == 0 && controller.State.CollectedPointCount == 0,

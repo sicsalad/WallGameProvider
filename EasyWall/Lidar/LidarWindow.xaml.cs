@@ -477,7 +477,7 @@ public partial class LidarWindow : Window
         LidarConfiguredFilter? filter = FilterTypePicker.SelectedIndex switch
         {
             0 => new LidarQualityFilter(), 1 => new LidarThresholdFilter(), 2 => new LidarOrientationFilter(),
-            3 => new LidarConverterFilter(), 4 => new LidarCutCountFilter(), _ => null
+            3 => new LidarConverterFilter(), 4 => new LidarCutCountFilter(), 5 => new LidarWindowFilter(), _ => null
         };
         if (filter is null) return;
         _controller.PointFilters.AddFilter(filter);

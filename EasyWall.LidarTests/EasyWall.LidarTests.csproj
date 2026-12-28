@@ -40,6 +40,7 @@
     <Compile Include="..\EasyWall\Lidar\LidarState.cs" Link="Lidar\LidarState.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarThresholdFilter.cs" Link="Lidar\LidarThresholdFilter.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarThresholdStatus.cs" Link="Lidar\LidarThresholdStatus.cs"/>
+    <Compile Include="..\EasyWall\Lidar\LidarWindowFilter.cs" Link="Lidar\LidarWindowFilter.cs"/>
     <PackageReference Include="System.Management" Version="10.0.0" />
     <PackageReference Include="System.IO.Ports" Version="10.0.0" />
   </ItemGroup>

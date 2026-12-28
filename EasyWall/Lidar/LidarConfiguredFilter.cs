@@ -11,6 +11,7 @@ namespace EasyWall.Lidar;
 [JsonDerivedType(typeof(LidarOrientationFilter), "orientation")]
 [JsonDerivedType(typeof(LidarConverterFilter), "converter")]
 [JsonDerivedType(typeof(LidarCutCountFilter), "cutCount")]
+[JsonDerivedType(typeof(LidarWindowFilter), "window")]
 public abstract class LidarConfiguredFilter : ILidarPointFilter
 {
     /// <summary>A tanuló minták és paraméterek közös zárja; a UI mindig az Edit és Snapshot műveletet használja.</summary>

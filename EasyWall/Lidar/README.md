@@ -203,6 +203,20 @@ azonos helyére teszi, így a tanulás és a státusz élő. Cancel visszaállí
 eredeti szűrőt és adatait; Save megtartja a szerkesztett példányt. A nézet
 és a későbbi szűrők feldolgozása a próba alatt is az aktuális láncot követi.
 
+### Window – téglalap alakú területszűrés
+
+A Window az előző szűrő **ConvertedX/Y** koordinátái alapján szűr.
+Az X és Y tengelyre egymástól független minimum és maximum adható meg,
+mind a négy határ -12000 és +12000 mm között, egész milliméterben.
+Alapérték mindkét tengelyen 100–8000 mm. Mindkét határérték beleszámít,
+a kívül eső pont elnyelődik. A pont eredeti és konvertált koordinátái
+változatlanok: a Window nem tolja el és nem skálázza a téglalapot.
+
+A Filterek listában Window néven adható hozzá, a fogaskerék ablaka a négy
+határértéket szerkeszti. A sorrend és beállítások a profil JSON-jába kerülnek.
+Célszerű az Orientáció/Converter után, a CutCount elé tenni, ha a már
+átalakított játékterületből kell kizárni a külső találatokat.
+
 ### CutCount – térbeli ismétlésszűrés
 
 Alapérték: MaxDistance 100 mm, MaxTimeDiff 1 másodperc. Legfeljebb 100
@@ -224,7 +238,7 @@ dotnet run --project EasyWall.LidarTests/EasyWall.LidarTests.csproj -c Release
 ```
 
 A hardver nélküli tesztek a dekódolás, parancsok, scan leállítása, eseménysorrend,
-szűrőlánc, X/Y és konverzió, Threshold, Converter, CutCount, profil JSON,
+szűrőlánc, X/Y és konverzió, Threshold, Converter, Window, CutCount, profil JSON,
 utolsó mentett profil és a konfigurációs újracsatlakozás ellenőrzését végzik.
 A tényleges COM-portos LiDAR-on és WPF ablakban külön érdemes kipróbálni a
 mentést, tanítást és nézetmozgatást.
