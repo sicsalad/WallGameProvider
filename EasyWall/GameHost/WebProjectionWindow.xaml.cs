@@ -11,6 +11,7 @@ namespace EasyWall.GameHost;
 public partial class WebProjectionWindow : Window, IGameInputSink
 {
     public event Action<string>? MiniGameResultReceived;
+    public event Action<string>? DocumentTitleChanged;
     private bool _messageHooked;
     public bool IsBuiltInGame { get; private set; }
     public Task SendAsync(GameInputEvent input)
@@ -37,14 +38,13 @@ public partial class WebProjectionWindow : Window, IGameInputSink
         InitializeComponent();
         WindowStartupLocation = WindowStartupLocation.Manual;
         SourceInitialized += (_, _) => PlaceNativeWindow();
+        Loaded += (_, _) => PlaceNativeWindow();
     }
 
     private void PlaceNativeWindow()
     {
         var hwnd = new WindowInteropHelper(this).Handle;
-        var r = _placement;
-        if (!SetWindowPos(hwnd, IntPtr.Zero, r.X, r.Y, r.Width, r.Height, 0x0004 | 0x0040))
-            throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+        ProjectionWindowPlacement.Apply(hwnd, _display, _placement);
     }
 
     public void Reconfigure(DisplayProfile display, int width, int height, int offsetX, int offsetY,
@@ -76,6 +76,32 @@ public partial class WebProjectionWindow : Window, IGameInputSink
 
     private string? _pendingGameConfiguration;
     public void SetGameConfiguration(string json) => _pendingGameConfiguration = json;
+    public void UpdateGameConfiguration(string json)
+    {
+        if (IsBuiltInGame && ProjectionBrowser.CoreWebView2 is { } core) core.PostWebMessageAsJson(json);
+        else SetGameConfiguration(json);
+    }
+    // A NavigationCompleted esemény igazolja, hogy a webcím valóban betöltődött.
+    internal static async Task NavigateAndWaitAsync(CoreWebView2 core, string url)
+    {
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ulong? navigationId = null;
+        void Started(object? sender, CoreWebView2NavigationStartingEventArgs e)
+        {
+            if (navigationId is null && Uri.TryCreate(e.Uri, UriKind.Absolute, out var actual) && Uri.TryCreate(url, UriKind.Absolute, out var expected) && actual == expected)
+                navigationId = e.NavigationId;
+        }
+        void Completed(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+        {
+            if (navigationId != e.NavigationId) return;
+            if (e.IsSuccess) completion.TrySetResult(true);
+            else completion.TrySetException(new InvalidOperationException("Weboldal betöltése: " + e.WebErrorStatus));
+        }
+        core.NavigationStarting += Started;
+        core.NavigationCompleted += Completed;
+        try { core.Navigate(url); await completion.Task.WaitAsync(TimeSpan.FromSeconds(30)); }
+        finally { core.NavigationStarting -= Started; core.NavigationCompleted -= Completed; }
+    }
     public async Task NavigateAsync(string url)
     {
         await ProjectionBrowser.EnsureCoreWebView2Async();
@@ -89,23 +115,20 @@ public partial class WebProjectionWindow : Window, IGameInputSink
         }
         if (!_messageHooked)
         {
+            ProjectionBrowser.CoreWebView2.DocumentTitleChanged += (_, _) => DocumentTitleChanged?.Invoke(ProjectionBrowser.CoreWebView2.DocumentTitle);
             ProjectionBrowser.CoreWebView2.WebMessageReceived += (_, e) =>
             {
                 try { MiniGameResultReceived?.Invoke(e.WebMessageAsJson); } catch { }
             };
             _messageHooked = true;
         }
-        void OnLoaded(object? source, CoreWebView2NavigationCompletedEventArgs args)
+        await NavigateAndWaitAsync(ProjectionBrowser.CoreWebView2, url);
+        if (_pendingGameConfiguration is string configuration)
         {
-            ProjectionBrowser.CoreWebView2.NavigationCompleted -= OnLoaded;
-            if (args.IsSuccess && _pendingGameConfiguration is string configuration)
-            {
-                ProjectionBrowser.CoreWebView2.PostWebMessageAsJson(configuration);
-                _pendingGameConfiguration = null;
-            }
+            ProjectionBrowser.CoreWebView2.PostWebMessageAsJson(configuration);
+            _pendingGameConfiguration = null;
         }
-        ProjectionBrowser.CoreWebView2.NavigationCompleted += OnLoaded;
-        ProjectionBrowser.CoreWebView2.Navigate(url);
+        DocumentTitleChanged?.Invoke(ProjectionBrowser.CoreWebView2.DocumentTitle);
     }
 
     public async Task<BitmapSource?> CaptureAsync()

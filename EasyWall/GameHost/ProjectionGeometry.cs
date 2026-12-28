@@ -10,16 +10,27 @@ public static class ProjectionGeometry
     {
         if (!display.Online || display.PhysicalWidth <= 0 || display.PhysicalHeight <= 0)
             throw new InvalidOperationException("A célkijelző nem érhető el.");
-        if (width <= 0 || height <= 0 || width > display.PhysicalWidth || height > display.PhysicalHeight)
-            throw new ArgumentOutOfRangeException(nameof(width), "A vetítési terület nem lehet nagyobb a fizikai kijelzőnél.");
-        var x = checked(display.PhysicalX + (display.PhysicalWidth - width) / 2 + offsetX);
-        var y = checked(display.PhysicalY + (display.PhysicalHeight - height) / 2 + offsetY);
-        if (x < display.PhysicalX || y < display.PhysicalY ||
-            (long)x + width > (long)display.PhysicalX + display.PhysicalWidth ||
-            (long)y + height > (long)display.PhysicalY + display.PhysicalHeight)
-            throw new ArgumentOutOfRangeException(nameof(offsetX), "A vetítési téglalap kilóg a kijelzőről.");
+        if (width <= 0 || height <= 0)
+            throw new ArgumentOutOfRangeException(nameof(width), "A vetítési méret legyen pozitív.");
+        var x = checked((int)((long)display.PhysicalX + ((long)display.PhysicalWidth - width) / 2 + offsetX));
+        var y = checked((int)((long)display.PhysicalY + ((long)display.PhysicalHeight - height) / 2 + offsetY));
         return new PixelRect(x, y, width, height);
     }
+
+    /// <summary>A teljes vetítési téglalap és a kijelző metszete fizikai pixelekben.</summary>
+    public static PixelRect VisiblePart(DisplayProfile display, PixelRect placement) =>
+        Intersection(placement, new PixelRect(display.PhysicalX, display.PhysicalY, display.PhysicalWidth, display.PhysicalHeight));
+
+    public static PixelRect Intersection(PixelRect a, PixelRect b)
+    {
+        var x = Math.Max(a.X, b.X); var y = Math.Max(a.Y, b.Y);
+        var right = Math.Min((long)a.X + a.Width, (long)b.X + b.Width);
+        var bottom = Math.Min((long)a.Y + a.Height, (long)b.Y + b.Height);
+        return new PixelRect(x, y, (int)Math.Max(0, right - x), (int)Math.Max(0, bottom - y));
+    }
+
+    public static bool Contains(PixelRect r, double x, double y) =>
+        x >= r.X && y >= r.Y && x < (long)r.X + r.Width && y < (long)r.Y + r.Height;
 
     public static ContentRect Content(int sourceWidth, int sourceHeight, int targetWidth, int targetHeight, ImageFitMode mode)
     {

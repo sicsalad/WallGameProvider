@@ -58,7 +58,16 @@ public sealed class ExternalGameHost : IDisposable
     }
 
     // Screen capture requires the source window to remain visible and unobstructed.
-    public BitmapSource? CaptureVisibleClient()
+    public PixelRect? ClientRectangle()
+    {
+        var hwnd = WindowHandle;
+        if (hwnd == IntPtr.Zero || IsIconic(hwnd) || !GetClientRect(hwnd, out var rect)) return null;
+        var origin = new NativePoint();
+        if (!ClientToScreen(hwnd, ref origin)) return null;
+        return new PixelRect(origin.X, origin.Y, rect.Right - rect.Left, rect.Bottom - rect.Top);
+    }
+
+    public BitmapSource? CaptureVisibleClient(bool allowDesktopFallback = true)
     {
         var hwnd = WindowHandle;
         if (hwnd == IntPtr.Zero || IsIconic(hwnd) || !GetClientRect(hwnd, out var rect))
@@ -77,6 +86,7 @@ public sealed class ExternalGameHost : IDisposable
             bool captured;
             try { captured = PrintWindow(hwnd, hdc, 0x00000002); } // PW_CLIENTONLY
             finally { graphics.ReleaseHdc(hdc); }
+            if (!captured && !allowDesktopFallback) return null;
             if (!captured)
                 graphics.CopyFromScreen(origin.X, origin.Y, 0, 0, new System.Drawing.Size(width, height));
         }

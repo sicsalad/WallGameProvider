@@ -28,12 +28,10 @@ public sealed class LidarHitTestWindow : Window
         SourceInitialized += (_, _) =>
         {
             var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-            if (!SetWindowPos(hwnd, IntPtr.Zero, placement.X, placement.Y,
-                placement.Width, placement.Height, 0x0004 | 0x0040))
-                throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+            ProjectionWindowPlacement.Apply(hwnd, display, placement);
         };
         _canvas.SizeChanged += (_, _) => Redraw();
-        Loaded += (_, _) => Redraw();
+        Loaded += (_, _) => { ProjectionWindowPlacement.Apply(new System.Windows.Interop.WindowInteropHelper(this).Handle, display, placement); Redraw(); };
         ContentRendered += (_, _) => Redraw();
     }
     [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]

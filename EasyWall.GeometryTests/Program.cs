@@ -16,10 +16,20 @@ var rect = ProjectionGeometry.Placement(screen, 1280, 720);
 Assert(rect == new PixelRect(-1600, 280, 1280, 720), "centered negative virtual coordinates");
 rect = ProjectionGeometry.Placement(screen, 1280, 720, 100, -50);
 Assert(rect == new PixelRect(-1500, 230, 1280, 720), "offset placement");
-try { ProjectionGeometry.Placement(screen, 2000, 1080); throw new Exception("Oversized rectangle accepted"); }
-catch (ArgumentOutOfRangeException) { Console.WriteLine("OK oversized rectangle rejected"); }
-try { ProjectionGeometry.Placement(screen, 1280, 720, 500, 0); throw new Exception("Off-screen rectangle accepted"); }
-catch (ArgumentOutOfRangeException) { Console.WriteLine("OK off-screen rectangle rejected"); }
+rect = ProjectionGeometry.Placement(screen, 2000, 1200);
+Assert(rect == new PixelRect(-1960, 40, 2000, 1200), "oversized projection keeps full coordinates");
+Assert(ProjectionGeometry.VisiblePart(screen, rect) == new PixelRect(-1920, 100, 1920, 1080), "all four overhanging edges clipped");
+rect = ProjectionGeometry.Placement(screen, 1280, 720, 500, 300);
+var visible = ProjectionGeometry.VisiblePart(screen, rect);
+Assert(visible == new PixelRect(-1100, 580, 1100, 600), "right and bottom clipped on negative-origin screen");
+Assert(ProjectionGeometry.Contains(visible, -1, 1179) && !ProjectionGeometry.Contains(visible, 0, 1179), "visible hits exclude adjacent monitor");
+rect = ProjectionGeometry.Placement(screen, 1280, 720, -500, -300);
+Assert(ProjectionGeometry.VisiblePart(screen, rect) == new PixelRect(-1920, 100, 1100, 600), "left and top clipped");
+rect = ProjectionGeometry.Placement(screen, 1280, 720, 5000, 0);
+Assert(ProjectionGeometry.VisiblePart(screen, rect).Width == 0, "fully outside is invisible");
+try { ProjectionGeometry.Placement(screen, 0, 720); throw new Exception("Zero width accepted"); }
+catch (ArgumentOutOfRangeException) { Console.WriteLine("OK invalid size rejected"); }
+Assert(new GameHostSettings().ProjectionUseFullDisplay, "new profile defaults to full display");
 
 var fit = ProjectionGeometry.Content(1920, 1080, 1000, 1000, ImageFitMode.Fit);
 Assert(Near(fit.X, 0) && Near(fit.Y, 218.75) && Near(fit.Width, 1000), "Fit letterbox");

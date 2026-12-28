@@ -2,10 +2,21 @@ using System.IO;
 using System.Text.Json;
 
 namespace EasyWall.GameHost;
+public enum GameSourceKind { Web, MiniGame, Application }
 public enum ImageFitMode { Fit, Fill, Stretch }
 public enum ExternalMouseMode { Background = 0, WindowsMouse = 1, NamedPipe = 2 }
 public sealed class GameHostSettings
 {
+    public string LastLidarSerial { get; set; } = "";
+    public string LastLidarName { get; set; } = "";
+    public string LastLidarPort { get; set; } = "";
+    public Dictionary<string, string> LastCalibrations { get; set; } = new();
+    public GameSourceKind SourceKind { get; set; }
+    public string LastMiniGameId { get; set; } = "";
+    public int CustomProjectionWidth { get; set; } = 1280;
+    public int CustomProjectionHeight { get; set; } = 800;
+    public int CustomProjectionOffsetX { get; set; }
+    public int CustomProjectionOffsetY { get; set; }
     public string ActiveTeam { get; set; } = "Alapértelmezett";
     public string Url { get; set; } = "https://example.com";
     public List<string> UrlHistory { get; set; } = [];
@@ -14,7 +25,7 @@ public sealed class GameHostSettings
     public int GameHeight { get; set; } = 800;
     public int ProjectionWidth { get; set; } = 1280;
     public int ProjectionHeight { get; set; } = 800;
-    public bool ProjectionUseFullDisplay { get; set; }
+    public bool ProjectionUseFullDisplay { get; set; } = true;
     public int ProjectionOffsetX { get; set; }
     public int ProjectionOffsetY { get; set; }
     public ExternalMouseMode MouseMode { get; set; } = ExternalMouseMode.Background;

@@ -8,17 +8,18 @@ public sealed record CalibrationSnapshot(bool Completed, string Description, IRe
 public sealed record CalibrationMeasurement(int Number, double ScreenX, double ScreenY, float Angle, float Distance, int Samples);
 public sealed record CalibrationProfile(string LidarSerial, string DisplayId, DateTimeOffset SavedAt, CalibrationMeasurement[] Points, float?[]? LearnedDistances = null, int ProjectionWidth = 0, int ProjectionHeight = 0,
     float LeftLimit = -6000, float RightLimit = 6000, float TopLimit = 6000, float BottomLimit = -6000,
-    bool UseDisplayScaling = true, float MinimumDistanceMm = 150, float DeviationThresholdMm = 40, int RotationDegrees = 0, bool MirrorX = false, bool MirrorY = false, string? LidarConfigJson = null, int? ProjectionOffsetX = null, int? ProjectionOffsetY = null);
+    bool UseDisplayScaling = true, float MinimumDistanceMm = 150, float DeviationThresholdMm = 40, int RotationDegrees = 0, bool MirrorX = false, bool MirrorY = false, string? LidarConfigJson = null, int? ProjectionOffsetX = null, int? ProjectionOffsetY = null, string? Name = null);
 
 /// <summary>Collects learned-background deviations for as long as a finger remains in the scan plane.
 /// The controller supplies only real foreground deviations; the session owns release debouncing.</summary>
 public sealed class CalibrationSession
 {
-    private static readonly (string Label, double X, double Y)[] Targets =
+    private static readonly (string Label, double X, double Y)[] DefaultTargets =
     [
         ("Bal felső", .07, .07), ("Jobb felső", .93, .07),
         ("Jobb alsó", .93, .93), ("Bal alsó", .07, .93), ("Közép", .5, .5)
     ];
+    private (string Label, double X, double Y)[] _targets = DefaultTargets;
     private readonly object _gate = new();
     private readonly List<CalibrationMeasurement> _completed = [];
     private readonly List<(double X, double Y)> _samples = [];
@@ -45,12 +46,16 @@ public sealed class CalibrationSession
         return _samples.Count(p => (p.X-last.X)*(p.X-last.X)+(p.Y-last.Y)*(p.Y-last.Y) <= allowed*allowed);
     }
     public bool Active { get { lock (_gate) return _active; } }
-    public void Begin(int width, int height)
+    public void Begin(int width, int height, PixelRect? visibleLocal = null)
     {
         if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width));
         lock (_gate)
         {
             _width = width; _height = height; _completed.Clear(); _samples.Clear();
+            // A látható metszetbe kerül az öt célpont, de a teljes vászon pixelkoordinátáit mentjük.
+            var r = visibleLocal ?? new PixelRect(0, 0, width, height);
+            if (r.Width <= 0 || r.Height <= 0) throw new ArgumentOutOfRangeException(nameof(visibleLocal));
+            _targets = DefaultTargets.Select(t => (t.Label, (r.X + t.X * r.Width) / width, (r.Y + t.Y * r.Height) / height)).ToArray();
             _collecting = false; _active = true; _armed = false; _ready = false;
             _ignoreUntil = DateTimeOffset.UtcNow; _waitingForFreshContact = false;
         }
@@ -59,7 +64,7 @@ public sealed class CalibrationSession
     {
         lock (_gate)
         {
-            if (!_active || _completed.Count >= Targets.Length) return false;
+            if (!_active || _completed.Count >= _targets.Length) return false;
             _samples.Clear(); _collecting = false; _ready = false;
             _armed = true;
             _ignoreUntil = DateTimeOffset.UtcNow.AddMilliseconds(450);
@@ -70,7 +75,7 @@ public sealed class CalibrationSession
     {
         lock (_gate)
         {
-            if (!_active || !_armed || !_ready || _completed.Count >= Targets.Length || CountNearLast() < _requiredSamples || DateTimeOffset.UtcNow - _lastRawHit < TimeSpan.FromMilliseconds(350))
+            if (!_active || !_armed || !_ready || _completed.Count >= _targets.Length || CountNearLast() < _requiredSamples || DateTimeOffset.UtcNow - _lastRawHit < TimeSpan.FromMilliseconds(350))
                 return false;
             // Keep only samples near the LAST accepted observation, not the oldest or the centroid.
             var last = _samples[^1];
@@ -79,7 +84,7 @@ public sealed class CalibrationSession
             if (nearby.Length < _requiredSamples) return false;
             var x = Median(nearby.Select(p => p.X));
             var y = Median(nearby.Select(p => p.Y));
-            var target = Targets[_completed.Count];
+            var target = _targets[_completed.Count];
             _completed.Add(new CalibrationMeasurement(_completed.Count + 1,
                 target.X * _width, target.Y * _height,
                 (float)((Math.Atan2(y, x) * 180 / Math.PI + 360) % 360),
@@ -109,7 +114,7 @@ public sealed class CalibrationSession
     {
         lock (_gate)
         {
-            if (!_active || !_armed || _completed.Count >= Targets.Length) return;
+            if (!_active || !_armed || _completed.Count >= _targets.Length) return;
             if (!float.IsFinite(angleDegrees) || !float.IsFinite(distanceMillimeters)
                 || distanceMillimeters <= 0) return;
             var angle = angleDegrees * Math.PI / 180d;
@@ -160,8 +165,8 @@ public sealed class CalibrationSession
             // Release changes the visual state but never auto-accepts a calibration point.
             if (_active && _collecting && DateTimeOffset.UtcNow - _lastHit > TimeSpan.FromMilliseconds(350))
                 _collecting = false;
-            var completed = _completed.Count == Targets.Length;
-            var targets = Targets.Select((t, i) => new CalibrationTarget(i + 1, t.Label, t.X, t.Y, i < _completed.Count)).ToArray();
+            var completed = _completed.Count == _targets.Length;
+            var targets = _targets.Select((t, i) => new CalibrationTarget(i + 1, t.Label, t.X, t.Y, i < _completed.Count)).ToArray();
             var model = ProjectionCalibration.TryCreate(_completed);
             string message;
             if (completed) message = "Mind az öt pont rögzítve.";
@@ -173,7 +178,7 @@ public sealed class CalibrationSession
                 var distance = (float)Math.Sqrt(x * x + y * y);
                 var mapped = model?.Transform(angle, distance);
                 var estimate = mapped is { } pos ? $"({pos.X:0}, {pos.Y:0}) px [{model!.Mode}]" : "még nem számítható";
-                message = $"Pont {_completed.Count + 1}: {(_ready ? "KÉSZ – vedd el az ujjad és nyomd meg a Rendben gombot" : "mérés folyamatban")} ({CountNearLast()}/{_requiredSamples} gyűjtött minta) | cél ({Targets[_completed.Count].X * _width:0}, {Targets[_completed.Count].Y * _height:0}) px | LiDAR ({x:0}, {y:0}) mm, {angle:0.0}°, {distance:0} mm | becsült képernyő: {estimate} | minták: {_samples.Count}";
+                message = $"Pont {_completed.Count + 1}: {(_ready ? "KÉSZ – vedd el az ujjad és nyomd meg a Rendben gombot" : "mérés folyamatban")} ({CountNearLast()}/{_requiredSamples} gyűjtött minta) | cél ({_targets[_completed.Count].X * _width:0}, {_targets[_completed.Count].Y * _height:0}) px | LiDAR ({x:0}, {y:0}) mm, {angle:0.0}°, {distance:0} mm | becsült képernyő: {estimate} | minták: {_samples.Count}";
             }
             else message = completed ? "Mind az öt pont rögzítve." : !_armed ? $"Pont {_completed.Count + 1}/5: kattints a Pont mérésének indítása gombra." : _ready ? $"Pont {_completed.Count + 1}/5: {_samples.Count} minta kész. Vedd el az ujjad, majd nyomd meg a Rendben gombot." : $"Pont {_completed.Count + 1}/5: {_samples.Count}/{RequiredSamples} minta; érintsd meg a célpontot.";
             double? centerError = null;
@@ -282,12 +287,12 @@ public sealed class CalibrationSession
     }
     public void Save(string serial, string displayId, float?[]? learnedDistances = null,
         float leftLimit = -6000, float rightLimit = 6000, float topLimit = 6000, float bottomLimit = -6000,
-        bool useDisplayScaling = true, float minimumDistanceMm = 150, float deviationThresholdMm = 40, int rotationDegrees = 0, bool mirrorX = false, bool mirrorY = false, string? lidarConfigJson = null, int? projectionOffsetX = null, int? projectionOffsetY = null)
+        bool useDisplayScaling = true, float minimumDistanceMm = 150, float deviationThresholdMm = 40, int rotationDegrees = 0, bool mirrorX = false, bool mirrorY = false, string? lidarConfigJson = null, int? projectionOffsetX = null, int? projectionOffsetY = null, string? name = null)
     {
         CalibrationMeasurement[] points;
         lock (_gate)
         {
-            if (_completed.Count != Targets.Length) throw new InvalidOperationException("Öt mérési pont szükséges.");
+            if (_completed.Count != _targets.Length) throw new InvalidOperationException("Öt mérési pont szükséges.");
             points = _completed.ToArray();
         }
         // User may explicitly save even an inaccurate or degenerate calibration.
@@ -302,7 +307,7 @@ public sealed class CalibrationSession
         var path = Path.Combine(folder, safe + "_" + DisplayKey(displayId) + "_" + DateTimeOffset.UtcNow.ToString("yyyyMMdd_HHmmss_fff") + ".json");
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(new CalibrationProfile(serial, displayId, DateTimeOffset.UtcNow, points, learnedDistances, _width, _height,
-            leftLimit, rightLimit, topLimit, bottomLimit, useDisplayScaling, minimumDistanceMm, deviationThresholdMm, rotationDegrees, mirrorX, mirrorY, lidarConfigJson, projectionOffsetX, projectionOffsetY),
+            leftLimit, rightLimit, topLimit, bottomLimit, useDisplayScaling, minimumDistanceMm, deviationThresholdMm, rotationDegrees, mirrorX, mirrorY, lidarConfigJson, projectionOffsetX, projectionOffsetY, name),
             new JsonSerializerOptions { WriteIndented = true }));
         File.Move(tmp, path, true);
     }

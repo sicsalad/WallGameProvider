@@ -58,6 +58,24 @@ public partial class GameHostWindow : Window
     private DateTimeOffset _learningUntil;
     private CalibrationProjectionWindow? _projectionCalibration;
     private bool _ready;
+    private bool _updatingLidarSelectors, _lidarFault, _refreshingTeams, _applicationBusy, _updatingProjection;
+    private GameSourceKind? _activeSource;
+    private string? _activeMiniGameId, _activeWebUrl;
+    private string _activeApplicationName = "";
+    private GameSourceKind SelectedSource => (GameSourceKind)Math.Clamp(ApplicationTypeCombo.SelectedIndex, 0, 2);
+    private string CalibrationKey(string serial) => serial + "|" + _settings.TargetDisplayId;
+    private sealed record SavedCalibrationChoice(string Path, CalibrationProfile Profile)
+    {
+        public override string ToString() => string.IsNullOrWhiteSpace(Profile.Name)
+            ? Profile.SavedAt.LocalDateTime.ToString("yyyy.MM.dd HH:mm:ss")
+            : $"{Profile.Name} ({Profile.SavedAt.LocalDateTime:yyyy.MM.dd HH:mm})";
+    }
+
+    private void SaveHostSettings()
+    {
+        try { _settings.Save(); }
+        catch (Exception ex) { GameStatus.Text = "Beállítások mentése: " + ex.Message; }
+    }
     private DateTimeOffset _lastPreviewCapture;
     private bool _previewErrorReported;
     public GameHostWindow()
@@ -68,7 +86,8 @@ public partial class GameHostWindow : Window
         MiniGameResultLog.SetTeam(_settings.ActiveTeam);
         RefreshTeamList();
         MiniGamesCombo.ItemsSource = MiniGameCatalog.Discover();
-        MiniGamesCombo.SelectedIndex = MiniGamesCombo.Items.Count > 0 ? 0 : -1;
+        MiniGamesCombo.SelectedItem = MiniGamesCombo.Items.OfType<MiniGameEntry>().FirstOrDefault(g => g.Id == _settings.LastMiniGameId);
+        if (MiniGamesCombo.SelectedIndex < 0 && MiniGamesCombo.Items.Count > 0) MiniGamesCombo.SelectedIndex = 0;
         UrlCombo.ItemsSource = _settings.UrlHistory;
         UrlCombo.Text = _settings.Url;
         GameW.Text = _settings.GameWidth.ToString();
@@ -78,6 +97,7 @@ public partial class GameHostWindow : Window
         ProjectionOffsetX.Text = _settings.ProjectionOffsetX.ToString();
         ProjectionOffsetY.Text = _settings.ProjectionOffsetY.ToString();
         FullDisplayProjectionCheck.IsChecked = _settings.ProjectionUseFullDisplay;
+        OffsetProjectionRadio.IsChecked = !_settings.ProjectionUseFullDisplay;
         UpdateFullDisplayProjectionFields();
         _externalGame.MouseMode = _settings.MouseMode == ExternalMouseMode.NamedPipe ? ExternalMouseMode.Background : _settings.MouseMode;
         ExternalMouseModeCombo.SelectedIndex = (int)_settings.MouseMode;
@@ -85,7 +105,14 @@ public partial class GameHostWindow : Window
         ApplyPreviewStretch();
         PreviewMode.SelectedIndex = (int)_settings.PreviewMode;
         ProjectionMode.SelectedIndex = (int)_settings.ProjectionMode;
+        ApplicationTypeCombo.SelectedIndex = Math.Clamp((int)_settings.SourceKind, 0, 2);
         _ready = true;
+        UpdateApplicationControls();
+        if (!_settings.ProjectionUseFullDisplay) RememberCustomProjection();
+        UpdateFullDisplayProjectionFields();
+        if (_settings.ProjectionUseFullDisplay && DisplayCombo.SelectedItem is DisplayProfile startupDisplay && startupDisplay.Online)
+        { _settings.ProjectionWidth = startupDisplay.PhysicalWidth; _settings.ProjectionHeight = startupDisplay.PhysicalHeight; _settings.ProjectionOffsetX = _settings.ProjectionOffsetY = 0; }
+        Loaded += async (_, _) => { SaveHostSettings(); await RestartLidarAsync(discover: true); };
         _timer.Tick += (_, _) => Tick();
         _timer.Start();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplaySettingsChanged;
@@ -95,7 +122,7 @@ public partial class GameHostWindow : Window
         var selected = _settings.TargetDisplayId;
         DisplayCombo.ItemsSource = null;
         DisplayCombo.ItemsSource = _displays;
-        DisplayCombo.SelectedItem = _displays.FirstOrDefault(x => x.Id == selected) ?? _displays.FirstOrDefault();
+        DisplayCombo.SelectedItem = _displays.FirstOrDefault(x => x.Id == selected) ?? (string.IsNullOrEmpty(selected) ? _displays.FirstOrDefault() : null);
     }
     private void DisplayCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -107,6 +134,7 @@ public partial class GameHostWindow : Window
         DisplayDetectedInfo.Text = d.Online
             ? $"Tényleges: {d.PhysicalX},{d.PhysicalY} · {d.PhysicalWidth}×{d.PhysicalHeight} px · DPI {d.DpiX}/{d.DpiY} · forgatás {d.OrientationDegrees}° · EDID: {d.EdidManufacturer} {d.EdidModel} {d.EdidSerial} · {(d.Primary ? "elsődleges" : "másodlagos")}"
             : "Offline profil – nincs ellenőrizhető fizikai kijelző.";
+        var changedDisplay = _settings.TargetDisplayId != d.Id;
         _settings.TargetDisplayId = d.Id;
         if (_ready && _activeProfile is not null && _activeProfile.DisplayId != d.Id)
         {
@@ -115,6 +143,15 @@ public partial class GameHostWindow : Window
             RefreshSavedCalibrations();
         }
         UpdateFullDisplayProjectionFields();
+        if (_ready && !_refreshingDisplays && changedDisplay)
+        {
+            if (_settings.ProjectionUseFullDisplay && d.Online)
+            { _settings.ProjectionWidth = d.PhysicalWidth; _settings.ProjectionHeight = d.PhysicalHeight; _settings.ProjectionOffsetX = _settings.ProjectionOffsetY = 0; }
+            SaveHostSettings();
+            RefreshSavedCalibrations();
+            if (d.Online && _lidar is not null && !_lidarTransition && SavedCalibrationCombo.SelectedItem is SavedCalibrationChoice)
+                LoadCalibration_Click(this, new RoutedEventArgs());
+        }
         if (_ready && !_refreshingDisplays && (_webProjection is not null || _externalGame.IsRunning))
         {
             try { ApplyProjectionToRunningGame(); }
@@ -158,11 +195,13 @@ public partial class GameHostWindow : Window
             _displays = latest;
             _settings.TargetDisplayId = selected;
             RefreshDisplayList();
+            SaveHostSettings();
             UpdateFullDisplayProjectionFields();
             if (int.TryParse(ProjectionW.Text, out var currentWidth) && int.TryParse(ProjectionH.Text, out var currentHeight))
             {
                 _settings.ProjectionWidth = currentWidth;
                 _settings.ProjectionHeight = currentHeight;
+                if (_settings.ProjectionUseFullDisplay) _settings.ProjectionOffsetX = _settings.ProjectionOffsetY = 0;
             }
             RefreshActiveCalibrationGeometry();
             var target = _displays.FirstOrDefault(d => d.Id == selected);
@@ -177,11 +216,13 @@ public partial class GameHostWindow : Window
                 if (_webProjection is not null) CloseWebProjection();
                 if (_externalGame.IsRunning)
                 {
-                    _externalGame.Stop(); // Request graceful exit; do not kill the process.
+                    _externalGame.Stop(); // Attached programs are detached, not terminated.
+                    CloseExternalProjection();
                     ExternalPreviewPanel.Visibility = Visibility.Collapsed;
                     ExternalPreviewImage.Source = null;
                 }
-                MirrorCheck.IsChecked = false;
+                _activeSource = null;
+                UpdateApplicationControls();
                 GameStatus.Text = "A kiválasztott kijelző levált. A vetítés leállt.";
             }
             else if (_webProjection is not null || _externalGame.IsRunning)
@@ -222,35 +263,77 @@ public partial class GameHostWindow : Window
             if (!int.TryParse(GameW.Text, out var gw) || !int.TryParse(GameH.Text, out var gh)
                 || !int.TryParse(ProjectionW.Text, out var pw) || !int.TryParse(ProjectionH.Text, out var ph)
                 || Math.Min(Math.Min(gw, gh), Math.Min(pw, ph)) <= 0) throw new ArgumentException("Érvénytelen képméret.");
+            if (!int.TryParse(ProjectionOffsetX.Text, out var ox) || !int.TryParse(ProjectionOffsetY.Text, out var oy))
+                throw new ArgumentException("Érvénytelen vetítési X/Y eltolás.");
+            if (DisplayCombo.SelectedItem is DisplayProfile d && d.Online)
+                ProjectionGeometry.Placement(d, pw, ph, ox, oy);
+            var geometryChanged = _settings.ProjectionWidth != pw || _settings.ProjectionHeight != ph
+                || _settings.ProjectionOffsetX != ox || _settings.ProjectionOffsetY != oy;
+            if (geometryChanged && (_calibration.Active || _orientationStage))
+                CancelCalibration_Click(sender, e);
             _settings.GameWidth = gw; _settings.GameHeight = gh;
             _settings.ProjectionWidth = pw; _settings.ProjectionHeight = ph;
             _settings.ProjectionUseFullDisplay = FullDisplayProjectionCheck.IsChecked == true;
-            if (!int.TryParse(ProjectionOffsetX.Text, out var ox) || !int.TryParse(ProjectionOffsetY.Text, out var oy))
-                throw new ArgumentException("Érvénytelen vetítési X/Y eltolás.");
             _settings.ProjectionOffsetX = ox; _settings.ProjectionOffsetY = oy;
+            if (!_settings.ProjectionUseFullDisplay) RememberCustomProjection();
             // Same-aspect resolution changes preserve calibration after rescaling.
             _settings.MouseMode = (ExternalMouseMode)Math.Clamp(ExternalMouseModeCombo.SelectedIndex, 0, 2);
             _externalGame.MouseMode = _settings.MouseMode == ExternalMouseMode.NamedPipe ? ExternalMouseMode.Background : _settings.MouseMode;
             _settings.PreviewMode = (ImageFitMode)Math.Max(0, PreviewMode.SelectedIndex);
             _settings.ProjectionMode = (ImageFitMode)Math.Max(0, ProjectionMode.SelectedIndex);
-            _settings.Url = UrlCombo.Text;
             if ((_webProjection is not null || _externalGame.IsRunning)
                 && DisplayCombo.SelectedItem is DisplayProfile activeDisplay)
                 ProjectionGeometry.Placement(activeDisplay, pw, ph, ox, oy);
             _settings.Save();
-            RefreshActiveCalibrationGeometry();
+            if (geometryChanged) RefreshActiveCalibrationGeometry();
             ApplyPreviewStretch();
             ApplyProjectionToRunningGame();
             GameStatus.Text = "Beállítások mentve, a vetítési geometria alkalmazva.";
         }
         catch (Exception ex) { GameStatus.Text = ex.Message; }
     }
+    private void RememberCustomProjection()
+    {
+        if (int.TryParse(ProjectionW.Text, out int w) && w > 0 && int.TryParse(ProjectionH.Text, out int h) && h > 0
+            && int.TryParse(ProjectionOffsetX.Text, out int x) && int.TryParse(ProjectionOffsetY.Text, out int y))
+        {
+            _settings.CustomProjectionWidth = w; _settings.CustomProjectionHeight = h;
+            _settings.CustomProjectionOffsetX = x; _settings.CustomProjectionOffsetY = y;
+        }
+    }
+
     private void FullDisplayProjectionChanged(object sender, RoutedEventArgs e)
     {
-        if (!_ready) return;
-        UpdateFullDisplayProjectionFields();
-        if (FullDisplayProjectionCheck.IsChecked == true)
-            GameStatus.Text = "A vetítési terület a kiválasztott kijelző teljes fizikai felbontása. A futó vetítéshez nyomd meg a Vetítés alkalmazása gombot.";
+        if (!_ready || _updatingProjection) return;
+        _updatingProjection = true;
+        try
+        {
+            if (FullDisplayProjectionCheck.IsChecked == true && !_settings.ProjectionUseFullDisplay)
+                RememberCustomProjection();
+            else if (OffsetProjectionRadio.IsChecked == true && _settings.ProjectionUseFullDisplay)
+            {
+                ProjectionW.Text = _settings.CustomProjectionWidth.ToString();
+                ProjectionH.Text = _settings.CustomProjectionHeight.ToString();
+                ProjectionOffsetX.Text = _settings.CustomProjectionOffsetX.ToString();
+                ProjectionOffsetY.Text = _settings.CustomProjectionOffsetY.ToString();
+            }
+            UpdateFullDisplayProjectionFields();
+            SaveSettings_Click(sender, e);
+        }
+        finally { _updatingProjection = false; }
+    }
+    private void ProjectionField_Commit(object sender, RoutedEventArgs e)
+    {
+        if (_ready && !_updatingProjection && FullDisplayProjectionCheck.IsChecked != true)
+            SaveSettings_Click(sender, e);
+    }
+    private void ProjectionField_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter) { ProjectionField_Commit(sender, e); e.Handled = true; }
+    }
+    private void ProjectionMode_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_ready && !_updatingProjection) SaveSettings_Click(sender, e);
     }
 
     private void UpdateFullDisplayProjectionFields()
@@ -303,6 +386,7 @@ public partial class GameHostWindow : Window
         if (_externalGame.IsRunning && !_externalGame.IsAttached && !_externalGame.Relocate(display, _settings.ProjectionWidth,
             _settings.ProjectionHeight, _settings.ProjectionOffsetX, _settings.ProjectionOffsetY))
             throw new InvalidOperationException("A külső játékablak áthelyezése sikertelen.");
+        UpdateExternalProjection();
     }
 
     private void ApplyProjection_Click(object sender, RoutedEventArgs e)
@@ -317,7 +401,9 @@ public partial class GameHostWindow : Window
         if (!int.TryParse(ProjectionW.Text, out var width) || !int.TryParse(ProjectionH.Text, out var height)
             || !int.TryParse(ProjectionOffsetX.Text, out var ox) || !int.TryParse(ProjectionOffsetY.Text, out var oy))
             throw new InvalidOperationException("Érvénytelen vetítési méretek vagy eltolás.");
-        return ProjectionGeometry.Placement(display, width, height, ox, oy);
+        var visible = ProjectionGeometry.VisiblePart(display, ProjectionGeometry.Placement(display, width, height, ox, oy));
+        if (visible.Width == 0 || visible.Height == 0) throw new InvalidOperationException("A vetítési terület nem látható a célkijelzőn.");
+        return visible;
     }
 
     private void SaveProjectionScreenshot_Click(object sender, RoutedEventArgs e)
@@ -339,7 +425,7 @@ public partial class GameHostWindow : Window
             _recordedVideoPath = _projectionRecorder.Start(CurrentProjectionRectangle(), outputPath:
                 MiniGameResultLog.NewMediaPath("Videos", ".mp4"));
             StartVideoButton.IsEnabled = false;
-            StopVideoButton.IsEnabled = true;
+            StopVideoButton.IsEnabled = true; StartVideoButton.Visibility = Visibility.Collapsed; StopVideoButton.Visibility = Visibility.Visible;
             GameStatus.Text = "Videófelvétel folyamatban: " + _recordedVideoPath;
         }
         catch (Exception ex) { GameStatus.Text = "Videó indítása: " + ex.Message; }
@@ -358,7 +444,7 @@ public partial class GameHostWindow : Window
         finally
         {
             StartVideoButton.IsEnabled = true;
-            StopVideoButton.IsEnabled = false;
+            StopVideoButton.IsEnabled = false; StartVideoButton.Visibility = Visibility.Visible; StopVideoButton.Visibility = Visibility.Collapsed;
         }
     }
 
@@ -373,16 +459,103 @@ public partial class GameHostWindow : Window
         catch (Exception ex) { GameStatus.Text = "Mentések mappája: " + ex.Message; }
     }
 
+    private void RunningGames_DropDownOpened(object? sender, EventArgs e) => FindRunningGames_Click(this, new RoutedEventArgs());
     private void FindRunningGames_Click(object sender, RoutedEventArgs e)
     {
         try
         {
+            var selected = RunningGamesCombo.SelectedItem as RunningGameWindow;
             var windows = RunningGameWindows.Discover();
             RunningGamesCombo.ItemsSource = windows;
-            RunningGamesCombo.SelectedIndex = windows.Count > 0 ? 0 : -1;
-            GameStatus.Text = $"{windows.Count} látható, saját ablakkal rendelkező alkalmazás található. Válassz egyet a listából.";
+            RunningGamesCombo.SelectedItem = windows.FirstOrDefault(w => selected is not null && w.ProcessId == selected.ProcessId && w.Handle == selected.Handle);
+            GameStatus.Text = $"{windows.Count} látható, saját ablakkal rendelkező alkalmazás.";
         }
         catch (Exception ex) { GameStatus.Text = "Ablakok keresése: " + ex.Message; }
+    }
+
+    private void ApplicationType_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready) return;
+        _settings.SourceKind = SelectedSource;
+        SaveHostSettings();
+        UpdateApplicationControls();
+    }
+    private void ApplicationSelection_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready) return;
+        if (MiniGamesCombo.SelectedItem is MiniGameEntry game)
+        { _settings.LastMiniGameId = game.Id; SaveHostSettings(); }
+        UpdateApplicationControls();
+    }
+    private void UpdateApplicationControls()
+    {
+        if (!_ready) return;
+        var source = SelectedSource;
+        UrlCombo.Visibility = source == GameSourceKind.Web ? Visibility.Visible : Visibility.Collapsed;
+        MiniGamesCombo.Visibility = source == GameSourceKind.MiniGame ? Visibility.Visible : Visibility.Collapsed;
+        RunningGamesCombo.Visibility = source == GameSourceKind.Application ? Visibility.Visible : Visibility.Collapsed;
+        ApplicationStartButton.Content = source == GameSourceKind.Application ? "Kapcsolódás" : "Indítás";
+        ApplicationStopButton.Content = _activeSource == GameSourceKind.Application ? "Leválasztás" : "Leállítás";
+        ApplicationStartButton.IsEnabled = !_applicationBusy;
+        ApplicationStopButton.IsEnabled = !_applicationBusy && _activeSource.HasValue;
+        ApplicationNameText.Text = _activeSource.HasValue ? _activeApplicationName :
+            source switch
+            {
+                GameSourceKind.MiniGame => (MiniGamesCombo.SelectedItem as MiniGameEntry)?.Name ?? "–",
+                GameSourceKind.Application => (RunningGamesCombo.SelectedItem as RunningGameWindow)?.Title ?? "–",
+                _ => "–"
+            };
+    }
+    private async void UrlCombo_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; await StartSelectedApplicationAsync(); }
+    }
+    private async void StartApplication_Click(object sender, RoutedEventArgs e) => await StartSelectedApplicationAsync();
+    private async Task StartSelectedApplicationAsync()
+    {
+        if (_applicationBusy || _closingHost) return;
+        var source = SelectedSource;
+        var mini = MiniGamesCombo.SelectedItem as MiniGameEntry;
+        if (source == GameSourceKind.MiniGame && (mini is null || !File.Exists(mini.EntryPath)))
+        { GameStatus.Text = "Válassz elérhető minijátékot."; return; }
+        if (source == GameSourceKind.Application && RunningGamesCombo.SelectedItem is not RunningGameWindow)
+        { GameStatus.Text = "Válassz futó alkalmazást."; return; }
+        var url = source == GameSourceKind.MiniGame ? new Uri(mini!.EntryPath).AbsoluteUri : UrlCombo.Text.Trim();
+        if (source == GameSourceKind.Web && (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https")))
+        { GameStatus.Text = "Érvényes HTTP/HTTPS webcím szükséges."; return; }
+        _applicationBusy = true;
+        UpdateApplicationControls();
+        try
+        {
+            StopActiveApplication();
+            if (source == GameSourceKind.Application)
+            {
+                AttachRunningGame_Click(this, new RoutedEventArgs());
+                if (_externalGame.IsRunning)
+                { _activeSource = source; _activeApplicationName = (RunningGamesCombo.SelectedItem as RunningGameWindow)!.Title; }
+            }
+            else
+            {
+                _activeSource = source;
+                _activeMiniGameId = source == GameSourceKind.MiniGame ? mini!.Id : null;
+                _activeApplicationName = source == GameSourceKind.MiniGame ? mini!.Name : url;
+                _activeWebUrl = url;
+                await StartWebAsync(url);
+            }
+            EnableLidarClicksIfCalibrated();
+        }
+        catch (Exception ex) { StopActiveApplication(); GameStatus.Text = "Indítás: " + ex.Message; }
+        finally { _applicationBusy = false; UpdateApplicationControls(); }
+    }
+    private void StopApplication_Click(object sender, RoutedEventArgs e) => StopActiveApplication();
+    private void StopActiveApplication()
+    {
+        Interlocked.Increment(ref _inputGeneration);
+        if (_externalGame.IsAttached) DetachRunningGame_Click(this, new RoutedEventArgs());
+        if ((_activeSource is GameSourceKind.Web or GameSourceKind.MiniGame) || _webProjection is not null)
+            StopMiniGame_Click(this, new RoutedEventArgs());
+        _activeSource = null; _activeMiniGameId = null; _activeWebUrl = null; _activeApplicationName = "";
+        UpdateApplicationControls();
     }
 
     private void AttachRunningGame_Click(object sender, RoutedEventArgs e)
@@ -397,13 +570,15 @@ public partial class GameHostWindow : Window
             _embeddedBuiltInGame = false;
             _gameInputTracker.Reset();
             _externalGame.Attach(target);
+            if (Browser.CoreWebView2 is not null) Browser.CoreWebView2.Navigate("about:blank");
             Browser.Visibility = Visibility.Collapsed;
             WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
             ExternalPreviewPanel.Visibility = Visibility.Visible;
             _previewErrorReported = false;
-            GameStatus.Text = $"Csatlakozva: {target.ProcessName} (PID {target.ProcessId}). A játék eredeti ablakát nem helyezzük át; a LiDAR és az előnézet kattintásai oda mennek.";
+            UpdateExternalProjection();
+            GameStatus.Text = $"Csatlakozva: {target.ProcessName} (PID {target.ProcessId}). Az eredeti ablak változatlan helyen fut; a LiDAR és az előnézet kattintásai oda mennek.";
         }
-        catch (Exception ex) { GameStatus.Text = "Csatlakozás sikertelen: " + ex.Message; }
+        catch (Exception ex) { if (_externalGame.IsAttached) _externalGame.Detach(); CloseExternalProjection(); GameStatus.Text = "Csatlakozás sikertelen: " + ex.Message; }
     }
 
     private void DetachRunningGame_Click(object sender, RoutedEventArgs e)
@@ -411,6 +586,7 @@ public partial class GameHostWindow : Window
         if (!_externalGame.IsAttached)
         { GameStatus.Text = "Nincs csatlakoztatott külső játék."; return; }
         _externalGame.Detach();
+        CloseExternalProjection();
         ExternalPreviewPanel.Visibility = Visibility.Collapsed;
         ExternalPreviewImage.Source = null;
         if (_webProjection is null) Browser.Visibility = Visibility.Visible;
@@ -447,48 +623,75 @@ public partial class GameHostWindow : Window
 
     private void RefreshTeamList()
     {
-        System.IO.Directory.CreateDirectory(MiniGameResultLog.RootDirectory);
-        TeamCombo.ItemsSource = System.IO.Directory.EnumerateDirectories(MiniGameResultLog.RootDirectory)
-            .Select(System.IO.Path.GetFileName).OrderBy(x => x).ToList();
-        TeamCombo.Text = MiniGameResultLog.TeamName;
-        ActiveTeamText.Text = "Aktív: " + MiniGameResultLog.TeamName;
-    }
-    private void SelectMiniGameTeam_Click(object sender, RoutedEventArgs e)
-    {
+        _refreshingTeams = true;
         try
         {
-            if (_projectionRecorder.IsRecording)
-                throw new InvalidOperationException("Videófelvétel közben nem lehet csapatot váltani.");
-            MiniGameResultLog.SetTeam(TeamCombo.Text);
-            _settings.ActiveTeam = MiniGameResultLog.TeamName;
-            _settings.Save();
-            RefreshTeamList();
-            GameStatus.Text = "Aktív csapat: " + MiniGameResultLog.TeamName;
+            Directory.CreateDirectory(MiniGameResultLog.RootDirectory);
+            TeamCombo.ItemsSource = Directory.EnumerateDirectories(MiniGameResultLog.RootDirectory)
+                .Select(System.IO.Path.GetFileName).OrderBy(x => x).ToList();
+            TeamCombo.SelectedItem = MiniGameResultLog.TeamName;
+            TeamCombo.Text = MiniGameResultLog.TeamName;
         }
-        catch (Exception ex) { GameStatus.Text = "Csapat kiválasztása: " + ex.Message; }
+        finally { _refreshingTeams = false; }
+    }
+    private bool ActivateTeam(string? name, bool create)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        name = name.Trim();
+        if (string.Equals(name, MiniGameResultLog.TeamName, StringComparison.Ordinal)) return true;
+        if (!create && !TeamCombo.Items.OfType<string>().Contains(name, StringComparer.CurrentCultureIgnoreCase)) return false;
+        try
+        {
+            if (_projectionRecorder.IsRecording) throw new InvalidOperationException("Videófelvétel közben nem lehet csapatot váltani.");
+            MiniGameResultLog.SetTeam(name);
+            _settings.ActiveTeam = MiniGameResultLog.TeamName;
+            SaveHostSettings();
+            RefreshTeamList();
+            ApplyActiveTeamConfiguration();
+            GameStatus.Text = "Aktív csapat: " + MiniGameResultLog.TeamName;
+            return true;
+        }
+        catch (Exception ex) { GameStatus.Text = "Csapat kiválasztása: " + ex.Message; RefreshTeamList(); return false; }
+    }
+    private void ApplyActiveTeamConfiguration()
+    {
+        if (_activeMiniGameId is not string gameId) return;
+        var json = TeamGameProfiles.BuildConfigJson(gameId);
+        if (_webProjection is not null) _webProjection.UpdateGameConfiguration(json);
+        else if (_embeddedBuiltInGame && Browser.CoreWebView2 is not null) Browser.CoreWebView2.PostWebMessageAsJson(json);
+    }
+    private void Team_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_ready && !_refreshingTeams && TeamCombo.SelectedItem is string name) ActivateTeam(name, false);
+    }
+    private void Team_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter) ActivateTeam(TeamCombo.Text, false);
+    }
+    private void Team_FocusLost(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e)
+    {
+        if (_ready && !_refreshingTeams && !TeamCombo.IsKeyboardFocusWithin) ActivateTeam(TeamCombo.Text, false);
     }
     private void EditTeamRoster_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            if (!string.Equals(TeamCombo.Text.Trim(), MiniGameResultLog.TeamName, StringComparison.Ordinal))
-                SelectMiniGameTeam_Click(sender, e);
+            if (!ActivateTeam(TeamCombo.Text, true)) return;
             new TeamRosterWindow { Owner = this }.ShowDialog();
+            ApplyActiveTeamConfiguration();
         }
         catch (Exception ex) { GameStatus.Text = "Csapattagok: " + ex.Message; }
     }
+
     private static string GameVirtualUrl(Uri fileUri)
     {
         var gameId = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(fileUri.LocalPath));
         return "https://easywall-games.local/" + Uri.EscapeDataString(gameId ?? string.Empty) + "/index.html";
     }
-    private string? ActiveGameId()
-    {
-        if (MiniGamesCombo.SelectedItem is not MiniGameEntry game) return null;
-        return System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(game.EntryPath));
-    }
+    private string? ActiveGameId() => _activeMiniGameId;
     private void ProcessGameMessage(string json)
     {
+        if (_activeSource != GameSourceKind.MiniGame) return;
         try
         {
             using var doc = System.Text.Json.JsonDocument.Parse(json);
@@ -510,16 +713,8 @@ public partial class GameHostWindow : Window
         }
         catch (Exception ex) { GameStatus.Text = "Játékbeállítás mentési hiba: " + ex.Message; }
     }
-    private string CurrentGameLabel() =>
-        MiniGamesCombo.SelectedItem is MiniGameEntry game ? game.Name : "EasyWall játék";
+    private string CurrentGameLabel() => _activeApplicationName.Length == 0 ? "EasyWall játék" : _activeApplicationName;
 
-    private void StartMiniGame_Click(object sender, RoutedEventArgs e)
-    {
-        if (MiniGamesCombo.SelectedItem is not MiniGameEntry game) { GameStatus.Text = "Válassz minijátékot."; return; }
-        if (!System.IO.File.Exists(game.EntryPath)) { GameStatus.Text = "A játékfájl hiányzik."; return; }
-        UrlCombo.Text = new Uri(game.EntryPath).AbsoluteUri;
-        LoadUrl_Click(sender, e);
-    }
     private void StopMiniGame_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -530,7 +725,7 @@ public partial class GameHostWindow : Window
             if (Browser.CoreWebView2 is not null) Browser.CoreWebView2.Navigate("about:blank");
             WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
             Browser.Visibility = Visibility.Visible;
-            GameStatus.Text = "Minijáték leállítva.";
+            GameStatus.Text = "Játék leállítva.";
         }
         catch (Exception ex) { GameStatus.Text = "Leállítási hiba: " + ex.Message; }
     }
@@ -550,19 +745,18 @@ public partial class GameHostWindow : Window
         catch (Exception ex) { GameStatus.Text = "Eredménynapló hiba: " + ex.Message; }
     }
 
-    private async void LoadUrl_Click(object sender, RoutedEventArgs e)
+    private async Task StartWebAsync(string url)
     {
-        var url = UrlCombo.Text.Trim();
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
             || (uri.Scheme != "https" && uri.Scheme != "http"
                 && !(uri.IsFile && MiniGameCatalog.Discover().Any(game => string.Equals(
                     System.IO.Path.GetFullPath(uri.LocalPath), System.IO.Path.GetFullPath(game.EntryPath),
                     StringComparison.OrdinalIgnoreCase)))))
-        { GameStatus.Text = "HTTP/HTTPS URL vagy beépített minijáték szükséges."; return; }
+        throw new ArgumentException("HTTP/HTTPS URL vagy beépített minijáték szükséges.");
         try
         {
             if (_externalGame.IsRunning)
-                throw new InvalidOperationException("Előbb zárd be a külső játékot.");
+                throw new InvalidOperationException("Előbb válaszd le a külső játékot.");
             ExternalPreviewPanel.Visibility = Visibility.Collapsed;
             _embeddedBuiltInGame = uri.IsFile && MirrorCheck.IsChecked != true;
             _gameInputTracker.Reset();
@@ -584,15 +778,19 @@ public partial class GameHostWindow : Window
                 _settings.GameWidth = gw; _settings.GameHeight = gh;
                 _settings.ProjectionMode = (ImageFitMode)Math.Max(0, ProjectionMode.SelectedIndex);
                 _webProjection = new WebProjectionWindow(display, pw, ph, ox, oy, gw, gh, _settings.ProjectionMode);
+                var opened = _webProjection;
                 _webProjection.Closed += (_, _) =>
                 {
+                    if (!ReferenceEquals(_webProjection, opened)) return;
                     _webProjection = null;
+                    _activeSource = null; _activeMiniGameId = null;
+                    UpdateApplicationControls();
                     WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
                     WebProjectionPreviewImage.Source = null;
                     Browser.Visibility = Visibility.Visible;
-                    MirrorCheck.IsChecked = false;
                 };
                 _webProjection.MiniGameResultReceived += ProcessGameMessage;
+                _webProjection.DocumentTitleChanged += title => SetWebTitle(title);
                 _webProjection.Show();
                 if (uri.IsFile && ActiveGameId() is string projectedId)
                     _webProjection.SetGameConfiguration(TeamGameProfiles.BuildConfigJson(projectedId));
@@ -606,34 +804,43 @@ public partial class GameHostWindow : Window
                 WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
                 Browser.Visibility = Visibility.Visible;
                 await Browser.EnsureCoreWebView2Async();
+                Browser.CoreWebView2.DocumentTitleChanged -= EmbeddedDocumentTitleChanged;
+                Browser.CoreWebView2.DocumentTitleChanged += EmbeddedDocumentTitleChanged;
                 Browser.CoreWebView2.WebMessageReceived -= BrowserMiniGameMessageReceived;
                 Browser.CoreWebView2.WebMessageReceived += BrowserMiniGameMessageReceived;
-                if (uri.IsFile && ActiveGameId() is string embeddedId)
-                {
-                    var configuration = TeamGameProfiles.BuildConfigJson(embeddedId);
-                    void OnLoaded(object? source, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs args)
-                    {
-                        Browser.CoreWebView2.NavigationCompleted -= OnLoaded;
-                        if (args.IsSuccess) Browser.CoreWebView2.PostWebMessageAsJson(configuration);
-                    }
-                    Browser.CoreWebView2.NavigationCompleted += OnLoaded;
-                }
                 if (uri.IsFile)
                 {
                     Browser.CoreWebView2.SetVirtualHostNameToFolderMapping(
                         "easywall-games.local", System.IO.Path.GetDirectoryName(System.IO.Path.GetDirectoryName(uri.LocalPath))!,
                         Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow);
                 }
-                Browser.CoreWebView2.Navigate(uri.IsFile ? GameVirtualUrl(uri) : uri.AbsoluteUri);
+                await WebProjectionWindow.NavigateAndWaitAsync(Browser.CoreWebView2, uri.IsFile ? GameVirtualUrl(uri) : uri.AbsoluteUri);
+                if (uri.IsFile && ActiveGameId() is string embeddedId)
+                    Browser.CoreWebView2.PostWebMessageAsJson(TeamGameProfiles.BuildConfigJson(embeddedId));
+                SetWebTitle(Browser.CoreWebView2.DocumentTitle);
             }
-            _settings.Url = url;
-            _settings.UrlHistory.RemoveAll(x => x == url);
-            _settings.UrlHistory.Insert(0, url);
-            if (_settings.UrlHistory.Count > 30) _settings.UrlHistory.RemoveRange(30, _settings.UrlHistory.Count - 30);
-            _settings.Save();
-            GameStatus.Text = "Webes játék betöltése...";
+            if (!uri.IsFile)
+            {
+                _settings.Url = url;
+                _settings.UrlHistory.RemoveAll(x => x == url);
+                _settings.UrlHistory.Insert(0, url);
+                if (_settings.UrlHistory.Count > 30) _settings.UrlHistory.RemoveRange(30, _settings.UrlHistory.Count - 30);
+                UrlCombo.Items.Refresh(); UrlCombo.Text = url;
+            }
+            SaveHostSettings();
+            GameStatus.Text = "Játék betöltve.";
         }
-        catch (Exception ex) { GameStatus.Text = ex.Message; }
+        catch { throw; }
+    }
+    private void EmbeddedDocumentTitleChanged(object? sender, object e)
+    {
+        if (_webProjection is null && Browser.CoreWebView2 is { } core && core.Source != "about:blank") SetWebTitle(core.DocumentTitle);
+    }
+    private void SetWebTitle(string title)
+    {
+        if (_activeSource != GameSourceKind.Web || string.IsNullOrWhiteSpace(title)) return;
+        _activeApplicationName = title;
+        UpdateApplicationControls();
     }
     private bool _externalPreviewDragging;
     private bool TryPreviewPoint(System.Windows.FrameworkElement panel, System.Windows.Media.Imaging.BitmapSource? bitmap,
@@ -693,25 +900,65 @@ public partial class GameHostWindow : Window
         _externalPreviewDragging = false;
         _externalGame.ReleasePointer();
     }
-    private void MirrorChanged(object sender, RoutedEventArgs e)
+    private async void MirrorChanged(object sender, RoutedEventArgs e)
     {
-        if (!_ready) return;
-        if (MirrorCheck.IsChecked == false && _webProjection is not null)
+        if (!_ready || _applicationBusy) return;
+        try
         {
-            CloseWebProjection();
-            Browser.Visibility = Visibility.Visible;
-            WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
-            GameStatus.Text = "Vetített webes játék bezárva. A játék újratölthető az előnézetben.";
+            if (_webProjection is not null)
+            {
+                if (MirrorCheck.IsChecked == true) { _webProjection.Show(); ApplyProjectionToRunningGame(); }
+                else _webProjection.Hide();
+            }
+            else if (MirrorCheck.IsChecked == true && (_activeSource is GameSourceKind.Web or GameSourceKind.MiniGame) && _activeWebUrl is string url)
+            {
+                _applicationBusy = true; UpdateApplicationControls();
+                await StartWebAsync(url);
+            }
+            // Attached programs retain their original windows; the projection mirror is managed separately.
+            UpdateExternalProjection();
         }
-        else if (MirrorCheck.IsChecked == true)
-            GameStatus.Text = "A következő Web URL betöltésekor egyetlen játék indul a célkijelzőn, az előnézetben annak képe látszik.";
+        catch (Exception ex) { GameStatus.Text = "Megjelenítés: " + ex.Message; }
+        finally { _applicationBusy = false; UpdateApplicationControls(); }
     }
+
     private void CloseWebProjection()
     {
         if (_webProjection is null) return;
         var window = _webProjection;
         _webProjection = null;
         window.Close();
+    }
+    private ExternalProjectionWindow? _externalProjection;
+    private void CloseExternalProjection()
+    {
+        if (_externalProjection is null) return;
+        var window = _externalProjection; _externalProjection = null;
+        window.Close();
+    }
+    private void UpdateExternalProjection()
+    {
+        if (MirrorCheck.IsChecked != true || !_externalGame.IsAttached)
+        { CloseExternalProjection(); return; }
+        if (DisplayCombo.SelectedItem is not DisplayProfile display || !display.Online)
+        { CloseExternalProjection(); return; }
+        var full = ProjectionGeometry.Placement(display, _settings.ProjectionWidth, _settings.ProjectionHeight,
+            _settings.ProjectionOffsetX, _settings.ProjectionOffsetY);
+        if (_externalProjection is null)
+        {
+            _externalProjection = new ExternalProjectionWindow(display, full, _settings.ProjectionMode);
+            _externalProjection.Show();
+        }
+        else _externalProjection.Reconfigure(display, full, _settings.ProjectionMode);
+    }
+    private bool ExternalProjectionOverlapsClient()
+    {
+        if (_externalProjection is null || _externalGame.ClientRectangle() is not PixelRect client
+            || DisplayCombo.SelectedItem is not DisplayProfile display || !display.Online) return false;
+        var full = ProjectionGeometry.Placement(display, _settings.ProjectionWidth, _settings.ProjectionHeight,
+            _settings.ProjectionOffsetX, _settings.ProjectionOffsetY);
+        var overlap = ProjectionGeometry.Intersection(client, ProjectionGeometry.VisiblePart(display, full));
+        return overlap.Width > 0 && overlap.Height > 0;
     }
     private bool HasBuiltInGame => _webProjection?.IsBuiltInGame == true ||
         (_webProjection is null && _embeddedBuiltInGame && Browser.CoreWebView2 is not null);
@@ -819,67 +1066,133 @@ public partial class GameHostWindow : Window
         _lidarControllerWindow?.SetHostOwned(true);
         try
         {
-            LidarStatus.Text = "LiDAR keresése...";
-            var result = await _sharedLidar.Command(LidarCommand.ListPorts);
-            if (!result.Success) throw new InvalidOperationException(result.Message);
-            var devices = result.Ports ?? Array.Empty<LidarInfo>();
-            LidarCombo.ItemsSource = devices;
-            LidarCombo.SelectedItem = devices.FirstOrDefault(d => d.SerialNumber == _sharedLidar.Info?.SerialNumber) ?? devices.FirstOrDefault();
+            var selected = (LidarCombo.SelectedItem as LidarInfo)?.SerialNumber ?? _settings.LastLidarSerial;
+            var devices = await DiscoverLidarsAsync();
+            PopulateLidarList(devices, selected);
             LidarStatus.Text = devices.Count == 0 ? "Nem található LiDAR." : $"{devices.Count} eszköz található.";
         }
-        catch (Exception ex) { LidarStatus.Text = ex.Message; }
+        catch (Exception ex) { _lidarFault = true; LidarStatus.Text = ex.Message; }
         finally { _lidarTransition = false; _lidarControllerWindow?.SetHostOwned(_lidar is not null); }
     }
 
-    private async void LidarOn_Click(object sender, RoutedEventArgs e)
+    private async Task<IReadOnlyList<LidarInfo>> DiscoverLidarsAsync()
+    {
+        var result = await _sharedLidar.Command(LidarCommand.ListPorts);
+        if (!result.Success) throw new InvalidOperationException(result.Message);
+        return result.Ports ?? Array.Empty<LidarInfo>();
+    }
+
+    private void PopulateLidarList(IReadOnlyList<LidarInfo> devices, string? serial)
+    {
+        _updatingLidarSelectors = true;
+        try
+        {
+            var found = devices.FirstOrDefault(d => string.Equals(d.SerialNumber, serial, StringComparison.OrdinalIgnoreCase));
+            if (found is null && !string.IsNullOrEmpty(serial) && serial == _settings.LastLidarSerial)
+            {
+                var unavailable = new LidarInfo(_settings.LastLidarName + " – nem elérhető", serial,
+                    _settings.LastLidarPort, 0, "", 0);
+                LidarCombo.ItemsSource = devices.Append(unavailable).ToArray();
+                LidarCombo.SelectedItem = unavailable;
+            }
+            else
+            {
+                LidarCombo.ItemsSource = devices;
+                LidarCombo.SelectedItem = found ?? (string.IsNullOrWhiteSpace(serial) && devices.Count == 1 ? devices[0] : null);
+            }
+        }
+        finally { _updatingLidarSelectors = false; }
+    }
+    private async void Lidar_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_ready && !_updatingLidarSelectors && !_lidarTransition && LidarCombo.SelectedItem is LidarInfo selected)
+            await RestartLidarAsync(selected, discover: true);
+    }
+    private async void RestartLidar_Click(object sender, RoutedEventArgs e) => await RestartLidarAsync(discover: true);
+    private async void LidarOn_Click(object sender, RoutedEventArgs e) => await RestartLidarAsync(LidarCombo.SelectedItem as LidarInfo, discover: true);
+
+    private async Task RestartLidarAsync(LidarInfo? requested = null, bool discover = true)
     {
         if (_lidarTransition || _closingHost || _lidarControllerWindow?.IsBusy == true) return;
-        _lidarTransition = true;
+        _lidarTransition = true; _lidarFault = false;
+        LidarCombo.IsEnabled = SavedCalibrationCombo.IsEnabled = false;
         _lidarControllerWindow?.SetHostOwned(true);
         try
         {
-            if (_lidar is null)
+            LidarStatus.Text = "LiDAR újraindítása...";
+            InvalidatePendingHits();
+            _calibration.Cancel(); _orientationStage = false;
+            CloseProjectionCalibration(); CalibrationOverlay.Visibility = Visibility.Collapsed;
+            _lidarHitTestWindow?.Close();
+            _activeCalibration = null; _activeProfile = null;
+            await ReleaseHostLidarAsync();
+            if (_sharedLidar.State.IsConnected)
             {
-                var d = LidarCombo.SelectedItem as LidarInfo ?? (_sharedLidar.State.IsConnected ? _sharedLidar.Info as LidarInfo : null)
-                    ?? throw new InvalidOperationException("Válassz LiDAR-t vagy csatlakozz a közös kezelőben.");
-                if (_sharedLidar.State.IsConnected && !string.Equals(d.SerialNumber, _sharedLidar.Info?.SerialNumber, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("Másik LiDAR csatlakozik a közös kezelőben. Előbb bontsd a kapcsolatot.");
-                if (_sharedLidar.State.IsConnected && _sharedLidar.Info is LidarInfo connected) d = connected;
-                if (_activeProfile is not null && (_activeProfile.LidarSerial != d.SerialNumber || _activeProfile.DisplayId != _settings.TargetDisplayId))
-                { _activeProfile = null; _activeCalibration = null; }
-                _lidar = new GameHostLidarSource(_sharedLidar, d);
-                _lidar.DeviationDetected += OnDeviation;
-                await _lidar.ConnectAsync();
-                if (_activeProfile is { } saved) RestoreCalibration(saved);
-                else _lidar.ClearLearnedDistances();
+                var disconnected = await _sharedLidar.Command(LidarCommand.Disconnect);
+                if (!disconnected.Success) throw new InvalidOperationException(disconnected.Message);
             }
-            else if (_lidar.State is LidarConnectionState.Disconnected or LidarConnectionState.Faulted) await _lidar.ConnectAsync();
-            _lidar.MinimumDistanceMm = (float)LidarMinimumDistance.Value;
-            _lidar.DeviationThresholdMm = (float)LidarThresholdSlider.Value;
-            _lidar.SetBoxLimits((float)LidarLeftLimit.Value, (float)LidarRightLimit.Value,
-                (float)LidarTopLimit.Value, (float)LidarBottomLimit.Value);
-            _lidar.SetOrientation(LidarRotationCombo.SelectedIndex * 90, LidarMirrorX.IsChecked == true, LidarMirrorY.IsChecked == true);
-            if (_activeCalibration is null) _sonarDisplayRange = 6000;
+            var serial = requested?.SerialNumber ?? _settings.LastLidarSerial;
+            if (discover)
+            {
+                var devices = await DiscoverLidarsAsync();
+                PopulateLidarList(devices, serial);
+                var selected = LidarCombo.SelectedItem as LidarInfo;
+                requested = devices.FirstOrDefault(d => d.SerialNumber == selected?.SerialNumber);
+                if (requested is null)
+                {
+                    _lidarFault = !string.IsNullOrWhiteSpace(serial);
+                    LidarStatus.Text = _lidarFault ? "A korábbi LiDAR nem található: " + _settings.LastLidarName
+                        : devices.Count == 0 ? "Nincs csatlakoztatott LiDAR." : "Válassz LiDAR-t a listából.";
+                    RefreshSavedCalibrations(); return;
+                }
+            }
+            if (requested is null) return;
+            _lidar = new GameHostLidarSource(_sharedLidar, requested);
+            _lidar.DeviationDetected += OnDeviation;
+            await _lidar.ConnectAsync();
             if (_lidar.Health?.Status == LidarHealthStatus.Error) throw new InvalidOperationException("LiDAR health hiba.");
-            if (!_lidar.IsMotorRunning) await _lidar.StartMotorAsync();
-            var mode = ScanModeCombo.SelectedIndex == 1 ? LidarScanMode.Force : LidarScanMode.Normal;
-            if (_lidar.State == LidarConnectionState.Scanning && _sharedLidar.State.ScanMode != mode) await _lidar.StopScanAsync();
-            if (_lidar.State != LidarConnectionState.Scanning) await _lidar.StartScanAsync(mode);
             RefreshSavedCalibrations();
+            if (SavedCalibrationCombo.SelectedItem is SavedCalibrationChoice saved && DisplayCombo.SelectedItem is DisplayProfile { Online: true })
+            {
+                RestoreCalibration(saved.Profile);
+                _settings.LastCalibrations[CalibrationKey(_lidar.SerialNumber)] = saved.Path;
+            }
+            else
+            {
+                _lidar.ClearLearnedDistances();
+                _lidar.MinimumDistanceMm = (float)LidarMinimumDistance.Value;
+                _lidar.DeviationThresholdMm = (float)LidarThresholdSlider.Value;
+                _lidar.SetBoxLimits((float)LidarLeftLimit.Value, (float)LidarRightLimit.Value, (float)LidarTopLimit.Value, (float)LidarBottomLimit.Value);
+                _lidar.SetOrientation(LidarRotationCombo.SelectedIndex * 90, LidarMirrorX.IsChecked == true, LidarMirrorY.IsChecked == true);
+            }
+            if (!_lidar.IsMotorRunning) await _lidar.StartMotorAsync();
+            await _lidar.StartScanAsync(ScanModeCombo.SelectedIndex == 1 ? LidarScanMode.Force : LidarScanMode.Normal);
+            _settings.LastLidarSerial = requested.SerialNumber; _settings.LastLidarName = requested.Name; _settings.LastLidarPort = requested.PortName;
+            SaveHostSettings();
             _lidarControllerWindow?.RefreshHostFilters();
-            // The serial commands have completed; a valid profile can now activate the game input.
-            _lidarTransition = false;
-            EnableLidarClicksIfCalibrated();
-            LidarStatus.Text = $"Scan BE | {_lidar.SerialNumber} | Health: {_lidar.Health?.Status}"
-                + (LidarGameClicksCheck.IsChecked == true ? " | Játék-kattintás BE" : " | Játék-kattintáshoz tölts be kalibrációt");
+            LidarStatus.Text = _activeCalibration is null ? "Scan BE – játék-kattintáshoz érvényes kalibráció szükséges."
+                : $"Scan BE | {_lidar.SerialNumber} | Kalibráció aktív";
         }
         catch (Exception ex)
         {
+            _lidarFault = true;
             await ReleaseHostLidarAsync();
             LidarStatus.Text = ex.Message;
         }
-        finally { _lidarTransition = false; _lidarControllerWindow?.SetHostOwned(_lidar is not null); EnableLidarClicksIfCalibrated(); }
+        finally
+        {
+            _lidarTransition = false; LidarCombo.IsEnabled = SavedCalibrationCombo.IsEnabled = true;
+            _lidarControllerWindow?.SetHostOwned(_lidar is not null);
+            EnableLidarClicksIfCalibrated(); UpdateLidarStatusIndicator();
+        }
     }
+    private void UpdateLidarStatusIndicator()
+    {
+        var state = _lidar?.State ?? _sharedLidar.State.ConnectionState;
+        LidarStatusIndicator.Fill = _lidarFault || state == LidarConnectionState.Faulted ? Brushes.IndianRed :
+            state == LidarConnectionState.Scanning ? Brushes.LimeGreen : Brushes.Transparent;
+    }
+
     private void InvalidatePendingHits()
     {
         _touchEnabled = false;
@@ -912,6 +1225,7 @@ public partial class GameHostWindow : Window
             CloseProjectionCalibration();
             CalibrationOverlay.Visibility = Visibility.Collapsed;
             await ReleaseHostLidarAsync();
+            _lidarFault = false;
             LidarStatus.Text = "LiDAR leállítva, COM-port felszabadítva.";
         }
         catch (Exception ex) { LidarStatus.Text = ex.Message; }
@@ -926,22 +1240,29 @@ public partial class GameHostWindow : Window
 
     private void RefreshSavedCalibrations()
     {
-        SavedCalibrationCombo.Items.Clear();
-        if (_lidar is null || string.IsNullOrWhiteSpace(_settings.TargetDisplayId)) return;
-        foreach (var saved in CalibrationSession.ListSaved(_lidar.SerialNumber, _settings.TargetDisplayId))
+        _updatingLidarSelectors = true;
+        try
         {
-            SavedCalibrationCombo.Items.Add(new System.Windows.Controls.ComboBoxItem
-            {
-                Content = $"{saved.Profile.SavedAt.LocalDateTime:yyyy.MM.dd HH:mm:ss} | {saved.Profile.Points.Length} pont | háttér: {saved.Profile.LearnedDistances?.Count(d => d.HasValue) ?? 0}/360",
-                Tag = saved.Profile
-            });
+            SavedCalibrationCombo.ItemsSource = null;
+            if (_lidar is null || string.IsNullOrWhiteSpace(_settings.TargetDisplayId)) return;
+            var choices = CalibrationSession.ListSaved(_lidar.SerialNumber, _settings.TargetDisplayId)
+                .Select(saved => new SavedCalibrationChoice(saved.Path, saved.Profile)).ToArray();
+            SavedCalibrationCombo.ItemsSource = choices;
+            _settings.LastCalibrations.TryGetValue(CalibrationKey(_lidar.SerialNumber), out var path);
+            SavedCalibrationCombo.SelectedItem = choices.FirstOrDefault(c => c.Path == path) ?? choices.FirstOrDefault();
         }
-        if (SavedCalibrationCombo.Items.Count > 0) SavedCalibrationCombo.SelectedIndex = 0;
+        finally { _updatingLidarSelectors = false; }
+    }
+    private void Calibration_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_ready && !_updatingLidarSelectors && !_lidarTransition && _lidar is not null
+            && SavedCalibrationCombo.SelectedItem is SavedCalibrationChoice)
+            LoadCalibration_Click(sender, e);
     }
 
     private void EnableLidarClicksIfCalibrated()
     {
-        if (!_lidarTransition && _lidar?.State == LidarConnectionState.Scanning && _lidar.HasActiveBackground
+        if (!_lidarTransition && DisplayCombo.SelectedItem is DisplayProfile { Online: true } && _lidar?.State == LidarConnectionState.Scanning && _lidar.HasActiveBackground
             && _activeCalibration is not null && _activeProfile is not null
             && !_calibration.Active && CalibrationOverlay.Visibility != Visibility.Visible)
         {
@@ -1016,15 +1337,29 @@ public partial class GameHostWindow : Window
         CloseProjectionCalibration(); CalibrationOverlay.Visibility = Visibility.Collapsed;
         ClearLidarHitTest_Click(this, new RoutedEventArgs());
         _lidarHitTestWindow?.Close();
-        if (profile.ProjectionOffsetX is int ox && profile.ProjectionOffsetY is int oy)
+        if (DisplayCombo.SelectedItem is not DisplayProfile display || !display.Online)
+            throw new InvalidOperationException("A mentett vetítési helyhez online kijelző szükséges.");
+        // A teljes mentett geometriát állítjuk vissza; nem csak a szűrők és az eltolás kerülnek betöltésre.
+        var pw = profile.ProjectionWidth > 0 ? profile.ProjectionWidth : _settings.ProjectionWidth;
+        var ph = profile.ProjectionHeight > 0 ? profile.ProjectionHeight : _settings.ProjectionHeight;
+        var ox = profile.ProjectionOffsetX ?? _settings.ProjectionOffsetX;
+        var oy = profile.ProjectionOffsetY ?? _settings.ProjectionOffsetY;
+        ProjectionGeometry.Placement(display, pw, ph, ox, oy);
+        _updatingProjection = true;
+        try
         {
-            if (DisplayCombo.SelectedItem is not DisplayProfile display || !display.Online)
-                throw new InvalidOperationException("A mentett vetítési helyhez online kijelző szükséges.");
-            ProjectionGeometry.Placement(display, _settings.ProjectionWidth, _settings.ProjectionHeight, ox, oy);
+            bool full = pw == display.PhysicalWidth && ph == display.PhysicalHeight && ox == 0 && oy == 0;
+            FullDisplayProjectionCheck.IsChecked = full; OffsetProjectionRadio.IsChecked = !full;
+            _settings.ProjectionUseFullDisplay = full;
+            _settings.ProjectionWidth = pw; _settings.ProjectionHeight = ph;
             _settings.ProjectionOffsetX = ox; _settings.ProjectionOffsetY = oy;
+            ProjectionW.Text = pw.ToString(); ProjectionH.Text = ph.ToString();
             ProjectionOffsetX.Text = ox.ToString(); ProjectionOffsetY.Text = oy.ToString();
-            if (_webProjection is not null || _externalGame.IsRunning) ApplyProjectionToRunningGame();
+            UpdateFullDisplayProjectionFields();
+            if (!full) RememberCustomProjection();
         }
+        finally { _updatingProjection = false; }
+        if (_webProjection is not null || _externalGame.IsRunning) ApplyProjectionToRunningGame();
         if (!string.IsNullOrWhiteSpace(profile.LidarConfigJson))
         {
             var mode = _lidar.RestoreConfig(profile.LidarConfigJson);
@@ -1049,10 +1384,13 @@ public partial class GameHostWindow : Window
             if (_lidarTransition || _lidar is null || string.IsNullOrWhiteSpace(_lidar.SerialNumber))
                 throw new InvalidOperationException("Előbb csatlakozz a LiDAR-hoz.");
             if (SavedCalibrationCombo.Items.Count == 0) RefreshSavedCalibrations();
-            var profile = (SavedCalibrationCombo.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as CalibrationProfile
+            var choice = SavedCalibrationCombo.SelectedItem as SavedCalibrationChoice
                 ?? throw new InvalidOperationException("Válassz ki egy mentett kalibrációt a legördülő listából.");
+            var profile = choice.Profile;
             _lidarTransition = true;
             RestoreCalibration(profile);
+            _settings.LastCalibrations[CalibrationKey(_lidar.SerialNumber)] = choice.Path;
+            SaveHostSettings();
             var mode = ScanModeCombo.SelectedIndex == 1 ? LidarScanMode.Force : LidarScanMode.Normal;
             if (_lidar.State == LidarConnectionState.Scanning && _sharedLidar.State.ScanMode != mode)
             {
@@ -1215,7 +1553,7 @@ public partial class GameHostWindow : Window
         var projection = _activeCalibration.Transform(e.AngleDegrees, e.DistanceMillimeters);
         if (projection is null || !double.IsFinite(projection.Value.X) || !double.IsFinite(projection.Value.Y)
             || projection.Value.X < 0 || projection.Value.Y < 0
-            || projection.Value.X >= _settings.ProjectionWidth || projection.Value.Y >= _settings.ProjectionHeight) return;
+            || !IsVisibleProjectionPoint(projection.Value.X, projection.Value.Y)) return;
         var number = ++_lidarTestHitNumber;
         var time = DateTime.Now;
         var line = $"#{number} {time:HH:mm:ss.fff} | {e.AngleDegrees:0.0}° | {e.DistanceMillimeters:0} mm | X={x:0} Y={y:0} mm"
@@ -1231,9 +1569,17 @@ public partial class GameHostWindow : Window
             _lidarHitTestWindow?.AddHit(number, point.X, point.Y);
         }
     }
+    private bool IsVisibleProjectionPoint(double x, double y)
+    {
+        if (DisplayCombo.SelectedItem is not DisplayProfile d || !d.Online) return false;
+        var r = ProjectionGeometry.Placement(d, _settings.ProjectionWidth, _settings.ProjectionHeight,
+            _settings.ProjectionOffsetX, _settings.ProjectionOffsetY);
+        var visible = ProjectionGeometry.VisiblePart(d, r);
+        return ProjectionGeometry.Contains(visible, r.X + x, r.Y + y);
+    }
     private async void ForwardBallImpact(LidarForegroundEventArgs e)
     {
-        if (_lidarTransition || !_touchEnabled || _calibration.Active || CalibrationOverlay.Visibility == Visibility.Visible
+        if (_applicationBusy || !_activeSource.HasValue || _lidarTransition || !_touchEnabled || _calibration.Active || CalibrationOverlay.Visibility == Visibility.Visible
             || LidarGameClicksCheck.IsChecked != true || _lidar?.State != LidarConnectionState.Scanning
             || _activeCalibration is null || _activeProfile is null || _activeProfile.DisplayId != _settings.TargetDisplayId) return;
         var point = _activeCalibration.Transform(e.AngleDegrees, e.DistanceMillimeters);
@@ -1244,7 +1590,7 @@ public partial class GameHostWindow : Window
         }
         var width = _settings.ProjectionWidth;
         var height = _settings.ProjectionHeight;
-        if (width <= 0 || height <= 0 || p.X < 0 || p.X >= width || p.Y < 0 || p.Y >= height)
+        if (width <= 0 || height <= 0 || !IsVisibleProjectionPoint(p.X, p.Y))
         {
             LidarStatus.Text = $"Labdatalálat a vetítési területen kívül: {p.X:0}, {p.Y:0} / {width}×{height}.";
             return;
@@ -1281,10 +1627,28 @@ public partial class GameHostWindow : Window
             }
             else LidarStatus.Text = $"Labdatalálat a játék képtartalmán kívül: {p.X:0}, {p.Y:0} px.";
         }
+        else if (_activeSource == GameSourceKind.Web && Browser.CoreWebView2 is { } embedded)
+        {
+            var px = p.X / width * Browser.ActualWidth;
+            var py = p.Y / height * Browser.ActualHeight;
+            try
+            {
+                await embedded.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", System.Text.Json.JsonSerializer.Serialize(new
+                    { type = "mousePressed", x = px, y = py, button = "left", buttons = 1, clickCount = 1 }));
+                await embedded.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", System.Text.Json.JsonSerializer.Serialize(new
+                    { type = "mouseReleased", x = px, y = py, button = "left", buttons = 0, clickCount = 1 }));
+            }
+            catch (Exception ex) { GameStatus.Text = "Webes LiDAR bemenet: " + ex.Message; }
+        }
         else if (_externalGame.IsRunning)
         {
             var nx = p.X / width;
             var ny = p.Y / height;
+            if (_externalProjection is not null && _externalGame.ClientRectangle() is PixelRect client && client.Width > 0 && client.Height > 0)
+            {
+                if (!ProjectionGeometry.TryTargetToSource(nx, ny, client.Width, client.Height, width, height,
+                    _settings.ProjectionMode, out nx, out ny)) return;
+            }
             // Unity's Input System does not reliably accept background WM_LBUTTONDOWN messages.
             // Prefer a calibrated, normalized hit over a local named pipe for Unity games.
             bool usePipe = SelectedInputMode == ExternalMouseMode.NamedPipe;
@@ -1463,7 +1827,8 @@ public partial class GameHostWindow : Window
         try
         {
             // Validate BEFORE stopping any existing calibration or starting learning.
-            ProjectionGeometry.Placement(display, pw, ph, ox, oy);
+            var visible = ProjectionGeometry.VisiblePart(display, ProjectionGeometry.Placement(display, pw, ph, ox, oy));
+            if (visible.Width < 80 || visible.Height < 80) throw new InvalidOperationException("A kalibrációhoz legalább 80×80 látható pixel kell.");
             _calibration.Cancel();
             _touchEnabled = false;
             _externalGame.ReleasePointer();
@@ -1506,6 +1871,7 @@ public partial class GameHostWindow : Window
     }
     private void Tick()
     {
+        UpdateLidarStatusIndicator();
         if (_testHitsDirty)
         {
             _testHitsDirty = false;
@@ -1525,6 +1891,7 @@ public partial class GameHostWindow : Window
             ExternalPreviewImage.Source = null;
             ExternalPreviewPanel.Visibility = Visibility.Collapsed;
             if (_webProjection is null) Browser.Visibility = Visibility.Visible;
+            _activeSource = null; UpdateApplicationControls(); CloseExternalProjection();
             GameStatus.Text = "A külső játék befejeződött.";
         }
         if (DateTimeOffset.UtcNow - _lastDisplayRefresh >= TimeSpan.FromSeconds(3))
@@ -1556,8 +1923,19 @@ public partial class GameHostWindow : Window
             _lastPreviewCapture = DateTimeOffset.UtcNow;
             try
             {
-                var frame = _externalGame.CaptureVisibleClient();
-                if (frame is not null) ExternalPreviewImage.Source = frame;
+                // Ha a tükrözés fedi a forrásablakot, a képernyőmásolás visszacsatolást okozna.
+                var frame = _externalGame.CaptureVisibleClient(allowDesktopFallback: !ExternalProjectionOverlapsClient());
+                if (frame is not null)
+                {
+                    ExternalPreviewImage.Source = frame;
+                    _externalProjection?.SetFrame(frame);
+                    _previewErrorReported = false;
+                }
+                else if (_externalProjection is not null && !_previewErrorReported)
+                {
+                    GameStatus.Text = "A program képe nem rögzíthető. Helyezd a forrásablakot a vetítési területen kívülre.";
+                    _previewErrorReported = true;
+                }
             }
             catch (Exception ex)
             {
@@ -1956,7 +2334,11 @@ public partial class GameHostWindow : Window
         _lidar.SetOrientation(LidarRotationCombo.SelectedIndex * 90, LidarMirrorX.IsChecked == true, LidarMirrorY.IsChecked == true);
         BeginPointTrainingButton.IsEnabled = false;
         OrientationControls.Visibility = Visibility.Collapsed;
-        _calibration.Begin(_settings.ProjectionWidth, _settings.ProjectionHeight);
+        var display = (DisplayProfile)DisplayCombo.SelectedItem;
+        var full = ProjectionGeometry.Placement(display, _settings.ProjectionWidth, _settings.ProjectionHeight,
+            _settings.ProjectionOffsetX, _settings.ProjectionOffsetY);
+        var visible = ProjectionGeometry.VisiblePart(display, full);
+        _calibration.Begin(full.Width, full.Height, new PixelRect(visible.X - full.X, visible.Y - full.Y, visible.Width, visible.Height));
         CalibrationStatus.Text = "2. szakasz: ötpontos tanítás. Nyomd meg a Pont mérésének indítása gombot.";
         DrawCalibration();
     }
@@ -1972,8 +2354,10 @@ public partial class GameHostWindow : Window
                 UseDisplayScalingCheck.IsChecked == true,
                 (float)LidarMinimumDistance.Value, (float)LidarThresholdSlider.Value,
                 LidarRotationCombo.SelectedIndex * 90, LidarMirrorX.IsChecked == true, LidarMirrorY.IsChecked == true,
-                _lidar.CaptureConfig(), _settings.ProjectionOffsetX, _settings.ProjectionOffsetY);
-            var profile = CalibrationSession.ListSaved(_lidar.SerialNumber, _settings.TargetDisplayId).FirstOrDefault().Profile;
+                _lidar.CaptureConfig(), _settings.ProjectionOffsetX, _settings.ProjectionOffsetY, CalibrationNameText.Text.Trim());
+            var saved = CalibrationSession.ListSaved(_lidar.SerialNumber, _settings.TargetDisplayId).FirstOrDefault();
+            var profile = saved.Profile;
+            if (profile is not null) { _settings.LastCalibrations[CalibrationKey(_lidar.SerialNumber)] = saved.Path; SaveHostSettings(); }
             _activeCalibration = profile is null ? null : CreateCalibrationForCurrentProjection(profile);
             _activeProfile = profile;
             if (profile is not null) ApplySavedCalibrationOptions(profile);
@@ -1994,7 +2378,7 @@ public partial class GameHostWindow : Window
     private void CancelCalibration_Click(object sender, RoutedEventArgs e)
     {
         if (_lidar?.IsLearning == true) _lidar.StopLearning();
-        _calibration.Cancel();
+        _calibration.Cancel(); _orientationStage = false;
         _touchEnabled = false;
         _externalGame.ReleasePointer();
         CloseProjectionCalibration();
@@ -2010,7 +2394,7 @@ public partial class GameHostWindow : Window
     {
         if (_closeApproved) return;
         e.Cancel = true;
-        if (_closingHost || _lidarTransition) return;
+        if (_closingHost || _lidarTransition || _applicationBusy) return;
         _closingHost = true;
         _timer.Stop();
         InvalidatePendingHits();
@@ -2029,6 +2413,7 @@ public partial class GameHostWindow : Window
         finally
         {
             _projectionRecorder.Dispose();
+            CloseExternalProjection();
             _externalGame.Dispose();
             CloseWebProjection();
             CloseProjectionCalibration();

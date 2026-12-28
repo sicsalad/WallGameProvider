@@ -35,7 +35,7 @@ public sealed class ProjectionRecorder : IDisposable
         if (area.Width <= 0 || area.Height <= 0) throw new ArgumentException("Érvénytelen vetítési terület.");
         var file = outputPath ?? CreateOutputPath(".mp4");
         // gdigrab captures the visible desktop rectangle, including overlays.
-        var args = $"-hide_banner -loglevel error -y -f gdigrab -framerate {fps} -offset_x {area.X} -offset_y {area.Y} -video_size {area.Width}x{area.Height} -i desktop -an -c:v libx264 -preset ultrafast -pix_fmt yuv420p -movflags +faststart \"{file}\"";
+        var args = $"-hide_banner -loglevel error -y -f gdigrab -framerate {fps} -offset_x {area.X} -offset_y {area.Y} -video_size {area.Width}x{area.Height} -i desktop -an -vf pad=ceil(iw/2)*2:ceil(ih/2)*2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -movflags +faststart \"{file}\"";
         var process = new Process
         {
             StartInfo = new ProcessStartInfo("ffmpeg.exe", args)
