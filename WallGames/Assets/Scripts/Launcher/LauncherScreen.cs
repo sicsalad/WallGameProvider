@@ -28,8 +28,8 @@ namespace WallGames.Launcher
             page = SceneManager.GetActiveScene().name;
             if (page == "MainMenu" || page == "Settings") BuildWindowControls();
             if (page == "MainMenu" || page == "GameSelection") BuildTestEntry();
-            folder = global::WallGames.SharedTeamLocation.Resolve();
-            global::WallGames.SharedTeamLocation.InitializeActiveTeam();
+            folder = global::WallGames.Core.SharedTeamLocation.Resolve();
+            global::WallGames.Core.SharedTeamLocation.InitializeActiveTeam();
             team = PlayerPrefs.GetString(TeamKey, "");
             LoadTeam();
             if(page=="MainMenu") BuildTeamInput();
@@ -258,7 +258,7 @@ namespace WallGames.Launcher
             if (page == "Settings")
             {
                 var input = FindInput("FolderInput");
-                if (input != null) { input.text = folder; input.interactable = !global::WallGames.SharedTeamLocation.IsManaged; }
+                if (input != null) { input.text = folder; input.interactable = !global::WallGames.Core.SharedTeamLocation.IsManaged; }
             }
             if (page == "TeamSelection")
             {
@@ -284,9 +284,9 @@ namespace WallGames.Launcher
         {
             var input = FindInput("FolderInput");
             if (input == null || string.IsNullOrWhiteSpace(input.text)) return;
-            if (global::WallGames.SharedTeamLocation.IsManaged)
+            if (global::WallGames.Core.SharedTeamLocation.IsManaged)
             {
-                folder = global::WallGames.SharedTeamLocation.Resolve();
+                folder = global::WallGames.Core.SharedTeamLocation.Resolve();
                 input.text = folder;
                 SetStatus("A telepített EasyWall közös csapatmappája rögzített.");
                 return;

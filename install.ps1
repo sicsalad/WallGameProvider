@@ -51,9 +51,10 @@ foreach ($name in @('WallGames.exe', 'UnityPlayer.dll', 'WallGames_Data')) {
 }
 if (!(Test-Path -LiteralPath $driver -PathType Leaf)) { throw "Hiányzik az USB driver: $driver" }
 $unityExe = Get-Item -LiteralPath (Join-Path $UnityRelease 'WallGames.exe')
-$teamSource = Get-Item -LiteralPath (Join-Path $repo 'WallGames\Assets\Scripts\SharedTeamLocation.cs')
-if ($unityExe.LastWriteTimeUtc -lt $teamSource.LastWriteTimeUtc) {
-    Write-Warning 'A Unity Release régebbi lehet a közös csapatmappa módosításánál. A teljes funkcionalitáshoz építsd újra a WallGames Windows Release-t.'
+$latestUnitySource = Get-ChildItem -LiteralPath (Join-Path $repo 'WallGames\Assets\Scripts') -Filter '*.cs' -File -Recurse |
+    Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+if ($latestUnitySource -and $unityExe.LastWriteTimeUtc -lt $latestUnitySource.LastWriteTimeUtc) {
+    Write-Warning 'A Unity Release régebbi lehet a Unity forráskódjánál. A teljes funkcionalitáshoz építsd újra a WallGames Windows Release-t.'
 }
 
 try {

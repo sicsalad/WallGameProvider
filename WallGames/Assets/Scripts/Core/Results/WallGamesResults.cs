@@ -18,8 +18,8 @@ namespace WallGames.Core.Results
         public static event Action<WallGameResult> Completed;
         public static WallGameResult Last { get; private set; }
         public static string LastSaveError { get; private set; }
-        public static string Folder => global::WallGames.SharedTeamLocation.IsManaged
-            ? Path.GetFullPath(Path.Combine(global::WallGames.SharedTeamLocation.Resolve(), "..", "..", "WallGames", "Results"))
+        public static string Folder => global::WallGames.Core.SharedTeamLocation.IsManaged
+            ? Path.GetFullPath(Path.Combine(global::WallGames.Core.SharedTeamLocation.Resolve(), "..", "..", "WallGames", "Results"))
             : Path.Combine(Application.persistentDataPath,"Results");
         public static void Submit(WallGameResult result)
         {
@@ -38,6 +38,49 @@ namespace WallGames.Core.Results
             foreach(var file in Directory.GetFiles(Folder,"*.json"))
                 try { var entry=JsonUtility.FromJson<WallGameResult>(File.ReadAllText(file)); if(entry!=null) list.Add(entry); } catch(Exception ex) { Debug.LogWarning(ex.Message); }
             list.Sort((a,b)=>string.CompareOrdinal(b.completedUtc,a.completedUtc)); return list;
+        }
+    }
+}
+
+namespace WallGames.Core
+{
+    // Shared team storage is compiled in the same source file as the results service.
+    // The launcher, games and result logging all use this single resolver.
+    public static class SharedTeamLocation
+    {
+        private static bool initialized;
+        private static string ManagedRoot
+        {
+            get
+            {
+                var configured = Environment.GetEnvironmentVariable("EASYWALL_TEAMS_ROOT");
+                if (!string.IsNullOrWhiteSpace(configured)) return configured;
+                var root = Directory.GetParent(Application.dataPath)?.Parent;
+                if (root != null && File.Exists(Path.Combine(root.FullName, "EasyWall.install")))
+                    return Path.Combine(root.FullName, "Data", "MiniGames", "Teams");
+                return null;
+            }
+        }
+        public static bool IsManaged => ManagedRoot != null;
+        public static string Resolve()
+        {
+            var legacy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EasyWall", "MiniGames", "Teams");
+            var managed = ManagedRoot;
+            if (managed != null) return managed;
+            // Ignore older Unity-only defaults; this is the same root as EasyWall in development.
+            var custom = PlayerPrefs.GetString("WallGames.TeamsFolderOverride.v2", "");
+            return string.IsNullOrWhiteSpace(custom) ? legacy : custom;
+        }
+        public static void InitializeActiveTeam()
+        {
+            if (initialized) return;
+            initialized = true;
+            var team = Environment.GetEnvironmentVariable("EASYWALL_ACTIVE_TEAM");
+            if (!string.IsNullOrWhiteSpace(team))
+            {
+                PlayerPrefs.SetString("WallGames.ActiveTeam", team);
+                PlayerPrefs.Save();
+            }
         }
     }
 }

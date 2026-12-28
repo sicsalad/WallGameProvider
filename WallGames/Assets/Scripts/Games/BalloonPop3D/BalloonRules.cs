@@ -89,7 +89,7 @@ namespace WallGames.Games.BalloonPop3D
         {
             get
             {
-                return global::WallGames.SharedTeamLocation.Resolve();
+                return global::WallGames.Core.SharedTeamLocation.Resolve();
             }
         }
         public string[] AvailableTeams()
@@ -107,7 +107,7 @@ namespace WallGames.Games.BalloonPop3D
         }
         public BalloonPreferences Load()
         {
-            global::WallGames.SharedTeamLocation.InitializeActiveTeam();
+            global::WallGames.Core.SharedTeamLocation.InitializeActiveTeam();
             var selected=PlayerPrefs.GetString(ActiveTeamKey,"");
             if(!string.IsNullOrWhiteSpace(selected) && TryLoadTeam(selected,out var settings)) return settings;
             var teams=AvailableTeams();
