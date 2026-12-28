@@ -662,7 +662,7 @@ public partial class LidarWindow : Window
             var content=new Wpf.StackPanel();
             content.Children.Add(row);
             var sonarOptions=new Wpf.WrapPanel { Margin=new Thickness(0,5,0,0) };
-            var colorButton=new Button { Content="Szín", Padding=new Thickness(5,2), Margin=new Thickness(0,0,7,0),
+            var colorButton=new Button { Content="Szín", Padding=new Thickness(5,2,5,2), Margin=new Thickness(0,0,7,0),
                 MinWidth=36, VerticalAlignment=VerticalAlignment.Center };
             void UpdateSwatch()
             {
