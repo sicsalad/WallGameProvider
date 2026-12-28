@@ -102,11 +102,11 @@ public partial class CalibrationProjectionWindow : Window
                 PutLabel($"{point.Number}.",px+16,py+16,16,Brushes.LimeGreen);
         }
         var status=snap.Completed
-            ? snap.CanAccept ? $"Kalibráció kész – {snap.MappingMode}, középponti eltérés: {snap.CenterErrorPixels:0.0} px.\nEnter: elfogadás   Backspace: vissza   Esc: elvetés"
+            ? snap.CanAccept ? $"Kalibráció kész – {snap.MappingMode}, legnagyobb eltérés: {snap.MaxErrorPixels:0.0} px.\nEnter: elfogadás   Backspace: vissza   Esc: elvetés"
                 : "A leképezés nem számítható. Backspace: vissza, Esc: elvetés."
             : $"Háttértanulás kész. {current?.Number}/5. célpont. " +
                 (snap.Stage==CalibrationStage.Countdown ? "Piros: várakozás." : snap.Ready ? "Sárga: elegendő minta." : "Érintsd meg a célpontot!");
-        PutLabel(status,visibleLeft+visibleWidth/2,visibleTop+(snap.Completed ? visibleHeight/2 : Math.Min(30,visibleHeight/4)),Math.Min(24,Math.Max(12,visibleWidth/32)),
+        PutLabel(status,visibleLeft+visibleWidth/2,visibleTop+Math.Min(snap.Completed ? 42 : 30,visibleHeight/5),Math.Min(24,Math.Max(12,visibleWidth/32)),
             snap.Completed && !snap.CanAccept ? Brushes.OrangeRed : Brushes.White,true);
         if (!snap.Completed)
             PutLabel("R: újra  •  Backspace: vissza  •  Enter: rendben  •  Esc: megszakítás",

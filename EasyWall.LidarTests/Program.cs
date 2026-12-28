@@ -414,6 +414,10 @@ await using (var host = new GameHostLidarSource(shared, sharedTransport.Devices[
     var raw = decoded with { AngleDegrees = 0, DistanceMillimeters = 500, Timestamp = DateTimeOffset.UtcNow };
     shared.PointFilters.Process(shared, raw);
     Check(hits.Count == 0, "Referenciaprofil nélkül nem lehet valódi találat.");
+    var emptyConfig = host.CaptureConfig();
+    host.StartLearning();
+    host.RestoreConfig(emptyConfig, requireActiveBackground:false);
+    Check(!host.IsLearning && !host.HasActiveBackground, "Megszakított első kalibráció üres háttérrel nem állt helyre.");
     host.StartLearning();
     shared.PointFilters.Process(shared, raw);
     Check(hits.Count == 0, "Tanulás közben nem lehet valódi találat.");
@@ -436,6 +440,17 @@ await using (var host = new GameHostLidarSource(shared, sharedTransport.Devices[
     host.RestoreConfig(savedConfig);
     shared.PointFilters.Process(shared, raw);
     Check(hits.Count == 2 && sharedTransport.OpenCount == 1, "A profil visszatöltése vagy a megosztott kapcsolat hibás.");
+    var priorConfig=host.CaptureConfig();
+    var activeWindow=shared.PointFilters.Filters.OfType<LidarWindowFilter>().Single();
+    var draft=(LidarWindowFilter)activeWindow.Snapshot();
+    draft.MaximumY=400;
+    Check(host.ReplaceFilter(activeWindow,draft), "A host élő Window-szűrője nem módosítható.");
+    shared.PointFilters.Process(shared,raw);
+    Check(hits.Count==2 && host.GetBoxLimits().Top==400,"A szerkesztett szűrő nem érvényesült.");
+    host.StartLearning();
+    host.RestoreConfig(priorConfig,requireActiveBackground:false);
+    shared.PointFilters.Process(shared,raw);
+    Check(hits.Count==3 && !host.IsLearning && host.HasActiveBackground && host.GetBoxLimits().Top==1000, "A megszakított kalibráció előtti háttér és szűrők nem álltak helyre.");
 }
 Check(!sharedTransport.IsOpen && ReferenceEquals(shared.PointFilters.Filters.Single(), diagnosticFilter),
     "A host elengedése nem állította helyre a diagnosztikai láncot.");

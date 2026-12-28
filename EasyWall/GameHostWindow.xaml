@@ -81,7 +81,7 @@
 <Button Grid.Column="4" x:Name="ApplicationStartButton" Content="Indítás" Click="StartApplication_Click" Style="{StaticResource CompactButton}"/>
 <Button Grid.Column="5" x:Name="ApplicationStopButton" Content="Leállítás" Click="StopApplication_Click" Style="{StaticResource CompactButton}"/>
 </Grid></Border>
-<Border Style="{StaticResource SectionRow}"><StackPanel>
+<Border Style="{StaticResource SectionRow}"><StackPanel x:Name="ProjectionSettingsPanel">
 <DockPanel LastChildFill="True">
 <ToggleButton DockPanel.Dock="Left" x:Name="ProjectionDetailsToggle" Style="{StaticResource SectionToggle}" ToolTip="Vetítés további beállításai"/>
 <TextBlock DockPanel.Dock="Left" Text="Vetítés" FontWeight="SemiBold" Style="{StaticResource FieldLabel}"/>

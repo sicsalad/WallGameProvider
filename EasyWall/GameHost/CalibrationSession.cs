@@ -7,7 +7,7 @@ public sealed record CalibrationTarget(int Number, string Label, double X, doubl
 public enum CalibrationStage { Inactive, Background, BackgroundFailed, Countdown, Collecting, PointReady, Review }
 public sealed record CalibrationSnapshot(bool Completed, string Description, IReadOnlyList<CalibrationTarget> Points,
     CalibrationStage Stage, int SecondsRemaining, int SampleCount, int TotalSamples, int RequiredSamples,
-    bool CanAccept, double? CenterErrorPixels, string? MappingMode, IReadOnlyList<CalibrationMeasurement> Recorded)
+    bool CanAccept, double? CenterErrorPixels, double? MaxErrorPixels, string? MappingMode, IReadOnlyList<CalibrationMeasurement> Recorded, IReadOnlyList<double>? ErrorsPixels)
 {
     public bool CanConfirm => Stage is CalibrationStage.Collecting or CalibrationStage.PointReady && SampleCount > 0;
     public bool Touching => Stage == CalibrationStage.Collecting && SampleCount > 0;
@@ -160,13 +160,13 @@ public sealed class CalibrationSession
             var seconds = _stage is CalibrationStage.Background or CalibrationStage.Countdown
                 ? Math.Max(0,(int)Math.Ceiling((_deadline-(now ?? DateTimeOffset.UtcNow)).TotalSeconds)) : 0;
             var model = completed ? ProjectionCalibration.TryCreate(_completed) : null;
-            double? centerError = null;
-            if (model is not null && _completed.Count == 5)
+            var errors=model is null ? null : _completed.Select(p=>
             {
-                var c = _completed[4];
-                if (model.Transform(c.Angle,c.Distance) is { } mapped)
-                    centerError = Math.Sqrt(Math.Pow(mapped.X-c.ScreenX,2)+Math.Pow(mapped.Y-c.ScreenY,2));
-            }
+                var mapped=model.Transform(p.Angle,p.Distance)!.Value;
+                return Math.Sqrt(Math.Pow(mapped.X-p.ScreenX,2)+Math.Pow(mapped.Y-p.ScreenY,2));
+            }).ToArray();
+            double? centerError=errors is { Length:5 } ? errors[4] : null;
+            double? maxError=errors?.Max();
             string description = _stage switch
             {
                 CalibrationStage.Background => $"1. Háttértanulás – {seconds} mp. Ne érj a falhoz!",
@@ -175,12 +175,12 @@ public sealed class CalibrationSession
                 CalibrationStage.Collecting => $"{_completed.Count+1}/5. pont – érintsd meg a célpontot! {_cluster.BestCount}/{_requiredSamples} jó minta ({_cluster.TotalCount} összes).",
                 CalibrationStage.PointReady => $"{_completed.Count+1}/5. pont – elegendő minta, következő pont...",
                 CalibrationStage.Review when model is null => "Az öt pontból nem számítható érvényes leképezés. Lépj vissza és mérd újra, vagy szakítsd meg.",
-                CalibrationStage.Review => $"Az öt pont kész – {model.Mode}. Középponti eltérés: {centerError:0.0} px." +
-                    (centerError > 50 ? " Figyelem: nagy eltérés, de a kalibráció elfogadható." : " Elfogadható."),
+                CalibrationStage.Review => $"Az öt pont kész – {model.Mode}. Középponti eltérés: {centerError:0.0} px; legnagyobb eltérés: {maxError:0.0} px." +
+                    (maxError > 50 ? " Figyelem: nagy eltérés, de a kalibráció elfogadható." : " Elfogadható."),
                 _ => "Nincs aktív kalibrálás."
             };
             return new CalibrationSnapshot(completed,description,points,_stage,seconds,
-                _cluster.BestCount,_cluster.TotalCount,_requiredSamples,model is not null,centerError,model?.Mode,_completed.ToArray());
+                _cluster.BestCount,_cluster.TotalCount,_requiredSamples,model is not null,centerError,maxError,model?.Mode,_completed.ToArray(),errors);
         }
     }
     private static string DisplayKey(string displayId)

@@ -57,5 +57,12 @@ public sealed class BuiltInGameInputTracker
         End(now, output);
         return output;
     }
+    /// <summary>A folyamatban lévő LiDAR-húzás felengedése, új találat generálása nélkül.</summary>
+    public IReadOnlyList<GameInputEvent> Release(DateTimeOffset now)
+    {
+        var output=new List<GameInputEvent>(1);
+        End(now,output);
+        return output;
+    }
     public void Reset() => _active = _dragging = false;
 }

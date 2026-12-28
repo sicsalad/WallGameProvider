@@ -96,8 +96,12 @@ foreach (var coord in coordinates)
     Assert(wizard.ConfirmPoint(time),"one sample accepts point");
 }
 Assert(wizard.Snapshot(time).Completed && wizard.Snapshot(time).CanAccept,"five points reach accepted review");
+Assert(wizard.Snapshot(time).ErrorsPixels is { Count:5 } && wizard.Snapshot(time).MaxErrorPixels is <1, "all five residuals calculated");
 wizard.Back(time);
 Assert(wizard.Stage==CalibrationStage.Countdown && wizard.Snapshot(time).Recorded.Count==4,"review back remeasures last point");
+time=time.AddSeconds(10); wizard.Advance(time);
+var displaced=Polar(800,550); wizard.Observe(displaced.Angle,displaced.Distance,time); wizard.ConfirmPoint(time);
+Assert(wizard.Snapshot(time).CanAccept && wizard.Snapshot(time).MaxErrorPixels is >50,"large residual is shown but can be accepted");
 var identical = Enumerable.Range(1,5).Select(i=>new CalibrationMeasurement(i,i*10,i*20,30,1000,1)).ToArray();
 Assert(ProjectionCalibration.TryCreate(identical) is null,"degenerate uncomputable calibration rejected");
 var fallbackPoints=new List<CalibrationMeasurement>();
@@ -149,4 +153,9 @@ Assert(release.Count == 1 && release[0].Action == GameInputAction.PointerUp
 Assert(tracker.PollExpired(start.AddMilliseconds(500)).Count == 0, "release only once");
 Assert(tracker.Observe(.8, .8, 1280, 800, start.AddMilliseconds(550))[0].PointerId !=
     first[0].PointerId, "new hit gets new pointer id");
+var interrupted = new BuiltInGameInputTracker();
+interrupted.Observe(.5,.5,1280,800,start);
+interrupted.Observe(.53,.5,1280,800,start.AddMilliseconds(10));
+var cancelledDrag=interrupted.Release(start.AddMilliseconds(11));
+Assert(cancelledDrag.Count==1 && cancelledDrag[0].Action==GameInputAction.PointerUp && interrupted.Release(start.AddMilliseconds(12)).Count==0, "calibration releases prior drag without creating a hit");
 Console.WriteLine("All direct input tests passed.");

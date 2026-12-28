@@ -32,6 +32,9 @@ public partial class GameHostWindow : Window
     private Lidar.LidarWindow? _lidarControllerWindow;
     private readonly CalibrationSession _calibration = new();
     private string? _wizardBackupConfig;
+    private volatile bool _calibrationStarting;
+    private long _wizardStartGeneration;
+    private bool GameInputSuspended => _calibrationStarting || _calibration.Active;
     private bool _updatingScanMode;
     private Visibility _browserBeforeCalibration;
     private LidarScanMode SelectedScanMode => ScanForceRadio.IsChecked == true ? LidarScanMode.Force : LidarScanMode.Normal;
@@ -135,7 +138,7 @@ public partial class GameHostWindow : Window
             ? $"Tényleges: {d.PhysicalX},{d.PhysicalY} · {d.PhysicalWidth}×{d.PhysicalHeight} px · DPI {d.DpiX}/{d.DpiY} · forgatás {d.OrientationDegrees}° · EDID: {d.EdidManufacturer} {d.EdidModel} {d.EdidSerial} · {(d.Primary ? "elsődleges" : "másodlagos")}"
             : "Offline profil – nincs ellenőrizhető fizikai kijelző.";
         var changedDisplay = _settings.TargetDisplayId != d.Id;
-        if (_ready && changedDisplay && _calibration.Active)
+        if (_ready && changedDisplay && GameInputSuspended)
             CancelCalibration_Click(sender, e);
         _settings.TargetDisplayId = d.Id;
         if (_ready && _activeProfile is not null && _activeProfile.DisplayId != d.Id)
@@ -186,7 +189,7 @@ public partial class GameHostWindow : Window
                     && o.PhysicalWidth == n.PhysicalWidth && o.PhysicalHeight == n.PhysicalHeight
                     && o.DpiX == n.DpiX && o.DpiY == n.DpiY && o.OrientationDegrees == n.OrientationDegrees));
             if (!changed && !force) return;
-            if (_projectionCalibration is not null)
+            if (GameInputSuspended)
             {
                 CancelWizard(restore:true);
                 LidarStatus.Text = "A kijelző elrendezése megváltozott; indítsd újra a kalibrációt.";
@@ -266,7 +269,7 @@ public partial class GameHostWindow : Window
                 ProjectionGeometry.Placement(d, pw, ph, ox, oy);
             var geometryChanged = _settings.ProjectionWidth != pw || _settings.ProjectionHeight != ph
                 || _settings.ProjectionOffsetX != ox || _settings.ProjectionOffsetY != oy;
-            if (geometryChanged && _calibration.Active)
+            if (geometryChanged && GameInputSuspended)
                 CancelCalibration_Click(sender, e);
             _settings.GameWidth = gw; _settings.GameHeight = gh;
             _settings.ProjectionWidth = pw; _settings.ProjectionHeight = ph;
@@ -493,8 +496,8 @@ public partial class GameHostWindow : Window
         RunningGamesCombo.Visibility = source == GameSourceKind.Application ? Visibility.Visible : Visibility.Collapsed;
         ApplicationStartButton.Content = source == GameSourceKind.Application ? "Kapcsolódás" : "Indítás";
         ApplicationStopButton.Content = (_activeSource ?? source) == GameSourceKind.Application ? "Leválasztás" : "Leállítás";
-        ApplicationStartButton.IsEnabled = !_applicationBusy && !_calibration.Active;
-        ApplicationStopButton.IsEnabled = !_applicationBusy && !_calibration.Active && _activeSource.HasValue;
+        ApplicationStartButton.IsEnabled = !_applicationBusy && !GameInputSuspended;
+        ApplicationStopButton.IsEnabled = !_applicationBusy && !GameInputSuspended && _activeSource.HasValue;
         ApplicationNameText.Text = _activeSource.HasValue ? _activeApplicationName :
             source switch
             {
@@ -510,7 +513,7 @@ public partial class GameHostWindow : Window
     private async void StartApplication_Click(object sender, RoutedEventArgs e) => await StartSelectedApplicationAsync();
     private async Task StartSelectedApplicationAsync()
     {
-        if (_applicationBusy || _closingHost || _calibration.Active) return;
+        if (_applicationBusy || _closingHost || GameInputSuspended) return;
         var source = SelectedSource;
         var mini = MiniGamesCombo.SelectedItem as MiniGameEntry;
         if (source == GameSourceKind.MiniGame && (mini is null || !File.Exists(mini.EntryPath)))
@@ -544,7 +547,7 @@ public partial class GameHostWindow : Window
         catch (Exception ex) { StopActiveApplication(); GameStatus.Text = "Indítás: " + ex.Message; }
         finally { _applicationBusy = false; UpdateApplicationControls(); }
     }
-    private void StopApplication_Click(object sender, RoutedEventArgs e) { if (!_calibration.Active) StopActiveApplication(); }
+    private void StopApplication_Click(object sender, RoutedEventArgs e) { if (!GameInputSuspended) StopActiveApplication(); }
     private void StopActiveApplication()
     {
         Interlocked.Increment(ref _inputGeneration);
@@ -600,7 +603,7 @@ public partial class GameHostWindow : Window
     private void ReportInputMode(string description) => ActiveInputModeText.Text = "Aktív kommunikáció: " + description;
     private async void TestExternalClick_Click(object sender, RoutedEventArgs e)
     {
-        if (_calibration.Active) return;
+        if (GameInputSuspended) return;
         if (!_externalGame.IsRunning)
         {
             InputTestStatus.Text = "Előbb csatlakozz egy futó programhoz.";
@@ -610,7 +613,7 @@ public partial class GameHostWindow : Window
         {
             bool pipe = SelectedInputMode == ExternalMouseMode.NamedPipe;
             long generation = Interlocked.Read(ref _inputGeneration);
-            bool sent = pipe && await TrySendUnityHitAsync(.5, .5, () => !_calibration.Active && Interlocked.Read(ref _inputGeneration)==generation);
+            bool sent = pipe && await TrySendUnityHitAsync(.5, .5, () => !GameInputSuspended && Interlocked.Read(ref _inputGeneration)==generation);
             ReportInputMode(pipe ? (sent ? "Named Pipe – elküldve" : "Named Pipe – sikertelen") : InputModeLabel(SelectedInputMode));
             var result = pipe ? (sent ? "Named Pipe: teszttalálat elküldve (feldolgozás nem igazolt)." : "Named Pipe nem érhető el.")
                 : _externalGame.TestClick(.5, .5);
@@ -786,7 +789,8 @@ public partial class GameHostWindow : Window
                     UpdateApplicationControls();
                     WebProjectionPreviewPanel.Visibility = Visibility.Collapsed;
                     WebProjectionPreviewImage.Source = null;
-                    Browser.Visibility = Visibility.Visible;
+                    if (GameInputSuspended) _browserBeforeCalibration=Visibility.Visible;
+                    else Browser.Visibility = Visibility.Visible;
                 };
                 _webProjection.MiniGameResultReceived += ProcessGameMessage;
                 _webProjection.DocumentTitleChanged += title => SetWebTitle(title);
@@ -856,7 +860,7 @@ public partial class GameHostWindow : Window
     }
     private async void ExternalPreview_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (_calibration.Active) return;
+        if (GameInputSuspended) return;
         if (!_externalGame.IsRunning || !TryPreviewPoint(ExternalPreviewPanel,
             ExternalPreviewImage.Source as System.Windows.Media.Imaging.BitmapSource,
             e.GetPosition(ExternalPreviewPanel), out var x, out var y)) return;
@@ -865,7 +869,7 @@ public partial class GameHostWindow : Window
         if (SelectedInputMode == ExternalMouseMode.NamedPipe)
         {
             long generation = Interlocked.Read(ref _inputGeneration);
-            bool sent = await TrySendUnityHitAsync(x, y, () => !_calibration.Active && Interlocked.Read(ref _inputGeneration)==generation);
+            bool sent = await TrySendUnityHitAsync(x, y, () => !GameInputSuspended && Interlocked.Read(ref _inputGeneration)==generation);
             ReportInputMode(sent ? "Named Pipe – elküldve" : "Named Pipe – sikertelen");
             InputTestStatus.Text = sent ? "Előnézeti találat elküldve a Unitynek." : "Named Pipe nem érhető el; nem küldtem másik típusú kattintást.";
             e.Handled = true;
@@ -878,7 +882,7 @@ public partial class GameHostWindow : Window
     }
     private void ExternalPreview_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
     {
-        if (_calibration.Active) return;
+        if (GameInputSuspended) return;
         if (!_externalPreviewDragging) return;
         if (TryPreviewPoint(ExternalPreviewPanel,
             ExternalPreviewImage.Source as System.Windows.Media.Imaging.BitmapSource,
@@ -904,7 +908,7 @@ public partial class GameHostWindow : Window
     }
     private async void MirrorChanged(object sender, RoutedEventArgs e)
     {
-        if (!_ready || _applicationBusy || _calibration.Active) return;
+        if (!_ready || _applicationBusy || GameInputSuspended) return;
         try
         {
             if (_webProjection is not null)
@@ -982,16 +986,16 @@ public partial class GameHostWindow : Window
     private async Task SendWebPointerAsync(double x, double y, string action)
     {
         var window = _webProjection;
-        if (window is null || (_calibration.Active && action != "up")) return;
+        if (window is null || (GameInputSuspended && action != "up")) return;
         var generation = Interlocked.Read(ref _inputGeneration);
         await _webInputGate.WaitAsync();
-        try { if (_webProjection == window && (action == "up" || (!_calibration.Active && generation == Interlocked.Read(ref _inputGeneration)))) await window.PointerAsync(x,y,action); }
+        try { if (_webProjection == window && (action == "up" || (!GameInputSuspended && generation == Interlocked.Read(ref _inputGeneration)))) await window.PointerAsync(x,y,action); }
         catch (Exception ex) { GameStatus.Text = "Webes egér: " + ex.Message; }
         finally { _webInputGate.Release(); }
     }
     private async void WebProjectionPreview_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (_calibration.Active) return;
+        if (GameInputSuspended) return;
         if (_webProjection is null || !TryPreviewPoint(WebProjectionPreviewPanel,
             WebProjectionPreviewImage.Source as System.Windows.Media.Imaging.BitmapSource,
             e.GetPosition(WebProjectionPreviewPanel), out var x, out var y)) return;
@@ -1003,7 +1007,7 @@ public partial class GameHostWindow : Window
     }
     private async void WebProjectionPreview_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
     {
-        if (_calibration.Active) return;
+        if (GameInputSuspended) return;
         if (!_webPreviewDragging) return;
         if (TryPreviewPoint(WebProjectionPreviewPanel,
             WebProjectionPreviewImage.Source as System.Windows.Media.Imaging.BitmapSource,
@@ -1030,11 +1034,6 @@ public partial class GameHostWindow : Window
         if (!_webPreviewDragging) return;
         _webPreviewDragging = false;
         await SendWebPointerAsync(_lastWebX, _lastWebY, "up");
-    }
-    private async Task SendWebTouchAsync(double x, double y)
-    {
-        try { if (_webProjection is not null) await _webProjection.ClickAsync(x, y); }
-        catch (Exception ex) { LidarStatus.Text = $"LiDAR webes kattintás: {ex.Message}"; }
     }
     private async void CaptureWebPreview()
     {
@@ -1068,7 +1067,7 @@ public partial class GameHostWindow : Window
         window.Show();
     }
 
-    private bool CanEditHostFilters => _lidar is not null && !_lidarTransition && !_calibration.Active && !_closingHost;
+    private bool CanEditHostFilters => _lidar is not null && !_lidarTransition && !GameInputSuspended && !_closingHost;
     private bool EditHostFilter(LidarConfiguredFilter original, LidarConfiguredFilter draft)
     {
         if (!CanEditHostFilters || _lidar is null) return false;
@@ -1087,7 +1086,7 @@ public partial class GameHostWindow : Window
 
     private async void FindLidar_Click(object sender, RoutedEventArgs e)
     {
-        if (_lidarTransition || _closingHost || _calibration.Active || _lidarControllerWindow?.IsBusy == true) return;
+        if (_lidarTransition || _closingHost || GameInputSuspended || _lidarControllerWindow?.IsBusy == true) return;
         _lidarTransition = true;
         RefreshHostFilterEditor();
         try
@@ -1144,7 +1143,7 @@ public partial class GameHostWindow : Window
 
     private async void ScanMode_Changed(object sender,RoutedEventArgs e)
     {
-        if (!_ready || _updatingScanMode || _lidarTransition || _calibration.Active || _closingHost) return;
+        if (!_ready || _updatingScanMode || _lidarTransition || GameInputSuspended || _closingHost) return;
         var mode=SelectedScanMode;
         _settings.LidarForceScan=mode==LidarScanMode.Force;
         SaveHostSettings();
@@ -1162,7 +1161,7 @@ public partial class GameHostWindow : Window
 
     private async void ToggleLidar_Click(object sender,RoutedEventArgs e)
     {
-        if (_lidarTransition || _closingHost || _calibration.Active || _lidarControllerWindow?.IsBusy==true) return;
+        if (_lidarTransition || _closingHost || GameInputSuspended || _lidarControllerWindow?.IsBusy==true) return;
         if (_lidar is null || _lidar.State is LidarConnectionState.Disconnected or LidarConnectionState.Faulted)
         { await RestartLidarAsync(LidarCombo.SelectedItem as LidarInfo,discover:true); return; }
         _lidarTransition=true; InvalidatePendingHits(); RefreshHostFilterEditor();
@@ -1187,7 +1186,7 @@ public partial class GameHostWindow : Window
 
     private async Task RestartLidarAsync(LidarInfo? requested = null, bool discover = true)
     {
-        if (_lidarTransition || _closingHost || _lidarControllerWindow?.IsBusy == true) return;
+        if (_lidarTransition || _closingHost || _calibrationStarting || _lidarControllerWindow?.IsBusy == true) return;
         _lidarTransition = true; _lidarFault = false;
         LidarCombo.IsEnabled = SavedCalibrationCombo.IsEnabled = false;
         RefreshHostFilterEditor();
@@ -1260,7 +1259,7 @@ public partial class GameHostWindow : Window
         LidarStatusIndicator.Fill = _lidarFault || state == LidarConnectionState.Faulted ? Brushes.IndianRed :
             state == LidarConnectionState.Scanning ? Brushes.LimeGreen : Brushes.Transparent;
         LidarMotorButton.Content = _lidar?.IsMotorRunning == true ? "LiDAR KI" : "LiDAR BE";
-        if (!_calibration.Active) { LidarScanControls.IsEnabled = !_lidarTransition; DisplayCombo.IsEnabled = !_lidarTransition; }
+        if (!GameInputSuspended) { LidarScanControls.IsEnabled = !_lidarTransition; DisplayCombo.IsEnabled = !_lidarTransition; }
     }
 
     private void GameClicks_Changed(object sender,RoutedEventArgs e)
@@ -1280,7 +1279,8 @@ public partial class GameHostWindow : Window
         lock (_lidarDiagnosticsGate) _pendingHits.Clear();
         _lastBallImpactPosition = null;
         // Előző érintések felengedése, majd a sorban álló új kattintások érvénytelenítése.
-        _gameInputTracker.Reset();
+        if (HasBuiltInGame) foreach (var input in _gameInputTracker.Release(DateTimeOffset.UtcNow)) SendBuiltInInput(input);
+        else _gameInputTracker.Reset();
         _externalGame.ReleasePointer();
         if (_externalPreviewDragging) { _externalPreviewDragging=false; ExternalPreviewPanel.ReleaseMouseCapture(); }
         if (_webPreviewDragging) { _webPreviewDragging=false; WebProjectionPreviewPanel.ReleaseMouseCapture(); _ = SendWebPointerAsync(_lastWebX,_lastWebY,"up"); }
@@ -1328,7 +1328,7 @@ public partial class GameHostWindow : Window
     {
         if (!_lidarTransition && DisplayCombo.SelectedItem is DisplayProfile { Online: true } && _lidar?.State == LidarConnectionState.Scanning && _lidar.HasActiveBackground
             && _activeCalibration is not null && _activeProfile is not null
-            && !_calibration.Active)
+            && !GameInputSuspended)
         {
             _recordForeground = true;
             _touchEnabled = LidarGameClicksCheck.IsChecked == true;
@@ -1432,7 +1432,7 @@ public partial class GameHostWindow : Window
 
     private async void LoadCalibration_Click(object sender, RoutedEventArgs e)
     {
-        if (_lidarTransition || _closingHost || _calibration.Active || _lidarControllerWindow?.IsBusy==true) return;
+        if (_lidarTransition || _closingHost || GameInputSuspended || _lidarControllerWindow?.IsBusy==true) return;
         try
         {
             if (_lidarTransition || _lidar is null || string.IsNullOrWhiteSpace(_lidar.SerialNumber))
@@ -1462,6 +1462,7 @@ public partial class GameHostWindow : Window
     private void OnDeviation(object? sender, LidarForegroundEventArgs e)
     {
         // A mérőszál kizárólag állapotgépet és rövid sorpuffert érint, WPF vezérlőt nem.
+        if (_calibrationStarting) return;
         if (_calibration.Active) { _calibration.Observe(e.AngleDegrees,e.DistanceMillimeters); return; }
         if (!_recordForeground && !_touchEnabled) return;
         var generation=Interlocked.Read(ref _inputGeneration);
@@ -1487,7 +1488,7 @@ public partial class GameHostWindow : Window
                 if (_pendingHits.Count == 0) { _hitDrainScheduled = false; return; }
                 item = _pendingHits.Dequeue();
             }
-            if (_closingHost || _calibration.Active || item.Generation != Interlocked.Read(ref _inputGeneration) || DateTimeOffset.UtcNow - item.Hit.Point.Timestamp > TimeSpan.FromMilliseconds(250)) continue;
+            if (_closingHost || GameInputSuspended || item.Generation != Interlocked.Read(ref _inputGeneration) || DateTimeOffset.UtcNow - item.Hit.Point.Timestamp > TimeSpan.FromMilliseconds(250)) continue;
             RecordActualLidarHit(item.Hit);
             if (item.Forward) ForwardBallImpact(item.Hit);
         }
@@ -1496,7 +1497,7 @@ public partial class GameHostWindow : Window
 
     private void OpenLidarHitTest_Click(object sender, RoutedEventArgs e)
     {
-        if (_calibration.Active) return;
+        if (GameInputSuspended) return;
         if (_lidarHitTestWindow is { IsVisible: true })
         {
             _lidarHitTestWindow.Close();
@@ -1527,7 +1528,7 @@ public partial class GameHostWindow : Window
     {
         if (_activeProfile?.DisplayId!=_settings.TargetDisplayId || _activeCalibration is null
             || _lidarTransition || _lidar?.State!=LidarConnectionState.Scanning || !_lidar.HasActiveBackground
-            || _calibration.Active) return;
+            || GameInputSuspended) return;
         var (x,y)=e.Point.GetConvertedXY();
         if (!_lidar.IsWithinBox(x,y)) return;
         if (_activeCalibration.Transform(e.AngleDegrees,e.DistanceMillimeters) is not { } p
@@ -1552,7 +1553,7 @@ public partial class GameHostWindow : Window
     }
     private async void ForwardBallImpact(LidarForegroundEventArgs e)
     {
-        if (_applicationBusy || !_activeSource.HasValue || _lidarTransition || !_touchEnabled || _calibration.Active || CalibrationOverlay.Visibility == Visibility.Visible
+        if (_applicationBusy || !_activeSource.HasValue || _lidarTransition || !_touchEnabled || GameInputSuspended || CalibrationOverlay.Visibility == Visibility.Visible
             || LidarGameClicksCheck.IsChecked != true || _lidar?.State != LidarConnectionState.Scanning
             || _activeCalibration is null || _activeProfile is null || _activeProfile.DisplayId != _settings.TargetDisplayId) return;
         var point = _activeCalibration.Transform(e.AngleDegrees, e.DistanceMillimeters);
@@ -1602,16 +1603,19 @@ public partial class GameHostWindow : Window
         }
         else if (_activeSource == GameSourceKind.Web && Browser.CoreWebView2 is { } embedded)
         {
-            var px = p.X / width * Browser.ActualWidth;
-            var py = p.Y / height * Browser.ActualHeight;
+            var px=p.X/width*Browser.ActualWidth; var py=p.Y/height*Browser.ActualHeight;
+            var generation=Interlocked.Read(ref _inputGeneration);
+            await _webInputGate.WaitAsync();
             try
             {
+                if (GameInputSuspended || !_touchEnabled || generation!=Interlocked.Read(ref _inputGeneration)) return;
                 await embedded.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", System.Text.Json.JsonSerializer.Serialize(new
-                    { type = "mousePressed", x = px, y = py, button = "left", buttons = 1, clickCount = 1 }));
+                    { type="mousePressed",x=px,y=py,button="left",buttons=1,clickCount=1 }));
                 await embedded.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", System.Text.Json.JsonSerializer.Serialize(new
-                    { type = "mouseReleased", x = px, y = py, button = "left", buttons = 0, clickCount = 1 }));
+                    { type="mouseReleased",x=px,y=py,button="left",buttons=0,clickCount=1 }));
             }
-            catch (Exception ex) { GameStatus.Text = "Webes LiDAR bemenet: " + ex.Message; }
+            catch (Exception ex) { GameStatus.Text="Webes LiDAR bemenet: "+ex.Message; }
+            finally { _webInputGate.Release(); }
         }
         else if (_externalGame.IsRunning)
         {
@@ -1697,16 +1701,16 @@ public partial class GameHostWindow : Window
         try
         {
             var window = _webProjection;
-            if (window is null || _calibration.Active || !_touchEnabled || generation!=Interlocked.Read(ref _inputGeneration)) return;
+            if (window is null || GameInputSuspended || !_touchEnabled || generation!=Interlocked.Read(ref _inputGeneration)) return;
             await window.PointerAsync(x, y, "down");
             await window.PointerAsync(x, y, "up");
         }
         catch (Exception ex) { LidarStatus.Text = "Labdatalálat továbbítása: " + ex.Message; }
         finally { _webInputGate.Release(); }
     }
-    private void Calibrate_Click(object sender,RoutedEventArgs e)
+    private async void Calibrate_Click(object sender,RoutedEventArgs e)
     {
-        if (_lidarTransition || _applicationBusy || _calibration.Active || _lidarControllerWindow?.IsBusy==true
+        if (_lidarTransition || _applicationBusy || GameInputSuspended || _lidarControllerWindow?.IsBusy==true
             || _lidar?.State!=LidarConnectionState.Scanning)
         { LidarStatus.Text="A kalibrációhoz indítsd el a LiDAR szkennelést, és zárd be a szűrőszerkesztőt."; return; }
         if (DisplayCombo.SelectedItem is not DisplayProfile display || !display.Online)
@@ -1715,6 +1719,7 @@ public partial class GameHostWindow : Window
             || !int.TryParse(SampleWidthText.Text,out int sw) || sw is <1 or >12000
             || !int.TryParse(SampleHeightText.Text,out int sh) || sh is <1 or >12000)
         { LidarStatus.Text="Mintaszám: 1–1000; mintaterület: 1–12000 mm oldalanként."; return; }
+        var startGeneration=++_wizardStartGeneration;
         try
         {
             var full=ProjectionGeometry.Placement(display,_settings.ProjectionWidth,_settings.ProjectionHeight,
@@ -1723,12 +1728,27 @@ public partial class GameHostWindow : Window
             if (visible.Width<80 || visible.Height<80) throw new InvalidOperationException("Legalább 80×80 látható pixel szükséges.");
             _browserBeforeCalibration=Browser.Visibility;
             _wizardBackupConfig=_lidar.CaptureConfig();
+            _calibrationStarting=true;
             InvalidatePendingHits();
             _lidarHitTestWindow?.Close();
+            LidarDetailsToggle.IsChecked=true;
+            SetWizardControls(true);
+            CalibrationStatus.Text="A játékbemenet lezárása...";
+            CalibrationResultsText.Text="";
+            RetryCalibrationButton.Visibility=BackCalibrationButton.Visibility=ConfirmCalibrationPointButton.Visibility=AcceptCalibrationButton.Visibility=Visibility.Collapsed;
+            // A már elindult webes bemenet és pipe írás lezárul, mielőtt a
+            // háttértanulás elindul. Az érvénytelenített várakozó találatok kimaradnak.
+            if (!await _webInputGate.WaitAsync(TimeSpan.FromSeconds(2))) throw new InvalidOperationException("A webes bemenet még nem zárult le.");
+            _webInputGate.Release();
+            if (!_calibrationStarting || _wizardStartGeneration!=startGeneration) return;
+            if (!await PipeSendGate.WaitAsync(TimeSpan.FromSeconds(2))) throw new InvalidOperationException("A Named Pipe bemenet még nem zárult le.");
+            PipeSendGate.Release();
+            if (!_calibrationStarting || _wizardStartGeneration!=startGeneration) return;
+            if (_lidar?.State!=LidarConnectionState.Scanning) throw new InvalidOperationException("A LiDAR szkennelés megszakadt.");
             _settings.CalibrationRequiredSamples=count; _settings.CalibrationSampleWidthMm=sw; _settings.CalibrationSampleHeightMm=sh;
             SaveHostSettings();
             _calibration.Begin(full.Width,full.Height,new PixelRect(visible.X-full.X,visible.Y-full.Y,visible.Width,visible.Height),count,sw,sh);
-            LidarDetailsToggle.IsChecked=true;
+            _calibrationStarting=false;
             SetWizardControls(true);
             _projectionCalibration=new CalibrationProjectionWindow(display,full.Width,full.Height,_settings.ProjectionOffsetX,_settings.ProjectionOffsetY,UseDisplayScalingCheck.IsChecked==true);
             var window=_projectionCalibration;
@@ -1752,6 +1772,7 @@ public partial class GameHostWindow : Window
         }
         catch (Exception ex)
         {
+            if (_wizardStartGeneration!=startGeneration) return;
             CancelWizard(restore:true);
             LidarStatus.Text="Kalibrálás indítása: "+ex.Message;
         }
@@ -1764,6 +1785,7 @@ public partial class GameHostWindow : Window
         NewCalibrationButton.IsEnabled=!active;
         CancelCalibrationButton.IsEnabled=active;
         CalibrationOptionsPanel.IsEnabled=!active;
+        ProjectionSettingsPanel.IsEnabled=!active;
         LidarScanControls.IsEnabled=!active && !_lidarTransition;
         LidarCombo.IsEnabled=SavedCalibrationCombo.IsEnabled=DisplayCombo.IsEnabled=!active && !_lidarTransition;
         Browser.Visibility=active ? Visibility.Collapsed : _browserBeforeCalibration;
@@ -1824,9 +1846,11 @@ public partial class GameHostWindow : Window
         if (!_calibration.Active) return;
         var snap=_calibration.Snapshot();
         CalibrationStatus.Text=snap.Description;
-        var lines=snap.Recorded.Select(p=>$"{p.Number}. pont: {p.ScreenX:0},{p.ScreenY:0} px ← {p.Angle:0.0}° / {p.Distance:0} mm · {p.Samples} jó minta");
+        var lines=snap.Recorded.Select((p,i)=>$"{p.Number}. pont: {p.ScreenX:0},{p.ScreenY:0} px ← {p.Angle:0.0}° / {p.Distance:0} mm · {p.Samples} jó minta"
+            +(snap.ErrorsPixels is { } errors ? $" · eltérés: {errors[i]:0.0} px" : ""));
         CalibrationResultsText.Text=string.Join(Environment.NewLine,lines);
         RetryCalibrationButton.Visibility=snap.Stage==CalibrationStage.Review ? Visibility.Collapsed : Visibility.Visible;
+        BackCalibrationButton.Visibility=Visibility.Visible;
         ConfirmCalibrationPointButton.Visibility=snap.Stage is CalibrationStage.Collecting or CalibrationStage.PointReady ? Visibility.Visible : Visibility.Collapsed;
         ConfirmCalibrationPointButton.IsEnabled=snap.CanConfirm;
         AcceptCalibrationButton.Visibility=snap.Completed ? Visibility.Visible : Visibility.Collapsed;
@@ -1844,13 +1868,17 @@ public partial class GameHostWindow : Window
         }
         _recordForeground = !_lidarTransition && _lidar?.State == LidarConnectionState.Scanning && _lidar.HasActiveBackground
             && _activeCalibration is not null && _activeProfile?.DisplayId == _settings.TargetDisplayId
-            && !_calibration.Active;
+            && !GameInputSuspended;
         if (_externalGame.HasExited)
         {
             _externalGame.ReleaseExitedProcess();
             ExternalPreviewImage.Source = null;
             ExternalPreviewPanel.Visibility = Visibility.Collapsed;
-            if (_webProjection is null) Browser.Visibility = Visibility.Visible;
+            if (_webProjection is null)
+            {
+                if (GameInputSuspended) _browserBeforeCalibration=Visibility.Visible;
+                else Browser.Visibility = Visibility.Visible;
+            }
             _activeSource = null; UpdateApplicationControls(); CloseExternalProjection();
             GameStatus.Text = "A külső játék befejeződött.";
         }
@@ -1864,13 +1892,14 @@ public partial class GameHostWindow : Window
             _lastWebCapture = DateTimeOffset.UtcNow;
             CaptureWebPreview();
         }
-        var enabledNow = !_lidarTransition && _activeCalibration is not null && _activeProfile?.DisplayId == _settings.TargetDisplayId && !_calibration.Active
+        var enabledNow = !_lidarTransition && _activeCalibration is not null && _activeProfile?.DisplayId == _settings.TargetDisplayId && !GameInputSuspended
             && CalibrationOverlay.Visibility != Visibility.Visible
             && LidarGameClicksCheck.IsChecked == true && _lidar?.State == LidarConnectionState.Scanning && _lidar.HasActiveBackground;
         if (_touchEnabled && !enabledNow)
         {
             Interlocked.Increment(ref _inputGeneration);
-            _gameInputTracker.Reset();
+            if (HasBuiltInGame) foreach (var input in _gameInputTracker.Release(DateTimeOffset.UtcNow)) SendBuiltInInput(input);
+            else _gameInputTracker.Reset();
             _externalGame.ReleasePointer();
             if (_webProjection is not null) _ = SendWebPointerAsync(.5, .5, "up");
         }
@@ -1910,7 +1939,7 @@ public partial class GameHostWindow : Window
     private void GamePreview_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
     {
         if (GameMouseLidarPosition is null || GamePreviewGrid is null) return;
-        if (_calibration.Active)
+        if (GameInputSuspended)
         {
             GameMouseLidarPosition.Visibility = Visibility.Collapsed;
             return;
@@ -1970,7 +1999,9 @@ public partial class GameHostWindow : Window
     /// az eredeti fizikai szűrőket megszakításkor azonnal visszatöltjük.</summary>
     private void CancelWizard(bool restore)
     {
-        if (!_calibration.Active && _wizardBackupConfig is null) return;
+        if (!GameInputSuspended && _wizardBackupConfig is null) return;
+        ++_wizardStartGeneration;
+        _calibrationStarting=false;
         InvalidatePendingHits();
         try
         {
@@ -2007,7 +2038,7 @@ public partial class GameHostWindow : Window
         if (_closingHost || _lidarTransition || _applicationBusy) return;
         _closingHost = true;
         _timer.Stop();
-        if (_calibration.Active) CancelWizard(restore:true);
+        if (GameInputSuspended) CancelWizard(restore:true);
         InvalidatePendingHits();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplaySettingsChanged;
         try
