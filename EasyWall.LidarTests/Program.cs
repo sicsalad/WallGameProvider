@@ -674,6 +674,35 @@ await using (var calibrationController=new LidarController(new FakeTransport()))
     var calibrationTransport=new FakeTransport();
     await using var calibrationHost=new GameHostLidarSource(calibrationController,calibrationTransport.Devices[0]);
     calibrationController.PointFilters.ClearFilters();
+    var guidedThreshold=new LidarThresholdFilter{Margin=44};
+    guidedThreshold.SetStatus(LidarThresholdStatus.Stable);
+    guidedThreshold.SetReference(0,2500);
+    guidedThreshold.SetStatus(LidarThresholdStatus.Active);
+    var guideCut=new LidarCutCountFilter{MaxDistance=10000,MaxTimeDiff=1000};
+    calibrationController.PointFilters.SetFilters([new LidarQualityFilter(),guidedThreshold,guideCut]);
+    CalibrationMeasurement[] perimeterRefs=[
+        Reference(1,-1940,1170,60,30),Reference(2,-1000,1170,1000,30),Reference(3,-60,1170,1940,30),
+        Reference(4,-60,700,1940,500),Reference(5,-60,230,1940,970),Reference(6,-1000,230,1000,970),
+        Reference(7,-1940,230,60,970),Reference(8,-1940,700,60,500),Reference(9,-1940,1170,60,30)];
+    var perimeter=CalibrationBoundary.TryCreate(perimeterRefs,new CalibrationBoundaryRect(0,0,2000,1000));
+    Check(perimeter is not null,"Tükrözött kerület nem számítható.");
+    var geometry=calibrationHost.ApplyBoundaryGeometry(perimeter!);
+    Check(geometry.Mirrored && geometry.Left<=-2000 && geometry.Right>=0 && geometry.Top<=-1200 && geometry.Bottom>=-200
+        && calibrationController.PointFilters.Filters[1] is LidarOrientationFilter{MirrorY:true}
+        && calibrationController.PointFilters.Filters[2] is LidarThresholdFilter kept && ReferenceEquals(kept,guidedThreshold)
+        && calibrationController.PointFilters.Filters[3] is LidarWindowFilter {ShowSonarBounds:true},
+        "A kerület határa/tájolása vagy a változatlan nyers Threshold hibás.");
+    int guideHits=0;
+    calibrationHost.DeviationDetected+=(_,_)=>guideHits++;
+    calibrationHost.SetCalibrationSampling(true);
+    var guideSample=decoded with { AngleDegrees=0,DistanceMillimeters=500, Quality=50 };
+    calibrationController.PointFilters.Process(calibrationController,guideSample);
+    calibrationController.PointFilters.Process(calibrationController,guideSample);
+    Check(guideHits==2,"A vezetett kalibrációt nem szabad a játék Window/CutCount szűrőjének blokkolnia.");
+    calibrationHost.SetCalibrationSampling(false);
+    calibrationController.PointFilters.Process(calibrationController,guideSample);
+    Check(guideHits==2,"Kalibráció után a teljes játékszűrésnek vissza kell állnia.");
+    calibrationController.PointFilters.ClearFilters();
     calibrationHost.InstallCalibration(calibrationPoints,1000,500,"teszt",10,20,90);
     Check(calibrationHost.ActiveCalibration is { IsReady:true,ProjectionOffsetX:10,ProjectionOffsetY:20,DisplayOrientationDegrees:90 },"A varázsló nem telepíti a tényleges szűrőt.");
     var calibrationJson=calibrationHost.CaptureConfig();

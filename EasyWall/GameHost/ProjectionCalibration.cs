@@ -104,7 +104,8 @@ public sealed class ProjectionCalibration
         var u = (ex * d - b * ey) / denominator;
         var v = (a * ey - ex * c) / denominator;
         var distance = Math.Sqrt(u * u + v * v);
-        return double.IsFinite(distance) && distance > 0
+        // The sensor origin is a valid geometric point even though it cannot produce a range hit.
+        return double.IsFinite(distance)
             ? ((Math.Atan2(v, u) * 180 / Math.PI + 360) % 360, distance) : null;
     }
     private static double[] Solve(List<(double[] A, double B)> rows)

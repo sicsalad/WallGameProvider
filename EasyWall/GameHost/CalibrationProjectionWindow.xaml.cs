@@ -78,6 +78,44 @@ public partial class CalibrationProjectionWindow : Window
             return;
         }
 
+        if (snap.IsBoundary)
+        {
+            // The whole route is visible; only the currently indicated checkpoint is measured.
+            var nodes=snap.Points.Select(p=>new System.Windows.Point(offsetX+p.X*targetWidth,offsetY+p.Y*targetHeight)).ToArray();
+            TargetsCanvas.Children.Add(new System.Windows.Shapes.Polyline
+            {
+                Points=new PointCollection(nodes),Stroke=Brushes.SteelBlue,StrokeThickness=5,StrokeDashArray=new DoubleCollection{3,2}
+            });
+            for(int i=1;i<nodes.Length;i++)
+                if(snap.Points[i].Done)
+                    TargetsCanvas.Children.Add(new Line { X1=nodes[i-1].X,Y1=nodes[i-1].Y,X2=nodes[i].X,Y2=nodes[i].Y,
+                        Stroke=Brushes.LimeGreen,StrokeThickness=6 });
+            var currentBoundary=snap.Points.FirstOrDefault(p=>!p.Done);
+            for(int i=0;i<nodes.Length;i++)
+            {
+                var point=snap.Points[i];
+                if(i==nodes.Length-1 && point.Number!=currentBoundary?.Number) continue;
+                if(i==0 && currentBoundary?.Number==nodes.Length) continue; // same location as the closing marker
+                bool active=point.Number==currentBoundary?.Number;
+                var color=point.Done?Brushes.LimeGreen:active?(snap.Stage==CalibrationStage.BoundaryReady?Brushes.Gold:
+                    snap.Stage==CalibrationStage.BoundaryCountdown?Brushes.Red:Brushes.DodgerBlue):Brushes.SlateGray;
+                double size=active?44:22;
+                var dot=new Ellipse{Width=size,Height=size,Fill=color,Stroke=Brushes.White,StrokeThickness=2};
+                Canvas.SetLeft(dot,nodes[i].X-size/2);Canvas.SetTop(dot,nodes[i].Y-size/2);
+                TargetsCanvas.Children.Add(dot);
+                if(active) PutLabel($"{point.Number}/9 · {point.Label}",nodes[i].X,nodes[i].Y+26,18,color,true);
+            }
+            string instruction=snap.Stage==CalibrationStage.BoundaryFailed?snap.Description:
+                snap.Stage==CalibrationStage.BoundaryReview?snap.Description:
+                $"Kerületbejárás · {currentBoundary?.Number}/9\nKövesd a vonalat az óramutató irányában.\nÁllj meg röviden a világító ponton!"+
+                (snap.Stage==CalibrationStage.BoundaryCountdown?$"\nKészülj fel: {snap.SecondsRemaining} mp":"");
+            PutLabel(instruction,visibleLeft+visibleWidth/2,visibleTop+visibleHeight/2,
+                Math.Min(30,Math.Max(14,visibleWidth/25)),snap.Stage==CalibrationStage.BoundaryFailed?Brushes.OrangeRed:Brushes.White,true);
+            PutLabel("R: újra  •  Backspace: vissza  •  Enter: pont rögzítése  •  Esc: megszakítás",
+                visibleLeft+visibleWidth/2,visibleTop+visibleHeight/2+Math.Min(120,visibleHeight/4),14,Brushes.LightGray,true);
+            return;
+        }
+
         var current=snap.Points.FirstOrDefault(p=>!p.Done);
         foreach (var point in snap.Points)
         {
@@ -104,7 +142,7 @@ public partial class CalibrationProjectionWindow : Window
         var status=snap.Completed
             ? snap.CanAccept ? $"Kalibráció kész – {snap.MappingMode}, legnagyobb eltérés: {snap.MaxErrorPixels:0.0} px.\nEnter: elfogadás   Backspace: vissza   Esc: elvetés"
                 : "A leképezés nem számítható. Backspace: vissza, Esc: elvetés."
-            : $"Háttértanulás kész. {current?.Number}/5. célpont. " +
+            : $"Precíz kalibráció. {current?.Number}/5. célpont. " +
                 (snap.Stage==CalibrationStage.Countdown ? "Piros: várakozás." : snap.Ready ? "Sárga: elegendő minta." : "Érintsd meg a célpontot!");
         PutLabel(status,visibleLeft+visibleWidth/2,visibleTop+Math.Min(snap.Completed ? 42 : 30,visibleHeight/5),Math.Min(24,Math.Max(12,visibleWidth/32)),
             snap.Completed && !snap.CanAccept ? Brushes.OrangeRed : Brushes.White,true);

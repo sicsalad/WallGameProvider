@@ -65,6 +65,47 @@ Assert(ReferenceEquals(DisplayProfiles.MatchSaved(savedDisplays,"DISPLAY2","hard
     && savedProjector.Id=="stable-projector","Windows renumbering preserves physical projector profile");
 Assert(DisplayProfiles.MatchSaved(savedDisplays,"DISPLAY1","hardware-other","edid-other",true,true) is null,
     "a different physical monitor does not silently inherit calibration");
+// The new optional guided perimeter must complete before fine calibration.
+var boundaryWizard=new CalibrationSession();
+var boundaryTime=DateTimeOffset.UnixEpoch;
+boundaryWizard.Begin(2000,1000,requiredSamples:3,now:boundaryTime,traceBoundary:true);
+boundaryTime=boundaryTime.AddSeconds(10);
+boundaryWizard.FinishBackground(true,now:boundaryTime);
+Assert(boundaryWizard.Stage==CalibrationStage.BoundaryCountdown && boundaryWizard.Snapshot(boundaryTime).Points.Count==9,"guided perimeter begins after background");
+for(int i=0;i<9;i++)
+{
+    var snap=boundaryWizard.Snapshot(boundaryTime);
+    var marker=snap.Points[i];
+    // Sensor located to the right of the wall, mirrored in Y.
+    double px=marker.X*2000-2500,py=1200-marker.Y*1000;
+    float angle=(float)((Math.Atan2(py,px)*180/Math.PI+360)%360);
+    float distance=(float)Math.Sqrt(px*px+py*py);
+    boundaryTime=boundaryTime.AddSeconds(4);
+    boundaryWizard.Advance(boundaryTime);
+    if(i>0)
+    {
+        var previous=snap.Recorded[^1];
+        boundaryWizard.Observe(previous.Angle,previous.Distance,boundaryTime);
+        Assert(boundaryWizard.Snapshot(boundaryTime).SampleCount==0,"previous checkpoint does not auto-trigger next one");
+    }
+    boundaryWizard.Observe(angle,distance,boundaryTime);
+    boundaryWizard.Observe(angle,distance,boundaryTime.AddMilliseconds(250));
+    boundaryWizard.Observe(angle,distance,boundaryTime.AddMilliseconds(500));
+    Assert(boundaryWizard.Stage==CalibrationStage.BoundaryReady,"held checkpoint accepted");
+    boundaryTime=boundaryTime.AddMilliseconds(900);
+    boundaryWizard.Advance(boundaryTime);
+}
+Assert(boundaryWizard.Stage==CalibrationStage.BoundaryReview && boundaryWizard.Boundary?.Corners.Length==4,"closed perimeter validated");
+var recordedBoundary=boundaryWizard.Snapshot(boundaryTime).Recorded.ToArray();
+var badClosure=recordedBoundary.ToArray(); badClosure[8]=badClosure[2];
+Assert(CalibrationBoundary.TryCreate(badClosure,new CalibrationBoundaryRect(0,0,2000,1000)) is null,"unclosed perimeter rejected");
+var badMid=recordedBoundary.ToArray(); badMid[1]=badMid[4];
+Assert(CalibrationBoundary.TryCreate(badMid,new CalibrationBoundaryRect(0,0,2000,1000)) is null,"wrong edge rejected");
+boundaryWizard.CompleteBoundary(true,now:boundaryTime);
+Assert(boundaryWizard.Stage==CalibrationStage.Countdown && boundaryWizard.Snapshot(boundaryTime).Points.Count==5
+    && boundaryWizard.Snapshot(boundaryTime).Recorded.Count==0,"fine calibration begins only after applying bounds");
+boundaryWizard.Back(boundaryTime);
+Assert(boundaryWizard.Stage==CalibrationStage.Background && boundaryWizard.Boundary is null,"back clears perimeter and returns to fresh background");
 var training = new CalibrationSession();
 training.Begin(2000, 1200, new PixelRect(40, 60, 1920, 1080));
 var targets = training.Snapshot().Points;

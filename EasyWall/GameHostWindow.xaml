@@ -68,6 +68,7 @@
 <Button DockPanel.Dock="Right" x:Name="CancelCalibrationButton" Content="Kalibrálás törlése" Click="CancelCalibration_Click" IsEnabled="False" Style="{StaticResource CompactButton}" ToolTip="Csak a folyamatban lévő tanítást veti el és visszaállítja az előzőt."/>
 <TextBox x:Name="CalibrationNameText" MinWidth="50" Margin="3" VerticalContentAlignment="Center" ToolTip="Opcionális név; üresen dátum alapján jelenik meg."/>
 </DockPanel>
+<CheckBox x:Name="BoundaryTraceCheck" Content="Kerületbejárás / automatikus tájolás és határ" IsChecked="True" Margin="4,2" ToolTip="Háttértanítás után járd körbe a vetített kép jelölt kerületét; a program a tájolást és a Window határait még az ötpontos kalibráció előtt beállítja."/>
 <StackPanel x:Name="CalibrationWizardPanel" Visibility="Collapsed" Margin="4,4">
 <TextBlock x:Name="CalibrationStatus" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource EasyWall.Accent}"/>
 <TextBlock x:Name="CalibrationResultsText" TextWrapping="Wrap" FontFamily="Consolas" Margin="0,3"/>

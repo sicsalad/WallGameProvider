@@ -413,3 +413,23 @@ Orientáció szűrő esetén. Több egyedi Orientáció vagy kikapcsolt automati
 A LiDAR csak a saját mérési síkjában lát: döntött, a faltól elszakadt mérési sík vagy kitakart
 sarok esetén a szoftveres forgatás/tükrözés önmagában nem oldja meg a fizikai hibát.
 A LiDAR tényleges áthelyezését a szenzor nem jelzi automatikusan; ilyenkor használd az új elhelyezés gombot.
+
+
+### Vezetett kerületbejárás (az ötpontos mérés előtt)
+
+A **Kerületbejárás / automatikus tájolás és határ** jelölőnégyzet alapból be van kapcsolva.
+A 10 másodperces háttértanulás után a bal felső saroktól az óramutató irányában kövesd a jelzett
+képkerületet. Állj meg röviden minden kék ponton, amíg sárgára/zöldre vált (négy sarok, négy
+élközép, végül visszatérés a kezdőponthoz). Nem szükséges minden pontnál billentyűt nyomni.
+A szakaszellenőrzés kiszűri a nyitott, keresztbe futó és hibás közbenső pontokat; az **Újra**
+gombbal ismételhető. Sikeres méréskor a négy sarokból kiszámított Orientáció és a látható
+vetített terület extrapolált fizikai határa (150 mm biztonsági ráhagyással) a tényleges lánc
+szűrőibe kerül, majd automatikusan indul az öt pontos precíz kalibráció.
+
+A Threshold a frissen megtanult háttér nyers poláris határértékeit megtartja. A vetítés kerülete
+nem azonos a fizikai háttérrel: a téglalap alakú fizikai határokat a külön Window szűrő tárolja.
+A vezetett kalibráció a Quality/Threshold utáni pontokat használja, ezért a CutCount és a játék
+régi térbeli szűrői nem akadályozzák a kalibrációs pontgyűjtést. A játékban a teljes lánc ismét
+érvényesül. A végső pixel-leképezéshez továbbra is az öt pontos kalibráció szükséges.
+A funkció egy Thresholdot és legfeljebb egy, automatikus Orientációt igényel; a jelölőnégyzet
+kikapcsolásával az előző, közvetlen ötpontos módszer használható.

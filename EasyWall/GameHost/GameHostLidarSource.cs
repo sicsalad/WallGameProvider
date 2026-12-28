@@ -13,6 +13,7 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
     private readonly Queue<LidarPoint> _points = new();
     private readonly ILidarPointFilter[] _previousFilters;
     private volatile bool _disposed;
+    private volatile bool _calibrationSampling;
     public event EventHandler<LidarForegroundEventArgs>? DeviationDetected;
 
     public GameHostLidarSource(ILidarController controller, LidarInfo device)
@@ -230,6 +231,73 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
         _controller.PointFilters.ResetPlacement(ordered,keepFreshBackground:true);
         return true;
     }
+    /// <summary>Install the perimeter-derived orientation and padded physical Window before fine calibration.
+    /// The Threshold remains in raw sensor polar space: tracing the screen does not overwrite the learned wall.</summary>
+    public (int Left,int Right,int Top,int Bottom,double Angle,bool Mirrored) ApplyBoundaryGeometry(CalibrationBoundary boundary)
+    {
+        var chain=_controller.PointFilters.CurrentSnapshot;
+        var orientations=chain.OfType<LidarOrientationFilter>().ToArray();
+        if(orientations.Length>1 || orientations is [{AutoFromCalibration:false}])
+            throw new InvalidOperationException("Az automatikus kerületbejáráshoz egy automatikus Orientáció szűrő szükséges (vagy nincs még Orientáció).");
+        var inferred=LidarOrientationFilter.Infer(boundary.Corners)
+            ?? throw new InvalidOperationException("A kerületből nem számítható tájolás.");
+        if(orientations.FirstOrDefault() is { } oldOrientation)
+        {
+            inferred.OffsetX=oldOrientation.OffsetX; inferred.OffsetY=oldOrientation.OffsetY;
+            inferred.SonarColor=oldOrientation.SonarColor; inferred.ShowSonarPoints=oldOrientation.ShowSonarPoints;
+        }
+        var model=ProjectionCalibration.TryCreate(boundary.Corners)
+            ?? throw new InvalidOperationException("Nem számítható a vetítés kerülete.");
+        var rect=boundary.VisibleLocal;
+        var physical=new List<(double X,double Y)>();
+        foreach(var corner in new[]{((double)rect.X,(double)rect.Y),((double)rect.X+rect.Width,(double)rect.Y),
+            ((double)rect.X+rect.Width,(double)rect.Y+rect.Height),((double)rect.X,(double)rect.Y+rect.Height)})
+        {
+            if(model.Inverse(corner.Item1,corner.Item2) is not { } raw)
+                throw new InvalidOperationException("A kép tényleges sarka nem számítható; mérd újra a kerületet.");
+            var rad=raw.Angle*Math.PI/180;
+            physical.Add(inferred.Transform(raw.Distance*Math.Cos(rad),raw.Distance*Math.Sin(rad)));
+        }
+        double minX=physical.Min(p=>p.X),maxX=physical.Max(p=>p.X),minY=physical.Min(p=>p.Y),maxY=physical.Max(p=>p.Y);
+        if(new[]{minX,maxX,minY,maxY}.Any(v=>!double.IsFinite(v)||v<LidarWindowFilter.MinimumLimit||v>LidarWindowFilter.MaximumLimit))
+            throw new InvalidOperationException("A számított kép kívül esik a fizikai szűrő ±12000 mm tartományán.");
+        const int padding=150; // conservative margin for fingertip/ball and rough perimeter measurement
+        var oldWindow=chain.OfType<LidarWindowFilter>().FirstOrDefault();
+        var window=oldWindow is null?new LidarWindowFilter():(LidarWindowFilter)oldWindow.Snapshot();
+        window.MinimumX=Math.Max(LidarWindowFilter.MinimumLimit,(int)Math.Floor(minX)-padding);
+        window.MaximumX=Math.Min(LidarWindowFilter.MaximumLimit,(int)Math.Ceiling(maxX)+padding);
+        window.MinimumY=Math.Max(LidarWindowFilter.MinimumLimit,(int)Math.Floor(minY)-padding);
+        window.MaximumY=Math.Min(LidarWindowFilter.MaximumLimit,(int)Math.Ceiling(maxY)+padding);
+        window.ShowSonarBounds=true;
+        window.Validate();
+        var next=new List<ILidarPointFilter>();
+        next.AddRange(chain.OfType<LidarQualityFilter>());
+        next.Add(inferred);
+        next.AddRange(chain.OfType<LidarThresholdFilter>());
+        next.Add(window);
+        foreach(var filter in chain.Where(f=>f is not (LidarQualityFilter or LidarOrientationFilter or LidarThresholdFilter)
+            && !ReferenceEquals(f,oldWindow)))
+        {
+            if(filter is LidarConfiguredFilter configured)
+            {
+                var copy=configured.Snapshot();
+                switch(copy)
+                {
+                    case LidarConverterFilter converter: converter.SetStatus(LidarConverterStatus.Empty); break;
+                    case LidarWindowFilter extra:
+                        extra.MinimumX=extra.MinimumY=LidarWindowFilter.MinimumLimit;
+                        extra.MaximumX=extra.MaximumY=LidarWindowFilter.MaximumLimit; break;
+                    case LidarCalibrationFilter calibration:
+                        calibration.Enabled=false; calibration.Points=[]; calibration.DisplayId=null; calibration.DisplayOrientationDegrees=null; break;
+                }
+                next.Add(copy);
+            }
+            else next.Add(filter);
+        }
+        // All changes occur together while the wizard owns the input. No second hardware connection.
+        _controller.PointFilters.SetFilters(next);
+        return (window.MinimumX,window.MaximumX,window.MinimumY,window.MaximumY,inferred.AngleOffset,inferred.MirrorY);
+    }
     public LidarPoint[] GetLatestPoints() { lock (_gate) return _points.Reverse().ToArray(); }
     private void OnRawPoint(object? sender, LidarPointEventArgs e)
     {
@@ -240,7 +308,27 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
             _points.Enqueue(e.Point);
         }
     }
+    /// <summary>For guided calibration, consume a single foreground sample after the last Threshold,
+    /// not after game-only spatial debounce/old coordinate limits. The raw measurement stays intact.</summary>
+    public void SetCalibrationSampling(bool enabled)
+    {
+        if(_calibrationSampling==enabled) return;
+        _calibrationSampling=enabled;
+        if(enabled) _controller.PointFilters.StagePointReceived+=OnCalibrationStage;
+        else _controller.PointFilters.StagePointReceived-=OnCalibrationStage;
+    }
+    private void OnCalibrationStage(ILidarPointFilter[] snapshot,int index,LidarPoint point)
+    {
+        if(!_calibrationSampling || snapshot[index] is not LidarThresholdFilter) return;
+        for(int i=index+1;i<snapshot.Length;i++) if(snapshot[i] is LidarThresholdFilter) return;
+        PublishForeground(new LidarPointEventArgs(point){FilterSnapshot=snapshot});
+    }
     private void OnFilteredPoint(object? sender, LidarPointEventArgs e)
+    {
+        if(_calibrationSampling) return;
+        PublishForeground(e);
+    }
+    private void PublishForeground(LidarPointEventArgs e)
     {
         var p=e.Point;
         // Régi lánc pillanatképéből érkező, még futó pontot eldobjuk.
@@ -260,6 +348,7 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         lock (_gate) { if (_disposed) return; _disposed = true; }
+        SetCalibrationSampling(false);
         _controller.PointReceived -= OnRawPoint;
         _controller.FilteredPointReceived -= OnFilteredPoint;
         try { await Execute(LidarCommand.Disconnect).ConfigureAwait(false); }
