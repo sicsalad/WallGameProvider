@@ -16,6 +16,18 @@ public sealed class ExternalGameHost : IDisposable
     private IntPtr _attachedWindow;
     private bool _ownsProcess;
     public bool IsRunning => _process is { HasExited: false } && (_ownsProcess || (_attachedWindow != IntPtr.Zero && IsWindow(_attachedWindow)));
+    public bool IsProcessAlive => _process is { HasExited: false };
+    // Fullscreen transitions can recreate a Unity HWND without terminating the executable.
+    public bool TryRefreshAttachedWindow()
+    {
+        if (!IsProcessAlive || _ownsProcess) return false;
+        if (_attachedWindow != IntPtr.Zero && IsWindow(_attachedWindow)) return true;
+        var replacement = RunningGameWindows.Discover().FirstOrDefault(w => w.ProcessId == _process!.Id);
+        if (replacement is null) return false;
+        _attachedWindow = replacement.Handle;
+        return true;
+    }
+
     public bool HasExited => _process is not null && (_process.HasExited || (!_ownsProcess && !IsWindow(_attachedWindow)));
     public void ReleaseExitedProcess()
     {
@@ -67,7 +79,7 @@ public sealed class ExternalGameHost : IDisposable
         return new PixelRect(origin.X, origin.Y, rect.Right - rect.Left, rect.Bottom - rect.Top);
     }
 
-    public BitmapSource? CaptureVisibleClient(bool allowDesktopFallback = true)
+    public BitmapSource? CaptureVisibleClient(bool allowDesktopFallback = true, bool nativeDesktopOnly = false)
     {
         var hwnd = WindowHandle;
         if (hwnd == IntPtr.Zero || IsIconic(hwnd) || !GetClientRect(hwnd, out var rect))
@@ -80,6 +92,12 @@ public sealed class ExternalGameHost : IDisposable
         using var bitmap = new Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         using (var graphics = Graphics.FromImage(bitmap))
         {
+            // A directly displayed fullscreen Unity client is already on the desktop.
+            // Avoid synchronous PrintWindow messages to that process (especially while it exits).
+            if (nativeDesktopOnly)
+                graphics.CopyFromScreen(origin.X, origin.Y, 0, 0, new System.Drawing.Size(width, height));
+            else
+            {
             // PrintWindow can capture many covered HWNDs without bringing them to the foreground.
             // Games using protected/exclusive GPU surfaces may still return blank frames.
             var hdc = graphics.GetHdc();
@@ -89,6 +107,7 @@ public sealed class ExternalGameHost : IDisposable
             if (!captured && !allowDesktopFallback) return null;
             if (!captured)
                 graphics.CopyFromScreen(origin.X, origin.Y, 0, 0, new System.Drawing.Size(width, height));
+            }
         }
         var hbitmap = bitmap.GetHbitmap();
         try

@@ -56,7 +56,7 @@ namespace WallGames.Games.BalloonPop3D
             _y-=Data.speed*dt;
             float x=Data.x+Mathf.Sin(elapsed*1.6f+Data.phase)*9;
             // Keep even 500% balloons centered within the reachable width.
-            float half=Mathf.Min(580,Data.radius*1.22f);
+            float half=Mathf.Min(580,Data.radius*1.22f*1.6f/Mathf.Max(.1f,camera.aspect));
             x=Mathf.Clamp(x,half+8,1280-half-8);
             LogicalCenter=new Vector2(x,_y);
             float depth=Data.depth-camera.transform.position.z;

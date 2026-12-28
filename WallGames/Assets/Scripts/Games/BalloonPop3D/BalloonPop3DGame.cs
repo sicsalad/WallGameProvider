@@ -46,6 +46,7 @@ namespace WallGames.Games.BalloonPop3D
         public event Action Changed;
         private void Awake()
         {
+            _camera.rect = new Rect(0, 0, 1, 1);
             Team=new BalloonTeamAdapter(); Settings=Team.Load();
             for(int i=0;i<_poolCapacity;i++) { var balloon=Instantiate(_prefab,_poolRoot); balloon.gameObject.SetActive(false); _pool.Push(balloon); }
             for(int i=0;i<64;i++) { var marker=Instantiate(_markerPrefab,_markerRoot); marker.gameObject.SetActive(false); _markers.Add(marker); }
@@ -103,9 +104,7 @@ namespace WallGames.Games.BalloonPop3D
         public void ExitToMainMenu(){ Team.Save(Settings); ClearBalloons(); SceneManager.LoadScene("MainMenu"); }
         private void Update()
         {
-            // Camera and canvas share the same letterboxed 1280:800 display rectangle.
-            float aspect=Screen.width/(float)Mathf.Max(1,Screen.height), target=1.6f;
-            _camera.rect=aspect>target ? new Rect((1-target/aspect)*.5f,0,target/aspect,1) : new Rect(0,(1-aspect/target)*.5f,1,aspect/target);
+            // Full viewport: the logical balloon positions map to all physical pixels, irrespective of aspect ratio.
             for(int i=0;i<_markers.Count;i++) if(_markers[i].gameObject.activeSelf) { float left=_markerEnd[i]-Time.unscaledTime; if(left<=0) _markers[i].gameObject.SetActive(false); else _markers[i].color=new Color(1, .9f, .04f,Mathf.Min(1,left/.4f)); }
             if(State==BalloonRoundState.Playing) Advance(Time.deltaTime);
         }

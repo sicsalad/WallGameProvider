@@ -62,6 +62,9 @@ public partial class GameHostWindow : Window
     private bool _updatingLidarSelectors, _lidarFault, _refreshingTeams, _applicationBusy, _updatingProjection;
     private GameSourceKind? _activeSource;
     private Process? _ownedWallGames;
+    private string? _lastWallGamesDisplayId;
+    private DateTimeOffset _wallGamesDisplaySyncAfter;
+    private DateTimeOffset? _wallGamesWindowMissingSince;
     private string? _activeMiniGameId, _activeWebUrl;
     private string _activeApplicationName = "";
     private GameSourceKind SelectedSource => (GameSourceKind)Math.Clamp(ApplicationTypeCombo.SelectedIndex, 0, 3);
@@ -569,9 +572,13 @@ public partial class GameHostWindow : Window
             }
             else if (source == GameSourceKind.WallGames)
             {
-                await StartWallGamesAsync();
                 _activeSource = source;
                 _activeApplicationName = "WallGames";
+                if (DisplayCombo.SelectedItem is not DisplayProfile { Online: true })
+                    throw new InvalidOperationException("Válassz aktív kijelzőt a WallGames számára.");
+                // A native full-screen game uses the entire physical display, never a mirror with bars.
+                FullDisplayProjectionCheck.IsChecked = true;
+                await StartWallGamesAsync();
             }
             else
             {
@@ -592,6 +599,7 @@ public partial class GameHostWindow : Window
         Interlocked.Increment(ref _inputGeneration);
         if (_externalGame.IsAttached) DetachRunningGame_Click(this, new RoutedEventArgs());
         CloseOwnedWallGames();
+        _lastWallGamesDisplayId = null;
         if ((_activeSource is GameSourceKind.Web or GameSourceKind.MiniGame) || _webProjection is not null)
             StopMiniGame_Click(this, new RoutedEventArgs());
         _activeSource = null; _activeMiniGameId = null; _activeWebUrl = null; _activeApplicationName = "";
@@ -652,7 +660,17 @@ public partial class GameHostWindow : Window
         if (process is null)
         {
             var start = new ProcessStartInfo(path) { WorkingDirectory = System.IO.Path.GetDirectoryName(path)!, UseShellExecute = false };
-            start.ArgumentList.Add("-screen-fullscreen"); start.ArgumentList.Add("0");
+            start.ArgumentList.Add("-screen-fullscreen"); start.ArgumentList.Add("1");
+            start.ArgumentList.Add("-window-mode"); start.ArgumentList.Add("borderless");
+            if (DisplayCombo.SelectedItem is DisplayProfile { Online: true } target)
+            {
+                start.Environment["EASYWALL_DISPLAY_WORKAREA"] = FormattableString.Invariant(
+                    $"{target.WorkX};{target.WorkY};{target.WorkWidth};{target.WorkHeight}");
+                var index = Array.FindIndex(System.Windows.Forms.Screen.AllScreens, screen =>
+                    string.Equals(screen.DeviceName, target.Id, StringComparison.OrdinalIgnoreCase));
+                if (index >= 0)
+                    start.Environment["EASYWALL_DISPLAY_INDEX"] = index.ToString(CultureInfo.InvariantCulture);
+            }
             start.Environment["EASYWALL_TEAMS_ROOT"] = EasyWallPaths.TeamsRoot;
             start.Environment["EASYWALL_ACTIVE_TEAM"] = _settings.ActiveTeam;
             process = Process.Start(start) ?? throw new InvalidOperationException("A WallGames indítása sikertelen.");
@@ -660,6 +678,7 @@ public partial class GameHostWindow : Window
         }
         try
         {
+            _wallGamesDisplaySyncAfter = DateTimeOffset.UtcNow.AddSeconds(3);
             GameStatus.Text = "WallGames indítása, várakozás a játékablakra…";
             var deadline = DateTime.UtcNow.AddSeconds(40);
             while (DateTime.UtcNow < deadline)
@@ -670,7 +689,7 @@ public partial class GameHostWindow : Window
                 {
                     ExternalMouseModeCombo.SelectedIndex = (int)ExternalMouseMode.NamedPipe;
                     AttachExternalGame(window);
-                    GameStatus.Text = "WallGames csatlakoztatva – Named Pipe (Unity).";
+                    GameStatus.Text = "WallGames csatlakoztatva – natív teljes képernyő, Named Pipe (Unity).";
                     return;
                 }
                 await Task.Delay(250);
@@ -1055,6 +1074,9 @@ public partial class GameHostWindow : Window
     }
     private void UpdateExternalProjection(bool reconfigure = true)
     {
+        // WallGames renders directly on the native monitor; a second topmost replica would obscure it.
+        if (_activeSource == GameSourceKind.WallGames)
+        { CloseExternalProjection(); return; }
         if (MirrorCheck.IsChecked != true || !_externalGame.IsAttached)
         { CloseExternalProjection(); return; }
         if (DisplayCombo.SelectedItem is not DisplayProfile display || !display.Online)
@@ -1071,6 +1093,23 @@ public partial class GameHostWindow : Window
         }
         else if (reconfigure) _externalProjection.Reconfigure(display, full, _settings.ProjectionMode);
     }
+    // Reflect a monitor change made in the Unity menu back into EasyWall's display/calibration selection.
+    // Only switch on a real, full-monitor client change, not transient rectangles during the move.
+    private void SyncWallGamesDisplay()
+    {
+        if (_activeSource != GameSourceKind.WallGames || GameInputSuspended || _applicationBusy ||
+            DateTimeOffset.UtcNow < _wallGamesDisplaySyncAfter ||
+            _externalGame.ClientRectangle() is not PixelRect client) return;
+        var actual = _displays.FirstOrDefault(d => d.Online &&
+            client == new PixelRect(d.PhysicalX, d.PhysicalY, d.PhysicalWidth, d.PhysicalHeight));
+        if (actual is null || actual.Id == _lastWallGamesDisplayId) return;
+        _lastWallGamesDisplayId = actual.Id;
+        if (DisplayCombo.SelectedItem is DisplayProfile selected && selected.Id == actual.Id) return;
+        InvalidatePendingHits();
+        DisplayCombo.SelectedItem = actual;
+        GameStatus.Text = $"WallGames kijelzője: {actual.Name} – {actual.PhysicalWidth}×{actual.PhysicalHeight} px; ellenőrizd a LiDAR kalibrációt.";
+    }
+
     private bool ExternalProjectionOverlapsClient()
     {
         if (_externalProjection is null || _externalGame.ClientRectangle() is not PixelRect client
@@ -1816,7 +1855,19 @@ public partial class GameHostWindow : Window
         {
             var nx = p.X / width;
             var ny = p.Y / height;
-            if (_externalProjection is not null && _externalGame.ClientRectangle() is PixelRect client && client.Width > 0 && client.Height > 0)
+            if (_activeSource == GameSourceKind.WallGames)
+            {
+                if (DisplayCombo.SelectedItem is not DisplayProfile { Online: true } display ||
+                    _externalGame.ClientRectangle() is not PixelRect nativeClient ||
+                    nativeClient != new PixelRect(display.PhysicalX, display.PhysicalY, display.PhysicalWidth, display.PhysicalHeight) ||
+                    !ProjectionGeometry.TryProjectionToClient(ProjectionGeometry.Placement(display, width, height,
+                        _settings.ProjectionOffsetX, _settings.ProjectionOffsetY), p.X, p.Y, nativeClient, out nx, out ny))
+                {
+                    LidarStatus.Text = "WallGames: a játékablak és a kalibrált kijelző nem egyezik; válaszd ki a megfelelő kijelzőt, teljes képernyőn.";
+                    return;
+                }
+            }
+            else if (_externalProjection is not null && _externalGame.ClientRectangle() is PixelRect client && client.Width > 0 && client.Height > 0)
             {
                 if (!ProjectionGeometry.TryTargetToSource(nx, ny, client.Width, client.Height, width, height,
                     _settings.ProjectionMode, out nx, out ny)) return;
@@ -2107,8 +2158,17 @@ public partial class GameHostWindow : Window
         _recordForeground = !_lidarTransition && _lidar?.State == LidarConnectionState.Scanning && _lidar.CanPublishHits && !_hostFilterChange
             && HasValidCalibration
             && !GameInputSuspended;
-        if (_externalGame.HasExited)
+        if (_activeSource == GameSourceKind.WallGames && _externalGame.HasExited && _externalGame.IsProcessAlive)
         {
+            if (_externalGame.TryRefreshAttachedWindow()) _wallGamesWindowMissingSince = null;
+            else _wallGamesWindowMissingSince ??= DateTimeOffset.UtcNow;
+        }
+        else _wallGamesWindowMissingSince = null;
+        if (_externalGame.HasExited && (_wallGamesWindowMissingSince is null ||
+            DateTimeOffset.UtcNow - _wallGamesWindowMissingSince.Value > TimeSpan.FromSeconds(8)))
+        {
+            Interlocked.Increment(ref _inputGeneration);
+            _lastWallGamesDisplayId = null;
             _externalGame.ReleaseExitedProcess();
             CloseOwnedWallGames();
             ExternalPreviewImage.Source = null;
@@ -2151,9 +2211,11 @@ public partial class GameHostWindow : Window
             _lastPreviewCapture = DateTimeOffset.UtcNow;
             try
             {
+                SyncWallGamesDisplay();
                 UpdateExternalProjection(reconfigure: false);
                 // Ha a tükrözés fedi a forrásablakot, a képernyőmásolás visszacsatolást okozna.
-                var frame = _externalGame.CaptureVisibleClient(allowDesktopFallback: !ExternalProjectionOverlapsClient());
+                var frame = _externalGame.CaptureVisibleClient(allowDesktopFallback: !ExternalProjectionOverlapsClient(),
+                    nativeDesktopOnly: _activeSource == GameSourceKind.WallGames);
                 if (frame is not null)
                 {
                     ExternalPreviewImage.Source = frame;

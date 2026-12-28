@@ -102,6 +102,14 @@ namespace WallGames.Core.Input
             InputHandlingRunner.EnsureRunnerExists();
         }
 
+        internal static void Shutdown()
+        {
+            KeyRegistrations.Clear();
+            foreach (var handlers in MobileRegistrations.Values) handlers.Clear();
+            foreach (var handlers in MobileDataRegistrations.Values) handlers.Clear();
+            _initialized = false;
+        }
+
         public static void ActivateInputKey(string key, Action callback, InputEventTriggerType triggerType, int holdPeriod = 0)
         {
             EnsureInitialized();

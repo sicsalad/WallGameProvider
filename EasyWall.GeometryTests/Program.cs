@@ -31,6 +31,22 @@ Assert(ProjectionGeometry.VisiblePart(screen, rect).Width == 0, "fully outside i
 try { ProjectionGeometry.Placement(screen, 0, 720); throw new Exception("Zero width accepted"); }
 catch (ArgumentOutOfRangeException) { Console.WriteLine("OK invalid size rejected"); }
 Assert(new GameHostSettings().ProjectionUseFullDisplay, "new profile defaults to full display");
+var native = new PixelRect(-1920, 100, 1920, 1080);
+Assert(ProjectionGeometry.TryProjectionToClient(native, 960, 540, native, out var nativeX, out var nativeY)
+    && Near(nativeX, .5) && Near(nativeY, .5), "native WallGames center on negative-origin screen");
+Assert(ProjectionGeometry.TryProjectionToClient(native, 0, 0, native, out nativeX, out nativeY)
+    && Near(nativeX, 0) && Near(nativeY, 0), "native WallGames top left");
+Assert(ProjectionGeometry.TryProjectionToClient(native, 1919, 1079, native, out nativeX, out nativeY)
+    && Near(nativeX, 1919.0/1920) && Near(nativeY, 1079.0/1080), "native WallGames last valid pixel");
+Assert(!ProjectionGeometry.TryProjectionToClient(native, 1920, 1080, native, out _, out _), "native WallGames rejects outside pixel");
+Assert(!ProjectionGeometry.TryProjectionToClient(native, 960, 540, new PixelRect(0,0,1920,1080), out _, out _),
+    "native WallGames rejects adjacent monitor");
+var native4k = new PixelRect(1920,-2160,3840,2160);
+Assert(ProjectionGeometry.TryProjectionToClient(native4k, 2880, 540, native4k, out nativeX, out nativeY)
+    && Near(nativeX,.75) && Near(nativeY,.25), "native 4K no aspect or DPI scaling");
+var offsetProjection = new PixelRect(-1800,200,1600,900);
+Assert(ProjectionGeometry.TryProjectionToClient(offsetProjection, 100, 200, native, out nativeX, out nativeY)
+    && Near(nativeX,220.0/1920) && Near(nativeY,300.0/1080), "physical calibration offset mapped relative to actual window");
 var training = new CalibrationSession();
 training.Begin(2000, 1200, new PixelRect(40, 60, 1920, 1080));
 var targets = training.Snapshot().Points;

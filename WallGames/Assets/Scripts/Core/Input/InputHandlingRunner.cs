@@ -35,7 +35,7 @@ namespace WallGames.Core.Input
 
         private void Update()
         {
-            InputHandling.InternalUpdate(Time.unscaledTime);
+            if (!WallGamesLifecycle.IsStopping) InputHandling.InternalUpdate(Time.unscaledTime);
         }
     }
 }

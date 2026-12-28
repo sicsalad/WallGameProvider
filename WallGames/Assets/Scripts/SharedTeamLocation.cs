@@ -25,7 +25,9 @@ namespace WallGames
             var legacy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EasyWall", "MiniGames", "Teams");
             var managed = ManagedRoot;
             if (managed != null) return managed;
-            return PlayerPrefs.GetString("WallGames.TeamsFolder", legacy);
+            // Ignore older Unity-only defaults; this is the same root as EasyWall in development.
+            var custom = PlayerPrefs.GetString("WallGames.TeamsFolderOverride.v2", "");
+            return string.IsNullOrWhiteSpace(custom) ? legacy : custom;
         }
         public static void InitializeActiveTeam()
         {

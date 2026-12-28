@@ -32,6 +32,24 @@ public static class ProjectionGeometry
     public static bool Contains(PixelRect r, double x, double y) =>
         x >= r.X && y >= r.Y && x < (long)r.X + r.Width && y < (long)r.Y + r.Height;
 
+    /// <summary>Maps a calibrated physical projection point into the actual native game client.
+    /// No aspect-fit transformation is used for a native, non-mirrored window.</summary>
+    public static bool TryProjectionToClient(PixelRect projection, double localX, double localY,
+        PixelRect client, out double normalizedX, out double normalizedY)
+    {
+        normalizedX = normalizedY = 0;
+        if (projection.Width <= 0 || projection.Height <= 0 || client.Width <= 0 || client.Height <= 0 ||
+            !double.IsFinite(localX) || !double.IsFinite(localY) ||
+            localX < 0 || localY < 0 || localX >= projection.Width || localY >= projection.Height)
+            return false;
+        var x = projection.X + localX;
+        var y = projection.Y + localY;
+        if (!Contains(client, x, y)) return false;
+        normalizedX = (x - client.X) / client.Width;
+        normalizedY = (y - client.Y) / client.Height;
+        return true;
+    }
+
     public static ContentRect Content(int sourceWidth, int sourceHeight, int targetWidth, int targetHeight, ImageFitMode mode)
     {
         if (sourceWidth <= 0 || sourceHeight <= 0 || targetWidth <= 0 || targetHeight <= 0)

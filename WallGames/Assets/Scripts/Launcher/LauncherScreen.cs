@@ -10,7 +10,7 @@ namespace WallGames.Launcher
     // Attached to each authored Scene. The UI objects themselves are saved in .unity files.
     public sealed class LauncherScreen : MonoBehaviour
     {
-        private const string FolderKey = "WallGames.TeamsFolder";
+        private const string FolderKey = "WallGames.TeamsFolderOverride.v2";
         private const string TeamKey = "WallGames.ActiveTeam";
         [Serializable] private sealed class Member { public string Name; public int Color; }
         [Serializable] private sealed class TeamFile { public Member[] Members; }
@@ -19,13 +19,15 @@ namespace WallGames.Launcher
         private string team;
         private TeamData data;
         private string page;
-        private Text status;
+        private Text status, monitorLabel, resolutionLabel, windowModeLabel;
+        private float nextDisplayRefresh;
 
         private void Start()
         {
             Application.runInBackground = true;
             page = SceneManager.GetActiveScene().name;
-            if (page == "MainMenu") BuildWindowControls();
+            if (page == "MainMenu" || page == "Settings") BuildWindowControls();
+            if (page == "MainMenu" || page == "GameSelection") BuildTestEntry();
             folder = global::WallGames.SharedTeamLocation.Resolve();
             global::WallGames.SharedTeamLocation.InitializeActiveTeam();
             team = PlayerPrefs.GetString(TeamKey, "");
@@ -37,7 +39,7 @@ namespace WallGames.Launcher
                 if (id.StartsWith("go:", StringComparison.Ordinal))
                 {
                     var target = id.Substring(3);
-                    button.onClick.AddListener(() => SceneManager.LoadScene(target));
+                    button.onClick.AddListener(() => { Core.Input.WallHitBridge.DiscardPendingHits(); SceneManager.LoadScene(target); });
                 }
                 else if (id == "save-folder") button.onClick.AddListener(SaveFolder);
                 else if (id == "select-team") button.onClick.AddListener(SelectTeam);
@@ -49,70 +51,92 @@ namespace WallGames.Launcher
             Refresh();
         }
 
+        private static Button MakeButton(Transform parent, string name, string caption, Vector2 anchor, Vector2 position, Vector2 dimensions, Action onClick)
+        {
+            var obj = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            obj.transform.SetParent(parent, false);
+            var r = (RectTransform)obj.transform;
+            r.anchorMin = r.anchorMax = anchor; r.anchoredPosition = position; r.sizeDelta = dimensions;
+            obj.GetComponent<Image>().color = new Color(.13f, .31f, .52f);
+            var button = obj.GetComponent<Button>();
+            if (onClick != null) button.onClick.AddListener(() => onClick());
+            var label = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            label.transform.SetParent(obj.transform, false);
+            var lr = (RectTransform)label.transform;
+            lr.anchorMin = Vector2.zero; lr.anchorMax = Vector2.one;
+            lr.offsetMin = new Vector2(6, 2); lr.offsetMax = new Vector2(-6, -2);
+            var text = label.GetComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); text.text = caption; text.fontSize = 19;
+            text.resizeTextForBestFit = true; text.resizeTextMinSize = 12; text.resizeTextMaxSize = 19;
+            text.color = Color.white; text.alignment = TextAnchor.MiddleCenter; text.raycastTarget = false;
+            return button;
+        }
+
         private void BuildWindowControls()
         {
-            // Runtime-only launcher controls; never added to gameplay scenes.
-            var canvas = GetComponentInParent<Canvas>() ?? FindObjectOfType<Canvas>();
+            var canvas = GetComponentInParent<Canvas>() ?? FindFirstObjectByType<Canvas>();
             if (canvas == null) return;
-            var panel = new GameObject("Window and exit controls", typeof(RectTransform), typeof(Image));
+            var panel = new GameObject("Kijelző és kilépés", typeof(RectTransform), typeof(Image));
             panel.transform.SetParent(canvas.transform, false);
             var rect = (RectTransform)panel.transform;
             rect.anchorMin = rect.anchorMax = new Vector2(1, 1);
-            rect.pivot = new Vector2(1, 1);
-            rect.anchoredPosition = new Vector2(-12, -12);
-            rect.sizeDelta = new Vector2(330, 94);
+            rect.pivot = new Vector2(1, 1); rect.anchoredPosition = new Vector2(-12, -12);
+            rect.sizeDelta = new Vector2(400, 125);
             panel.GetComponent<Image>().color = new Color(.03f, .07f, .14f, .94f);
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            var sizes = new[] { new Vector2Int(1024, 640), new Vector2Int(1280, 800), new Vector2Int(1600, 1000), new Vector2Int(1920, 1080) };
-            int current = 1;
-            for (int i = 0; i < sizes.Length; i++)
-                if (Screen.width == sizes[i].x && Screen.height == sizes[i].y) current = i;
-            int selected = current;
-            Text sizeText = null;
-            void UpdateSize() { if (sizeText != null) sizeText.text = sizes[selected].x + " × " + sizes[selected].y; }
-            Button MakeButton(string name, string caption, Vector2 position, Vector2 dimensions, Action onClick)
-            {
-                var obj = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
-                obj.transform.SetParent(panel.transform, false);
-                var r = (RectTransform)obj.transform;
-                r.anchorMin = r.anchorMax = new Vector2(.5f, .5f);
-                r.anchoredPosition = position; r.sizeDelta = dimensions;
-                obj.GetComponent<Image>().color = new Color(.13f, .31f, .52f);
-                var button = obj.GetComponent<Button>();
-                button.onClick.AddListener(() => onClick());
-                var label = new GameObject("Label", typeof(RectTransform), typeof(Text));
-                label.transform.SetParent(obj.transform, false);
-                var lr = (RectTransform)label.transform;
-                lr.anchorMin = Vector2.zero; lr.anchorMax = Vector2.one;
-                lr.offsetMin = lr.offsetMax = Vector2.zero;
-                var text = label.GetComponent<Text>();
-                text.font = font; text.text = caption; text.fontSize = 17;
-                text.color = Color.white; text.alignment = TextAnchor.MiddleCenter;
-                text.raycastTarget = false;
-                return button;
-            }
-            MakeButton("ToggleWindow", Screen.fullScreen ? "Ablak" : "Teljes képernyő", new Vector2(-78, 20), new Vector2(174, 36), () =>
-            {
-                bool full = !Screen.fullScreen;
-                var size = sizes[selected];
-                Screen.SetResolution(size.x, size.y, full ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed);
-                var t = panel.transform.Find("ToggleWindow/Label")?.GetComponent<Text>();
-                if (t != null) t.text = full ? "Ablak" : "Teljes képernyő";
-            });
-            MakeButton("Quit", "✕ Kilépés", new Vector2(104, 20), new Vector2(100, 36), () => Application.Quit());
-            var sizeButton = MakeButton("WindowSize", "", new Vector2(-18, -24), new Vector2(274, 34), () =>
-            {
-                selected = (selected + 1) % sizes.Length;
-                UpdateSize();
-                if (!Screen.fullScreen)
-                {
-                    var size = sizes[selected];
-                    Screen.SetResolution(size.x, size.y, FullScreenMode.Windowed);
-                }
-            });
-            sizeText = sizeButton.GetComponentInChildren<Text>();
-            UpdateSize();
+            var center = new Vector2(.5f, .5f);
+            monitorLabel = MakeButton(panel.transform, "NextDisplay", "Kijelző váltása", center, new Vector2(0, 40), new Vector2(382, 34),
+                () => Core.WallDisplayController.Instance?.NextDisplay()).GetComponentInChildren<Text>();
+            var info = new GameObject("Aktuális felbontás", typeof(RectTransform), typeof(Text));
+            info.transform.SetParent(panel.transform, false);
+            var ir = (RectTransform)info.transform;
+            ir.anchorMin = ir.anchorMax = center; ir.anchoredPosition = new Vector2(0, 5); ir.sizeDelta = new Vector2(390, 28);
+            resolutionLabel = info.GetComponent<Text>();
+            resolutionLabel.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); resolutionLabel.fontSize = 15;
+            resolutionLabel.color = Color.white; resolutionLabel.alignment = TextAnchor.MiddleCenter;
+            resolutionLabel.resizeTextForBestFit = true; resolutionLabel.resizeTextMinSize = 11; resolutionLabel.resizeTextMaxSize = 15;
+            resolutionLabel.raycastTarget = false;
+            windowModeLabel = MakeButton(panel.transform, "ToggleWindow", "Ablak", center, new Vector2(-90, -36), new Vector2(194, 34),
+                () => Core.WallDisplayController.Instance?.ToggleMenuWindow()).GetComponentInChildren<Text>();
+            MakeButton(panel.transform, "Quit", "✕ Kilépés", center, new Vector2(107, -36), new Vector2(176, 34), Core.WallGamesLifecycle.Quit);
+            RefreshDisplayControls();
         }
+
+        private void Update()
+        {
+            if (monitorLabel != null && Time.unscaledTime >= nextDisplayRefresh)
+            {
+                nextDisplayRefresh = Time.unscaledTime + .5f;
+                RefreshDisplayControls();
+            }
+        }
+
+        private void RefreshDisplayControls()
+        {
+            var display = Core.WallDisplayController.Instance;
+            if (display == null || monitorLabel == null) return;
+            monitorLabel.text = display.IsMoving ? "Kijelző áthelyezése…" : "Kijelző: " + display.DisplayLabel() + "  ›";
+            resolutionLabel.text = display.ResolutionLabel();
+            windowModeLabel.text = display.FullScreen ? "Ablakos menü" : "Teljes képernyő";
+        }
+
+        private void BuildTestEntry()
+        {
+            var canvas = GetComponentInParent<Canvas>() ?? FindFirstObjectByType<Canvas>();
+            if (canvas == null) return;
+            // Keep the existing authored menu layout; add the test as another real game entry.
+            var button = MakeButton(canvas.transform, "HitTestEntry", "⊗ Tesztképernyő", new Vector2(.5f,.5f),
+                page == "MainMenu" ? new Vector2(70,-335) : new Vector2(0,86),
+                page == "MainMenu" ? new Vector2(420,64) : new Vector2(850,85), () =>
+                {
+                    global::WallGames.Games.HitTestScreen.ReturnScene = page;
+                    Core.Input.WallHitBridge.DiscardPendingHits();
+                    SceneManager.LoadScene("HitTest");
+                });
+            button.GetComponent<Image>().color = new Color(.07f,.46f,.48f);
+            button.GetComponentInChildren<Text>().resizeTextMaxSize = 27;
+            button.GetComponentInChildren<Text>().fontSize = 27;
+        }
+
         private Text FindText(string id)
         {
             foreach (var t in GetComponentsInChildren<Text>(true))
@@ -234,7 +258,7 @@ namespace WallGames.Launcher
             if (page == "Settings")
             {
                 var input = FindInput("FolderInput");
-                if (input != null) input.text = folder;
+                if (input != null) { input.text = folder; input.interactable = !global::WallGames.SharedTeamLocation.IsManaged; }
             }
             if (page == "TeamSelection")
             {
@@ -267,7 +291,7 @@ namespace WallGames.Launcher
                 SetStatus("A telepített EasyWall közös csapatmappája rögzített.");
                 return;
             }
-            folder = input.text.Trim();
+            folder = Path.GetFullPath(input.text.Trim());
             PlayerPrefs.SetString(FolderKey, folder);
             PlayerPrefs.Save();
             LoadTeam();

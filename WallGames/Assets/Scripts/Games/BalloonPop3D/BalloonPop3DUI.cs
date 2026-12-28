@@ -26,7 +26,7 @@ namespace WallGames.Games.BalloonPop3D
         private bool _changingTeam;
         // Presentation-only toggles: gameplay, scoring and LiDAR hit handling stay active.
         private bool _showControls = true, _showScores = true, _showHud = true;
-        private GameObject _pauseButton, _exitButton, _scorePanel;
+        private GameObject _pauseButton, _exitButton, _backButton, _scorePanel;
         private void Update()
         {
             var keyboard = UnityEngine.InputSystem.Keyboard.current;
@@ -44,6 +44,7 @@ namespace WallGames.Games.BalloonPop3D
                 {
                     if (button.name == "Pause") _pauseButton = button.gameObject;
                     else if (button.name == "Exit") _exitButton = button.gameObject;
+                    else if (button.name == "BackToSetup") _backButton = button.gameObject;
                 }
             }
             if (_scorePanel == null) _scorePanel = _hudContent.parent.parent.gameObject;
@@ -62,14 +63,47 @@ namespace WallGames.Games.BalloonPop3D
             _hud.SetActive(playing && _showHud);
             if (_pauseButton != null) _pauseButton.SetActive(_showControls);
             if (_exitButton != null) _exitButton.SetActive(_showControls);
+            if (_backButton != null) _backButton.SetActive(_showControls);
             if (_scorePanel != null)
                 _scorePanel.SetActive(_showScores && !_game.Settings.cooperative && _game.Players.Count > 1);
             // The paused banner follows the whole-HUD toggle but remains independent of F1/F2.
             if (_paused != null) _paused.SetActive(playing && _showHud && _game.State == BalloonRoundState.Paused);
         }
         private static readonly Color Navy=new Color(.025f,.065f,.16f,.95f), Cyan=new Color(.15f,.85f,1), Gold=new Color(1,.8f,.3f);
+        private void LayoutGameplayHud()
+        {
+            // Menus keep their authored safe content; the running game's HUD follows the actual viewport edges.
+            var hud = (RectTransform)_hud.transform;
+            hud.SetParent(transform, false);
+            hud.anchorMin = Vector2.zero; hud.anchorMax = Vector2.one;
+            hud.offsetMin = hud.offsetMax = Vector2.zero;
+            var top = hud.Find("TopBar") as RectTransform;
+            if (top != null)
+            {
+                top.anchorMin = top.anchorMax = new Vector2(.5f, 1);
+                top.pivot = new Vector2(.5f, 1); top.anchoredPosition = new Vector2(0, -6);
+                if (_timer != null) _timer.rectTransform.anchoredPosition = new Vector2(180, 0);
+                var pause = top.Find("Pause") as RectTransform;
+                var exit = top.Find("Exit") as RectTransform;
+                if (pause != null) { pause.anchoredPosition = new Vector2(316,0); pause.sizeDelta = new Vector2(130,56); }
+                if (exit != null)
+                {
+                    exit.anchoredPosition = new Vector2(565,0); exit.sizeDelta = new Vector2(116,56);
+                    var label = exit.GetComponentInChildren<UnityEngine.UI.Text>();
+                    if (label != null) label.text = "Kilépés";
+                }
+                ActionButton(top,"BackToSetup","Vissza",445,0,116,56,_game.ReturnToSetup);
+            }
+            if (_hudContent != null && _hudContent.parent.parent is RectTransform scorePanel)
+            {
+                scorePanel.anchorMin = scorePanel.anchorMax = new Vector2(0, 1);
+                scorePanel.pivot = new Vector2(0,1); scorePanel.anchoredPosition = new Vector2(10,-104);
+            }
+        }
+
         private void Start()
         {
+            LayoutGameplayHud();
             foreach(var scroll in GetComponentsInChildren<UnityEngine.UI.ScrollRect>(true))
             {
                 foreach(var button in scroll.GetComponentsInChildren<UnityEngine.UI.Button>(true))
@@ -94,7 +128,7 @@ namespace WallGames.Games.BalloonPop3D
             Bind(_menu,"MainMenu",_game.ExitToMainMenu);
             Bind(_menu,"AddPlayer",()=>{if(_game.Settings.players.Count>=100)return;var used=new HashSet<int>();foreach(var p in _game.Settings.players)used.Add(p.color);int c=0;while(c<99&&used.Contains(c))c++;_game.Settings.players.Add(new BalloonPlayer{name="Player "+(_game.Settings.players.Count+1),color=c});RebuildRoster();Save();});
             Bind(_menu,"TeamEditor",()=>{Save();UnityEngine.SceneManagement.SceneManager.LoadScene("TeamEditor");});
-            Bind(_hud,"Pause",_game.TogglePause); Bind(_hud,"Exit",_game.ReturnToSetup);
+            Bind(_hud,"Pause",_game.TogglePause); Bind(_hud,"Exit",WallGames.Core.WallGamesLifecycle.Quit);
             Bind(_results,"NewGame",_game.ReturnToSetup); Bind(_results,"MainMenu",_game.ReturnToSetup);
             // Existing authored scenes still contain the former Main Menu caption.
             foreach(var button in _results.GetComponentsInChildren<UnityEngine.UI.Button>(true))
