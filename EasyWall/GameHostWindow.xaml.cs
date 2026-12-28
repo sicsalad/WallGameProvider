@@ -639,7 +639,7 @@ public partial class GameHostWindow : Window
         if (!File.Exists(path)) throw new FileNotFoundException("A WallGames nem található. Telepítsd az EasyWall csomagot, vagy készíts Unity Windows Release buildet.", path);
         Directory.CreateDirectory(EasyWallPaths.TeamsRoot);
         Process? process = null;
-        foreach (var candidate in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(path)))
+        foreach (var candidate in Process.GetProcessesByName(System.IO.Path.GetFileNameWithoutExtension(path)))
         {
             try
             {
@@ -651,7 +651,7 @@ public partial class GameHostWindow : Window
         }
         if (process is null)
         {
-            var start = new ProcessStartInfo(path) { WorkingDirectory = Path.GetDirectoryName(path)!, UseShellExecute = false };
+            var start = new ProcessStartInfo(path) { WorkingDirectory = System.IO.Path.GetDirectoryName(path)!, UseShellExecute = false };
             start.ArgumentList.Add("-screen-fullscreen"); start.ArgumentList.Add("0");
             start.Environment["EASYWALL_TEAMS_ROOT"] = EasyWallPaths.TeamsRoot;
             start.Environment["EASYWALL_ACTIVE_TEAM"] = _settings.ActiveTeam;
