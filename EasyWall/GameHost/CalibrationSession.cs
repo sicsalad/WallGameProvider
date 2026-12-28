@@ -13,10 +13,9 @@ public sealed record CalibrationSnapshot(bool Completed, string Description, IRe
     public bool Touching => !IsPaused && Stage == CalibrationStage.Collecting && SampleCount > 0;
     public bool Ready => !IsPaused && Stage == CalibrationStage.PointReady;
 }
-public sealed record CalibrationMeasurement(int Number, double ScreenX, double ScreenY, float Angle, float Distance, int Samples);
 public sealed record CalibrationProfile(string LidarSerial, string DisplayId, DateTimeOffset SavedAt, CalibrationMeasurement[] Points, float?[]? LearnedDistances = null, int ProjectionWidth = 0, int ProjectionHeight = 0,
     float LeftLimit = -6000, float RightLimit = 6000, float TopLimit = 6000, float BottomLimit = -6000,
-    bool UseDisplayScaling = true, float MinimumDistanceMm = 150, float DeviationThresholdMm = 40, int RotationDegrees = 0, bool MirrorX = false, bool MirrorY = false, string? LidarConfigJson = null, int? ProjectionOffsetX = null, int? ProjectionOffsetY = null, string? Name = null, int RequiredSamples = 20, int SampleWidthMm = 100, int SampleHeightMm = 100);
+    bool UseDisplayScaling = true, float MinimumDistanceMm = 150, float DeviationThresholdMm = 40, int RotationDegrees = 0, bool MirrorX = false, bool MirrorY = false, string? LidarConfigJson = null, int? ProjectionOffsetX = null, int? ProjectionOffsetY = null, string? Name = null, int RequiredSamples = 20, int SampleWidthMm = 100, int SampleHeightMm = 100, bool CalibrationFilterManaged = false);
 
 /// <summary>Az ötpontos, időzített kalibráció állapotgépe. A mérőszál és az UI
 /// ugyanazt a zárat használja; a valódi gépidő helyett tesztidő is megadható.
@@ -260,7 +259,7 @@ public sealed class CalibrationSession
     }
 
     /// <summary>Az aktív kalibráció már létező fájljának atomi cseréje. A pontok és a
-    /// vetítési geometria nem változnak, csak a caller által megadott konfiguráció.</summary>
+    /// vetítési geometria a caller által megadott konfigurációval együtt frissülhet.</summary>
     public static void UpdateSaved(string path,CalibrationProfile profile)
     {
         if (!File.Exists(path)) throw new FileNotFoundException("A mentett kalibrációs fájl nem található.",path);
@@ -298,7 +297,7 @@ public sealed class CalibrationSession
     }
     public (string Path, CalibrationProfile Profile) Save(string serial, string displayId, float?[]? learnedDistances = null,
         float leftLimit = -6000, float rightLimit = 6000, float topLimit = 6000, float bottomLimit = -6000,
-        bool useDisplayScaling = true, float minimumDistanceMm = 150, float deviationThresholdMm = 40, int rotationDegrees = 0, bool mirrorX = false, bool mirrorY = false, string? lidarConfigJson = null, int? projectionOffsetX = null, int? projectionOffsetY = null, string? name = null)
+        bool useDisplayScaling = true, float minimumDistanceMm = 150, float deviationThresholdMm = 40, int rotationDegrees = 0, bool mirrorX = false, bool mirrorY = false, string? lidarConfigJson = null, int? projectionOffsetX = null, int? projectionOffsetY = null, string? name = null, bool calibrationFilterManaged = false)
     {
         CalibrationMeasurement[] points;
         lock (_gate)
@@ -312,16 +311,30 @@ public sealed class CalibrationSession
             throw new ArgumentException("A tanult távolságoknak 360 eleműnek kell lenniük.", nameof(learnedDistances));
         if (string.IsNullOrWhiteSpace(serial) || string.IsNullOrWhiteSpace(displayId))
             throw new ArgumentException("LiDAR sorozatszám és kijelzőazonosító szükséges.");
-        var safe = string.Concat(serial.Where(char.IsLetterOrDigit));
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EasyWall", "GameHost", "Calibrations");
-        Directory.CreateDirectory(folder);
-        var path = Path.Combine(folder, safe + "_" + DisplayKey(displayId) + "_" + DateTimeOffset.UtcNow.ToString("yyyyMMdd_HHmmss_fff") + ".json");
-        var tmp = path + ".tmp";
         var profile = new CalibrationProfile(serial,displayId,DateTimeOffset.UtcNow,points,learnedDistances,_width,_height,
             leftLimit,rightLimit,topLimit,bottomLimit,useDisplayScaling,minimumDistanceMm,deviationThresholdMm,rotationDegrees,mirrorX,mirrorY,
-            lidarConfigJson,projectionOffsetX,projectionOffsetY,name,_requiredSamples,_sampleWidth,_sampleHeight);
-        File.WriteAllText(tmp,JsonSerializer.Serialize(profile,new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(tmp,path,true);
+            lidarConfigJson,projectionOffsetX,projectionOffsetY,name,_requiredSamples,_sampleWidth,_sampleHeight,
+            CalibrationFilterManaged: calibrationFilterManaged);
+        return SaveNewProfile(profile);
+    }
+
+    /// <summary>Kézzel beállított vagy varázslóban mért öt pontos profil mentése új fájlba.</summary>
+    public static (string Path, CalibrationProfile Profile) SaveNewProfile(CalibrationProfile profile)
+    {
+        if (string.IsNullOrWhiteSpace(profile.LidarSerial) || string.IsNullOrWhiteSpace(profile.DisplayId)
+            || profile.Points is not { Length:5 } || ProjectionCalibration.TryCreate(profile.Points) is null)
+            throw new InvalidOperationException("Érvényes öt pontos kalibráció szükséges.");
+        var safe = string.Concat(profile.LidarSerial.Where(char.IsLetterOrDigit));
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EasyWall", "GameHost", "Calibrations");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, safe + "_" + DisplayKey(profile.DisplayId) + "_" + DateTimeOffset.UtcNow.ToString("yyyyMMdd_HHmmss_fff") + ".json");
+        var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(tmp,JsonSerializer.Serialize(profile,new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(tmp,path,false);
+        }
+        finally { if (File.Exists(tmp)) File.Delete(tmp); }
         return (path,profile);
     }
 }

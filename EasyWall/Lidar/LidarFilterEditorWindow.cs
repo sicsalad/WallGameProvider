@@ -1,4 +1,5 @@
 using System.Globalization;
+using EasyWall.GameHost;
 using System.Windows;
 using System.Windows.Threading;
 using Wpf = System.Windows.Controls;
@@ -44,6 +45,7 @@ public sealed class LidarFilterEditorWindow : Window
             case LidarConverterFilter c: BuildConverter(c); break;
             case LidarCutCountFilter k: BuildCutCount(k); break;
             case LidarWindowFilter w: BuildWindow(w); break;
+            case LidarCalibrationFilter calibration: BuildCalibration(calibration); break;
             default: throw new NotSupportedException(filter.GetType().Name);
         }
         _fields.Children.Add(_live);
@@ -315,6 +317,59 @@ public sealed class LidarFilterEditorWindow : Window
             if (x1 > x2 || y1 > y2) throw new ArgumentException("A minimum egyik tengelyen sem lehet nagyobb a maximumnál.");
             f.MinimumX = x1; f.MaximumX = x2; f.MinimumY = y1; f.MaximumY = y2;
         };
+    }
+
+    private void BuildCalibration(LidarCalibrationFilter f)
+    {
+        Note("Az öt pontos varázsló ugyanazt a szűrőt tölti fel. A négy sarok projektív (szükség esetén affin) leképezést ad, a középpont az ellenőrzéshez kell. A szög és távolság nyers LiDAR-adat; a cél a vászon pixelkoordinátája.");
+        var enabled = new Wpf.CheckBox { Content="Kalibráció aktív (játékkoordináta számítása)", IsChecked=f.Enabled, Margin=new Thickness(0,5,0,5) };
+        _fields.Children.Add(enabled);
+        var width=Number("Referencia szélesség (px)",f.ReferenceWidth);
+        var height=Number("Referencia magasság (px)",f.ReferenceHeight);
+        Note("Kijelző: "+(f.DisplayId ?? "nincs társítva")+" | Eltolás: "+f.ProjectionOffsetX+", "+f.ProjectionOffsetY);
+        var rebind=new Wpf.CheckBox { Content="Társítás az aktuális vetítéshez (Save)", Margin=new Thickness(0,5,0,5) };
+        _fields.Children.Add(rebind);
+        Label("Öt referencia mérés");
+        var table=new Wpf.Grid();
+        foreach (var size in new[]{1.35,1.0,1.0,1.0,1.0})
+            table.ColumnDefinitions.Add(new Wpf.ColumnDefinition { Width=new GridLength(size,GridUnitType.Star) });
+        for (int i=0;i<6;i++) table.RowDefinitions.Add(new Wpf.RowDefinition { Height=GridLength.Auto });
+        void Cell(UIElement element,int row,int col)
+        { Wpf.Grid.SetRow(element,row); Wpf.Grid.SetColumn(element,col); table.Children.Add(element); }
+        var headers=new[]{"Pont","Szög °","Táv mm","X px","Y px"};
+        for (int j=0;j<5;j++) Cell(new Wpf.TextBlock { Text=headers[j], FontWeight=FontWeights.SemiBold, Margin=new Thickness(2) },0,j);
+        var names=new[]{"Bal felső","Jobb felső","Jobb alsó","Bal alsó","Közép"};
+        var old=f.Points;
+        var boxes=new Wpf.TextBox[5,4];
+        for (int i=0;i<5;i++)
+        {
+            Cell(new Wpf.TextBlock { Text=names[i], VerticalAlignment=VerticalAlignment.Center, Margin=new Thickness(2) },i+1,0);
+            var point=old.Length==5 ? old[i] : new CalibrationMeasurement(i+1,
+                f.ReferenceWidth*(i == 4 ? .5 : i is 0 or 3 ? .07 : .93),
+                f.ReferenceHeight*(i == 4 ? .5 : i is 0 or 1 ? .07 : .93),0,0,0);
+            double[] values=[point.Angle,point.Distance,point.ScreenX,point.ScreenY];
+            for (int j=0;j<4;j++)
+            {
+                var box=new Wpf.TextBox { Text=values[j].ToString("0.########",CultureInfo.CurrentCulture), Padding=new Thickness(3), Margin=new Thickness(2) };
+                boxes[i,j]=box; Cell(box,i+1,j+1);
+            }
+        }
+        _fields.Children.Add(table);
+        _apply=() =>
+        {
+            int w=Int(width,"Szélesség",1,100000), h=Int(height,"Magasság",1,100000);
+            var points=new CalibrationMeasurement[5];
+            for(int i=0;i<5;i++)
+                points[i]=new CalibrationMeasurement(i+1,Read(boxes[i,2],names[i]+" X"),Read(boxes[i,3],names[i]+" Y"),
+                    (float)Read(boxes[i,0],names[i]+" szög",0,360),(float)Read(boxes[i,1],names[i]+" távolság",0,1000000),
+                    old.Length==5 ? old[i].Samples : 0);
+            f.ReferenceWidth=w; f.ReferenceHeight=h; f.Points=points; f.Enabled=enabled.IsChecked==true;
+            if (rebind.IsChecked==true) f.DisplayId=null;
+        };
+        var check=new Wpf.Button { Content="Ellenőrzés / számítás", Margin=new Thickness(0,8,0,4), Padding=new Thickness(6) };
+        check.Click+=(_,_)=>TryApply();
+        _fields.Children.Add(check);
+        Note("Save után a módosított leképezés azonnal él. Cancel az eredeti beállítást tartja meg. A fájlba mentés a kezelő felső mentés gombjával történik.");
     }
 
     private void BuildCutCount(LidarCutCountFilter f)

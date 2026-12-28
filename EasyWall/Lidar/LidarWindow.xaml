@@ -133,6 +133,8 @@
                                     <GridViewColumn Header="Y" Width="65" DisplayMemberBinding="{Binding Y, StringFormat=F1}"/>
                                     <GridViewColumn Header="Conv. X" Width="75" DisplayMemberBinding="{Binding ConvertedX, StringFormat=F1}"/>
                                     <GridViewColumn Header="Conv. Y" Width="75" DisplayMemberBinding="{Binding ConvertedY, StringFormat=F1}"/>
+                                    <GridViewColumn Header="Vászon X (px)" Width="90" DisplayMemberBinding="{Binding ScreenX, StringFormat=F1}"/>
+                                    <GridViewColumn Header="Vászon Y (px)" Width="90" DisplayMemberBinding="{Binding ScreenY, StringFormat=F1}"/>
                                     <GridViewColumn Header="mm" Width="65" DisplayMemberBinding="{Binding DistanceMillimeters, StringFormat=F1}"/>
                                 </GridView></ListView.View>
                             </ListView>
@@ -144,7 +146,7 @@
                                 <Button x:Name="AddFilterButton" DockPanel.Dock="Right" Content="+" Padding="9,4" Click="AddFilter_Click" ToolTip="Szűrő hozzáadása"/>
                                 <ComboBox x:Name="FilterTypePicker" SelectedIndex="0">
                                     <ComboBoxItem Content="Quality"/><ComboBoxItem Content="Threshold"/><ComboBoxItem Content="Orientáció"/>
-                                    <ComboBoxItem Content="Converter"/><ComboBoxItem Content="CutCount"/><ComboBoxItem Content="Window"/>
+                                    <ComboBoxItem Content="Converter"/><ComboBoxItem Content="CutCount"/><ComboBoxItem Content="Window"/><ComboBoxItem Content="Kalibráció (5 pont)"/>
                                 </ComboBox>
                             </DockPanel>
                             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

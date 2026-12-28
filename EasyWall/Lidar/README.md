@@ -275,22 +275,34 @@ le a játékhost LiDAR-ját. A LiDAR KI gomb a host munkamenetét lezárja,
 felszabadítja a portot, és visszaadja a diagnosztikai szűrőláncot.
 A főablak bezárásakor a közös vezérlő is felszabadul.
 
-A `GameHostLidarSource` nem hardverdriver, hanem a játékhost adaptere:
-a rendezett lánc **Quality → Threshold → Orientation → Window**. A
-Threshold csak aktív háttér mellett szolgáltat előtérreferenciát. A régi
-minimumtávolságot, margin-t és az origóból számított téglalap-kilépési
-korlátot is alkalmazzuk. A régi forgatás utáni tükrözést megfelelő
-forgatás előtti szögtükrözéssé alakítjuk.
+A `GameHostLidarSource` a közös vezérlő játékhost-adaptere. Az alap fizikai
+lánc Quality → Threshold → Orientation → Window, de minden láncszem
+szerkeszthető, törölhető, átrendezhető, menthető. A varázsló az öt pont
+elfogadásakor a **Kalibráció** szűrőt telepíti vagy frissíti. Régebbi
+profil megnyitásakor az öt pontból automatikusan készül ilyen láncszem;
+újabb profilból a szándékosan törölt szűrő nem kerül vissza.
 
-A játékhost saját ötpontos homográfiája a NYERS poláris mérésből számolja
-a vászonkoordinátát (a negyedik sarokig a projektív transzformációt,
-az ötödik középponttal ellenőrizhető a hiba). Ezért a diagnosztikai
-Converter és CutCount nem kerül kétszer, a homográfia és a játékspecifikus
-érintéskövetés elé: az elnyelhetné a húzást vagy torzíthatná a
-leképezést. A diagnosztika önálló láncában mind a hat szűrő továbbra is
-használható. A Quality beállítás és a Threshold tanulási mód átvehető
-a diagnosztikai láncból a host indulásakor. Az új host-kalibráció mindig
-külön háttértanítást igényel, vagy mentett ötpontos profilt kell betölteni.
+A **Converter** tengelyenkénti lineáris átszámítást ad fizikai
+ConvertedX/Y koordinátákon. A **Kalibráció** a nyers poláris mérésből
+homográfiát (szükség esetén affin leképezést) számít a négy sarokkal,
+az ötödik ponttal ellenőrzi a hibát. A tényleges kimenet a
+`LidarPoint.ScreenX/ScreenY` referencia-pixelpár; a ConvertedX/Y
+milliméteres marad. A játékhost ebből a pixelpárból dolgozik, csak
+azonos képarányú felbontásváltást skáláz. Az utolsó aktív Kalibráció
+szűrő a mérvadó. Érvényes, az aktuális kijelzőhöz és vetítési
+eltoláshoz tartozó kalibráció nélkül nincs játék-kattintás.
+
+A Kalibráció kártyáján a fogaskerékkel az öt nyers szög/távolság és
+az öt pixelcél, a referenciafelbontás, valamint a bekapcsolás
+szerkeszthető. Save után a következő mérés már az új leképezést kapja.
+Az aktív kalibráció külön mentésével a fájl is frissül. A Pontok
+kapcsoló külön aránytartó pixelvásznat nyit a fizikai szonár mellett.
+
+A Threshold kártyáján a **Határgörbe** külön kapcsolható. Folytonos
+vonallal a 360°-os tárolt távolságok, Collect alatt a tanulás előnézete,
+Active állapotban szaggatva a margin-nal csökkentett határ és a
+minimumtávolság köre látszik. A kapcsoló és a görbe színe a profilban
+menthető, és a pontok kapcsolójától független.
 
 ### Betanítás és betöltés
 

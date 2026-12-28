@@ -30,6 +30,14 @@ public readonly record struct LidarPoint(float AngleDegrees, float DistanceMilli
     }
     /// <summary>Új pontértéket ad, a mérési adatok érintetlenek maradnak.</summary>
     public LidarPoint WithConverted(double x, double y) => this with { ConvertedX = x, ConvertedY = y };
+    /// <summary>Az ötpontos kalibráció referencia-vásznának képpontja; null, ha nincs leképezés.
+    /// Nem milliméter, ezért a fizikai ConvertedX/Y koordinátától független.</summary>
+    public double? ScreenX { get; init; }
+    public double? ScreenY { get; init; }
+    public LidarPoint WithScreen(double? x,double? y) => this with { ScreenX=x, ScreenY=y };
+    public (double X,double Y)? GetScreenXY() => ScreenX is double x && ScreenY is double y
+        && double.IsFinite(x) && double.IsFinite(y) ? (x,y) : null;
+
     /// <summary>Azonos nyers minta ellenőrzése a konvertált koordinátától függetlenül.</summary>
     public bool SameMeasurement(LidarPoint other) => AngleDegrees == other.AngleDegrees
         && DistanceMillimeters == other.DistanceMillimeters && Quality == other.Quality

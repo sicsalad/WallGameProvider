@@ -579,13 +579,67 @@ Check(!LidarSonarPresentation.IsVisible(oldSonarProfile.Filters[0],0,2)
     "A régi profil nem az új automatikus alapértelmezéssel töltődött be.");
 Console.WriteLine("Szonár: köztes szűrőeredmények, fordulathatárok, sorrend és példányonkénti JSON megjelenítés ellenőrizve.");
 
+// A varázsló és a kézi setup azonos ötpontos leképezést használ, pixel és mm külön csatornán.
+static CalibrationMeasurement Reference(int n,double x,double y,double sx,double sy) =>
+    new(n,sx,sy,(float)((Math.Atan2(y,x)*180/Math.PI+360)%360),(float)Math.Sqrt(x*x+y*y),20);
+CalibrationMeasurement[] calibrationPoints=[
+    Reference(1,100,100,0,0),Reference(2,1100,100,1000,0),
+    Reference(3,1100,600,1000,500),Reference(4,100,600,0,500),Reference(5,600,350,500,250)];
+var calibration=new LidarCalibrationFilter { Points=calibrationPoints, Enabled=true, ReferenceWidth=1000,ReferenceHeight=500,
+    DisplayId="teszt",SonarColor="#AABBCC",ShowSonarPoints=true };
+calibration.Validate();
+var center=calibrationPoints[4];
+var calibrationInput=decoded with { AngleDegrees=center.Angle,DistanceMillimeters=center.Distance };
+calibrationInput=calibrationInput.WithConverted(123,456);
+var mappedPoint=calibrationInput;
+Check(calibration.Accept(ref mappedPoint) && mappedPoint.GetScreenXY() is {} mapped
+    && Math.Abs(mapped.X-500)<.01 && Math.Abs(mapped.Y-250)<.01
+    && mappedPoint.GetConvertedXY()==(123d,456d) && mappedPoint.SameMeasurement(calibrationInput),
+    "Az ötpontos szűrő koordinátája vagy mértékegysége hibás.");
+Check(calibration.TryGetScale(2000,1000,out var scaleX,out var scaleY) && scaleX==2 && scaleY==2
+    && !calibration.TryGetScale(1600,1000,out _,out _),"A kalibráció képarányvédelme hibás.");
+var thresholdLayer=new LidarThresholdFilter { ShowSonarBounds=true,ShowSonarPoints=false };
+var calibrationConfig=LidarConfig.FromJson(new LidarConfig { Filters=[thresholdLayer,calibration] }.ToJson());
+Check(calibrationConfig.Filters[0] is LidarThresholdFilter { ShowSonarBounds:true,ShowSonarPoints:false }
+    && calibrationConfig.Filters[1] is LidarCalibrationFilter { IsReady:true,DisplayId:"teszt",SonarColor:"#AABBCC",ShowSonarPoints:true },
+    "A háttérgörbe vagy az ötpontos szűrő JSON mentése hibás.");
+var updatedCalibration=(LidarCalibrationFilter)calibrationConfig.Filters[1];
+updatedCalibration.Points=updatedCalibration.Points.Select(p=>p with { ScreenX=p.ScreenX+50 }).ToArray();
+var calPipeline=new LidarPointFilterPipeline();
+calPipeline.SetFilters([calibration,new LidarOrientationFilter{OffsetX=200},updatedCalibration]);
+LidarPoint calResult=default;
+calPipeline.FilteredPointReceived+=(_,e)=>calResult=e.Point;
+calPipeline.Process(calPipeline,calibrationInput);
+Check(calResult.GetScreenXY() is {} shifted && Math.Abs(shifted.X-550)<.01
+    && Math.Abs(calResult.ConvertedX-323)<.01,"A szerkesztett utolsó kalibráció nem a láncban érvényesül.");
+updatedCalibration.Enabled=false;
+calPipeline.Process(calPipeline,calibrationInput);
+Check(calResult.GetScreenXY() is {} originalMap && Math.Abs(originalMap.X-500)<.01,"A kikapcsolt kalibráció felülírta az előzőt.");
+calPipeline.RemoveFilter(calibration);
+calPipeline.Process(calPipeline,calibrationInput);
+Check(calResult.GetScreenXY() is null,"A törölt/kikapcsolt kalibráció továbbra is pixelt adott.");
+await using (var calibrationController=new LidarController(new FakeTransport()))
+{
+    var calibrationTransport=new FakeTransport();
+    await using var calibrationHost=new GameHostLidarSource(calibrationController,calibrationTransport.Devices[0]);
+    calibrationController.PointFilters.ClearFilters();
+    calibrationHost.InstallCalibration(calibrationPoints,1000,500,"teszt",10,20);
+    Check(calibrationHost.ActiveCalibration is { IsReady:true,ProjectionOffsetX:10,ProjectionOffsetY:20 },"A varázsló nem telepíti a tényleges szűrőt.");
+    var calibrationJson=calibrationHost.CaptureConfig();
+    calibrationController.PointFilters.ClearFilters();
+    Check(calibrationHost.ActiveCalibration is null,"A törölt szűrő a hostban aktív maradt.");
+    calibrationHost.RestoreConfig(calibrationJson);
+    Check(calibrationHost.ActiveCalibration is { IsReady:true },"A kalibrációs szűrő nem töltődött vissza.");
+}
+Console.WriteLine("Ötpontos kalibráció: referencia, szerkesztés, sorrend, kikapcsolás, törlés és JSON ellenőrizve.");
+
 var perfThreshold = new LidarThresholdFilter { Margin = 10, Distances = Enumerable.Repeat<int?>(10_000, 360).ToArray() };
 perfThreshold.SetStatus(LidarThresholdStatus.Active);
 var perfConverter = new LidarConverterFilter { LearnedX1 = 0, LearnedX2 = 1000, LearnedY1 = 0, LearnedY2 = 1000 };
 perfConverter.SetStatus(LidarConverterStatus.Active);
 var perf = new LidarPointFilterPipeline();
 perf.SetFilters([new LidarQualityFilter(), perfThreshold, new LidarOrientationFilter { AngleOffset = 10 },
-    perfConverter, new LidarWindowFilter { MinimumX = -12000, MaximumX = 12000, MinimumY = -12000, MaximumY = 12000 }, new LidarCutCountFilter()]);
+    perfConverter, new LidarWindowFilter { MinimumX = -12000, MaximumX = 12000, MinimumY = -12000, MaximumY = 12000 }, new LidarCutCountFilter(),calibration]);
 int passed = 0;
 perf.FilteredPointReceived += (_, _) => passed++;
 var perfStart = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -594,8 +648,8 @@ for (int i = 0; i < 100_000; i++)
     perf.Process(perf, decoded with { AngleDegrees = (i % 3600) / 10f, DistanceMillimeters = 1000 + (i % 80) * 70,
         Timestamp = decoded.Timestamp.AddMilliseconds(i) });
 long allocated = GC.GetAllocatedBytesForCurrentThread() - bytesBefore;
-Check(perf.FilterErrorCount == 0 && passed > 0, "A hat szűrőből álló lánc hibás.");
-Console.WriteLine($"100 000 pont, 6 szűrő: {System.Diagnostics.Stopwatch.GetElapsedTime(perfStart).TotalMilliseconds:0.0} ms, {allocated:N0} allokált bájt, {passed} továbbított pont.");
+Check(perf.FilterErrorCount == 0 && passed > 0, "A hét szűrőből álló lánc hibás.");
+Console.WriteLine($"100 000 pont, 7 szűrő: {System.Diagnostics.Stopwatch.GetElapsedTime(perfStart).TotalMilliseconds:0.0} ms, {allocated:N0} allokált bájt, {passed} továbbított pont.");
 
 /// <summary>Memóriabeli protokoll-helyettesítő a vezérlési logika hardver nélküli ellenőrzéséhez.</summary>
 sealed class FakeTransport : ILidarTransport

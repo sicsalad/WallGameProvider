@@ -51,6 +51,35 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
     }
     public bool CanPublishHits => !_disposed && !IsLearning;
     public bool HasThreshold => FirstThreshold is not null;
+    /// <summary>A lánc utolsó bekapcsolt kalibrációja adja a végső vászonkoordinátát.</summary>
+    public LidarCalibrationFilter? ActiveCalibration => _controller.PointFilters.CurrentSnapshot.OfType<LidarCalibrationFilter>().LastOrDefault(f=>f.Enabled);
+    public bool HasCalibrationFilter => _controller.PointFilters.CurrentSnapshot.Any(f=>f is LidarCalibrationFilter);
+
+    public void InstallCalibration(CalibrationMeasurement[] points,int width,int height,string displayId,int offsetX,int offsetY)
+    {
+        var old = _controller.PointFilters.CurrentSnapshot.OfType<LidarCalibrationFilter>().LastOrDefault();
+        var filter = new LidarCalibrationFilter
+        {
+            Points=points, Enabled=true, ReferenceWidth=width, ReferenceHeight=height,
+            DisplayId=displayId, ProjectionOffsetX=offsetX, ProjectionOffsetY=offsetY,
+            SonarColor=old?.SonarColor, ShowSonarPoints=old is null ? true : old.ShowSonarPoints
+        };
+        filter.Validate();
+        if (old is null) _controller.PointFilters.AddFilter(filter);
+        else _controller.PointFilters.ReplaceFilter(old,filter);
+    }
+
+    /// <summary>Az újonnan kézzel létrehozott leképezést az aktuális vetítéshez társítjuk.</summary>
+    public void BindUnassignedCalibration(string displayId,int offsetX,int offsetY)
+    {
+        foreach (var filter in _controller.PointFilters.CurrentSnapshot.OfType<LidarCalibrationFilter>())
+            filter.Edit(() =>
+            {
+                if (!string.IsNullOrWhiteSpace(filter.DisplayId)) return;
+                filter.DisplayId=displayId; filter.ProjectionOffsetX=offsetX; filter.ProjectionOffsetY=offsetY;
+            });
+    }
+
     public bool HasActiveBackground
     {
         get { var filters = Thresholds; return filters.Length > 0 && filters.All(f => f.Status == LidarThresholdStatus.Active && f.MeasuredAngleCount > 0); }

@@ -6,6 +6,8 @@ public sealed class LidarThresholdFilter : LidarConfiguredFilter
 {
     private const int AngleCount = 360;
     public override string Name => "Threshold";
+    /// <summary>A megtanult 360 fokos határ megjelenítése a szonáron, a pontoktól függetlenül.</summary>
+    public bool ShowSonarBounds { get; set; }
     [System.Text.Json.Serialization.JsonInclude]
     public LidarThresholdStatus Status { get => _status; private set => _status = value; }
     private volatile LidarThresholdStatus _status;

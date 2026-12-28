@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../EasyWall/GameHost/ProjectionGeometry.cs" Link="ProjectionGeometry.cs"/>
+    <Compile Include="../EasyWall/GameHost/CalibrationMeasurement.cs" Link="CalibrationMeasurement.cs"/>
     <Compile Include="../EasyWall/GameHost/CalibrationSession.cs" Link="CalibrationSession.cs"/>
     <Compile Include="../EasyWall/GameHost/CalibrationSampleCluster.cs" Link="CalibrationSampleCluster.cs"/>
     <Compile Include="../EasyWall/GameHost/ProjectionCalibration.cs" Link="ProjectionCalibration.cs"/>

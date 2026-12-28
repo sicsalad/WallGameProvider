@@ -36,10 +36,13 @@ public sealed class LidarSonarView : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
-        double width = ActualWidth, height = ActualHeight;
-        if (width <= 0 || height <= 0) return;
+        double fullWidth = ActualWidth, height = ActualHeight;
+        if (fullWidth <= 0 || height <= 0) return;
+        var projections=_layers.Where(l=>l.ShowPoints && l.ProjectionSize.HasValue).ToArray();
+        // A vászon pixelpanelek nem használhatják a fizikai milliméteres skálát.
+        double width=projections.Length==0 ? fullWidth : fullWidth*.62;
         var bounds = new Rect(0, 0, width, height);
-        dc.DrawRectangle(BackgroundBrush, null, bounds);
+        dc.DrawRectangle(BackgroundBrush, null, new Rect(0,0,fullWidth,height));
         double scale = Math.Max(1, Math.Min(width, height) / 2 - 20) / BaseRange * _zoom;
         // A fizikai origo és a teljes rács ugyanazzal a közös eltolással mozog.
         var center = new Point(width / 2 + _panX * scale, height / 2 + _panY * scale);
@@ -72,9 +75,25 @@ public sealed class LidarSonarView : FrameworkElement
                 DrawText(dc, layer.Name + " határa", new Point(rect.Left + 5, rect.Top + 4), outline);
             }
 
+        // A Threshold nyers poláris határa a hardver origója körül rajzolódik.
+        // Folytonos a 359°/0° átmenet is, tanuláskor a hiányzó szektorok nyitva maradnak.
+        foreach (var layer in _layers)
+        {
+            if (layer.ThresholdDistances is not { Length:360 } distances) continue;
+            var brush=FrozenBrush(layer.Color.R,layer.Color.G,layer.Color.B);
+            DrawPolarCurve(dc,distances,0,center,scale,FrozenPen(brush,1.8));
+            if (layer.ThresholdActive)
+            {
+                var pen=new Pen(brush,1.3) { DashStyle=DashStyles.Dash }; pen.Freeze();
+                DrawPolarCurve(dc,distances,layer.ThresholdMargin,center,scale,pen);
+                if (layer.ThresholdMinimum>0)
+                    dc.DrawEllipse(null,pen,center,layer.ThresholdMinimum*scale,layer.ThresholdMinimum*scale);
+            }
+        }
+
         // Az egymásra eső rétegek színei is látszanak: a korábbi pontok
         // nagyobb, a későbbi pontok kisebb koncentrikus korongokat kapnak.
-        var visible = _layers.Where(l=>l.ShowPoints).ToArray();
+        var visible = _layers.Where(l=>l.ShowPoints && !l.ProjectionSize.HasValue).ToArray();
         for (int pass=0; pass<2; pass++)
         {
             bool current = pass==1;
@@ -96,6 +115,65 @@ public sealed class LidarSonarView : FrameworkElement
         dc.DrawLine(OriginPen, new Point(center.X - 8, center.Y), new Point(center.X + 8, center.Y));
         dc.DrawLine(OriginPen, new Point(center.X, center.Y - 8), new Point(center.X, center.Y + 8));
         DrawText(dc, "LiDAR (0,0)", new Point(center.X + 10, center.Y + 8));
+        int legendY=5;
+        foreach(var layer in _layers.Where(l=>l.ThresholdDistances is not null))
+        {
+            string label=layer.Name+" · háttér"+(layer.ThresholdActive ? $" / szaggatott: −{layer.ThresholdMargin} mm" : "");
+            DrawText(dc,label,new Point(5,legendY),FrozenBrush(layer.Color.R,layer.Color.G,layer.Color.B));
+            legendY+=17;
+        }
+        dc.Pop();
+        if (projections.Length!=0)
+            DrawProjectionLayers(dc,projections,new Rect(width,0,fullWidth-width,height));
+    }
+
+    private static void DrawPolarCurve(DrawingContext dc,float?[] values,int subtract,Point center,double scale,Pen pen)
+    {
+        Point? At(int i)
+        {
+            if (values[i] is not float value || value<=0 || !float.IsFinite(value)) return null;
+            var (sin,cos)=Math.SinCos(i*Math.PI/180);
+            double radius=Math.Max(0,value-subtract)*scale;
+            return new Point(center.X+cos*radius,center.Y+sin*radius);
+        }
+        for(int i=0;i<360;i++)
+        {
+            if(At(i) is not Point a) continue;
+            if(At((i+1)%360) is Point b) dc.DrawLine(pen,a,b);
+            else if(At((i+359)%360) is null) dc.DrawEllipse(pen.Brush,null,a,1.5,1.5);
+        }
+    }
+
+    /// <summary>A tényleges pixelpozíciók aránytartó, 0,0-tól a referenciafelbontásig terjedő előnézete.</summary>
+    private void DrawProjectionLayers(DrawingContext dc,LidarSonarLayer[] layers,Rect area)
+    {
+        dc.PushClip(new RectangleGeometry(area));
+        dc.DrawLine(GridPen,area.TopLeft,area.BottomLeft);
+        double h=area.Height/layers.Length;
+        for(int i=0;i<layers.Length;i++)
+        {
+            var layer=layers[i]; var size=layer.ProjectionSize!.Value;
+            var brush=FrozenBrush(layer.Color.R,layer.Color.G,layer.Color.B);
+            double top=area.Top+i*h;
+            DrawText(dc,layer.Name+$" · {size.Width:0}×{size.Height:0} px",new Point(area.Left+8,top+6),brush);
+            double scale=Math.Min((area.Width-16)/size.Width,(h-40)/size.Height);
+            if(scale<=0) continue;
+            var frame=new Rect(area.Left+(area.Width-size.Width*scale)/2,top+25+(h-40-size.Height*scale)/2,
+                size.Width*scale,size.Height*scale);
+            dc.DrawRectangle(null,FrozenPen(brush,1.3),frame);
+            DrawText(dc,"(0,0)",new Point(frame.Left,frame.Top-15));
+            dc.PushClip(new RectangleGeometry(frame));
+            void Draw(IEnumerable<LidarPoint> points,Brush color,double radius)
+            {
+                foreach(var point in points)
+                    if(point.GetScreenXY() is {} p && p.X>=0 && p.Y>=0 && p.X<=size.Width && p.Y<=size.Height)
+                        dc.DrawEllipse(color,null,new Point(frame.Left+p.X*scale,frame.Top+p.Y*scale),radius,radius);
+            }
+            Draw(layer.Previous,FrozenBrush((byte)((layer.Color.R+11)/2),(byte)((layer.Color.G+23)/2),(byte)((layer.Color.B+34)/2)),1.6);
+            Draw(layer.Current,brush,2.1);
+            dc.Pop();
+            DrawText(dc,$"({size.Width:0},{size.Height:0})",new Point(frame.Left,frame.Bottom+2));
+        }
         dc.Pop();
     }
 

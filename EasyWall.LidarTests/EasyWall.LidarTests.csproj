@@ -16,6 +16,9 @@
     <Compile Include="..\EasyWall\Lidar\LidarCommandResult.cs" Link="Lidar\LidarCommandResult.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarConfig.cs" Link="Lidar\LidarConfig.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarConfigStore.cs" Link="Lidar\LidarConfigStore.cs"/>
+    <Compile Include="..\EasyWall\Lidar\LidarCalibrationFilter.cs" Link="Lidar\LidarCalibrationFilter.cs"/>
+    <Compile Include="..\EasyWall\GameHost\CalibrationMeasurement.cs" Link="GameHost\CalibrationMeasurement.cs"/>
+    <Compile Include="..\EasyWall\GameHost\ProjectionCalibration.cs" Link="GameHost\ProjectionCalibration.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarConfiguredFilter.cs" Link="Lidar\LidarConfiguredFilter.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarConnectionState.cs" Link="Lidar\LidarConnectionState.cs"/>
     <Compile Include="..\EasyWall\Lidar\LidarController.cs" Link="Lidar\LidarController.cs"/>

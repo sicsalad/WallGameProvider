@@ -147,7 +147,7 @@ public partial class GameHostWindow : Window
         _settings.TargetDisplayId = d.Id;
         if (_ready && _activeProfile is not null && _activeProfile.DisplayId != d.Id)
         {
-            InvalidatePendingHits(); _activeCalibration = null; _activeProfile = null; _activeProfilePath = null;
+            InvalidatePendingHits(); _calibrationLoadFailed = true; _activeProfile = null; _activeProfilePath = null;
             ClearLidarHitTest_Click(this, new RoutedEventArgs());
             RefreshSavedCalibrations();
         }
@@ -1110,6 +1110,8 @@ public partial class GameHostWindow : Window
         _hostFilterChange=false;
         if (changed)
         {
+            _lidar?.BindUnassignedCalibration(_settings.TargetDisplayId,_settings.ProjectionOffsetX,_settings.ProjectionOffsetY);
+            _calibrationLoadFailed=false;
             if (_calibration.Active) _wizardFiltersChanged=true;
             ClearLidarHitTest_Click(this,new RoutedEventArgs());
             LidarStatus.Text = _calibration.Paused
@@ -1128,26 +1130,46 @@ public partial class GameHostWindow : Window
         string? name=hasFile ? (_activeProfile!.Name ?? _activeProfile.SavedAt.LocalDateTime.ToString("yyyy.MM.dd HH:mm:ss")) : null;
         window.SetHostContext(_lidar is not null || _lidarTransition, editable,
             editable ? BeginHostFilterChange : null, editable ? EndHostFilterChange : null,
-            name, editable && hasFile && !_calibration.Active ? SaveHostFilterConfig : null,
+            name, editable && (hasFile || HasValidCalibration) && !_calibration.Active ? SaveHostFilterConfig : null,
             editable && hasFile ? ReloadHostFilterConfig : null);
     }
 
-    /// <summary>A mentett ötpontos leképezés változatlanul marad; csak a fizikai szűrők
-    /// tényleges sorrendjét, paramétereit és tanult adatait írjuk a meglévő fájlba.</summary>
+    /// <summary>A tényleges lánc és a szerkesztett ötpontos geometria mentése.</summary>
     private string SaveHostFilterConfig()
     {
-        if (!CanEditHostFilters || _calibration.Active || _hostFilterChange || _lidar is null || _activeProfile is null || _activeProfilePath is null)
-            throw new InvalidOperationException("Aktív, mentett kalibráció szükséges. A varázslót előbb fejezd be.");
-        if (_lidar.IsLearning) throw new InvalidOperationException("A szűrő tanulása még folyik. Fejezd be a tanulást a mentés előtt.");
+        if (!CanEditHostFilters || _calibration.Active || _hostFilterChange || _lidar is null)
+            throw new InvalidOperationException("A varázslót előbb fejezd be.");
+        if (_lidar.IsLearning) throw new InvalidOperationException("A szűrő tanulása még folyik.");
+        var profile=_activeProfile;
+        if (profile is null && !HasValidCalibration)
+            throw new InvalidOperationException("Új fájlhoz érvényes öt pontos kalibráció szükséges.");
+        var filter=CurrentCalibration;
+        // A régi, felső szintű pontmezőket kompatibilitásból szinkronizáljuk.
+        if (filter is not null && HasValidCalibration)
+        {
+            var points=filter.Points.Select(p=>p with
+            {
+                ScreenX=p.ScreenX*_settings.ProjectionWidth/filter.ReferenceWidth,
+                ScreenY=p.ScreenY*_settings.ProjectionHeight/filter.ReferenceHeight
+            }).ToArray();
+            profile ??= new CalibrationProfile(_lidar.SerialNumber,_settings.TargetDisplayId,DateTimeOffset.UtcNow,points,
+                Name:CalibrationNameText.Text.Trim());
+            profile=profile with { Points=points, ProjectionWidth=_settings.ProjectionWidth, ProjectionHeight=_settings.ProjectionHeight,
+                ProjectionOffsetX=_settings.ProjectionOffsetX, ProjectionOffsetY=_settings.ProjectionOffsetY };
+        }
         var limits=_lidar.GetBoxLimits();
-        var updated=_activeProfile with
+        var updated=profile! with
         {
             SavedAt=DateTimeOffset.UtcNow, LidarConfigJson=_lidar.CaptureConfig(), LearnedDistances=_lidar.GetLearnedDistances(),
             LeftLimit=limits.Left, RightLimit=limits.Right, TopLimit=limits.Top, BottomLimit=limits.Bottom,
-            MinimumDistanceMm=_lidar.MinimumDistanceMm, DeviationThresholdMm=_lidar.DeviationThresholdMm
+            MinimumDistanceMm=_lidar.MinimumDistanceMm, DeviationThresholdMm=_lidar.DeviationThresholdMm,
+            CalibrationFilterManaged=true
         };
-        CalibrationSession.UpdateSaved(_activeProfilePath,updated);
+        if (_activeProfilePath is string path) CalibrationSession.UpdateSaved(path,updated);
+        else _activeProfilePath=CalibrationSession.SaveNewProfile(updated).Path;
         _activeProfile=updated;
+        _settings.LastCalibrations[CalibrationKey(_lidar.SerialNumber)]=_activeProfilePath!;
+        SaveHostSettings();
         RefreshSavedCalibrations();
         RefreshHostFilterEditor();
         LidarStatus.Text="Az aktív kalibráció szűrői a fájlba mentve.";
@@ -1160,6 +1182,8 @@ public partial class GameHostWindow : Window
             throw new InvalidOperationException("Nincs aktív kalibrációs fájl.");
         var profile=CalibrationSession.ReadSaved(_activeProfilePath,_lidar.SerialNumber,_settings.TargetDisplayId);
         ApplySavedFilterConfig(profile);
+        _activeProfile=profile;
+        _calibrationLoadFailed=false;
         return "Mentett szűrők visszatöltve: "+_activeProfilePath;
     }
 
@@ -1173,6 +1197,13 @@ public partial class GameHostWindow : Window
             if (profile.LearnedDistances is { Length:360 }) _lidar.LoadLearnedDistances(profile.LearnedDistances);
             ApplyLegacyCalibrationOptions(profile);
         }
+        int ox=profile.ProjectionOffsetX ?? _settings.ProjectionOffsetX, oy=profile.ProjectionOffsetY ?? _settings.ProjectionOffsetY;
+        // Régebben a geometria a láncon kívül volt. Egyszeri kompatibilitási migráció;
+        // a mai, szándékosan törölt szűrőt sosem hozzuk vissza automatikusan.
+        if (!profile.CalibrationFilterManaged && !_lidar.HasCalibrationFilter)
+            _lidar.InstallCalibration(profile.Points,profile.ProjectionWidth>0 ? profile.ProjectionWidth : _settings.ProjectionWidth,
+                profile.ProjectionHeight>0 ? profile.ProjectionHeight : _settings.ProjectionHeight,profile.DisplayId,ox,oy);
+        _lidar.BindUnassignedCalibration(profile.DisplayId,ox,oy);
     }
 
     private async void FindLidar_Click(object sender, RoutedEventArgs e)
@@ -1287,7 +1318,7 @@ public partial class GameHostWindow : Window
             InvalidatePendingHits();
             if (_calibration.Active) CancelWizard(restore:true);
             _lidarHitTestWindow?.Close();
-            _activeCalibration = null; _activeProfile = null; _activeProfilePath = null;
+            _calibrationLoadFailed = true; _activeProfile = null; _activeProfilePath = null;
             await ReleaseHostLidarAsync();
             if (_sharedLidar.State.IsConnected)
             {
@@ -1311,6 +1342,7 @@ public partial class GameHostWindow : Window
             }
             if (requested is null) return;
             _lidar = new GameHostLidarSource(_sharedLidar, requested);
+            _calibrationLoadFailed=false;
             _lidar.DeviationDetected += OnDeviation;
             await _lidar.ConnectAsync();
             if (_lidar.Health?.Status == LidarHealthStatus.Error) throw new InvalidOperationException("LiDAR health hiba.");
@@ -1327,7 +1359,7 @@ public partial class GameHostWindow : Window
             _settings.LastLidarSerial = requested.SerialNumber; _settings.LastLidarName = requested.Name; _settings.LastLidarPort = requested.PortName;
             SaveHostSettings();
             _lidarControllerWindow?.RefreshHostFilters();
-            LidarStatus.Text = _activeCalibration is null ? "Scan BE – játék-kattintáshoz érvényes kalibráció szükséges."
+            LidarStatus.Text = !HasValidCalibration ? "Scan BE – játék-kattintáshoz érvényes kalibráció szükséges."
                 : $"Scan BE | {_lidar.SerialNumber} | Kalibráció aktív";
         }
         catch (Exception ex)
@@ -1385,7 +1417,26 @@ public partial class GameHostWindow : Window
         catch (Exception ex) { LidarStatus.Text = "LiDAR leállítás: " + ex.Message; }
     }
 
-    private ProjectionCalibration? _activeCalibration;
+    private bool _calibrationLoadFailed;
+    private LidarCalibrationFilter? CurrentCalibration => _lidar?.ActiveCalibration;
+    private bool HasValidCalibration => TryCalibrationScale(out _,out _,out _);
+
+    private bool TryCalibrationScale(out LidarCalibrationFilter? filter,out double sx,out double sy)
+    {
+        filter=CurrentCalibration; sx=sy=0;
+        return !_calibrationLoadFailed && filter is not null
+            && DisplayCombo.SelectedItem is DisplayProfile { Online:true }
+            && filter.DisplayId==_settings.TargetDisplayId
+            && filter.ProjectionOffsetX==_settings.ProjectionOffsetX && filter.ProjectionOffsetY==_settings.ProjectionOffsetY
+            && filter.TryGetScale(_settings.ProjectionWidth,_settings.ProjectionHeight,out sx,out sy);
+    }
+
+    // A homográfia már a szűrőláncban lefutott. Csak az azonos képarányú
+    // felbontásváltás skáláját alkalmazzuk, új geometriai számítás nélkül.
+    private (double X,double Y)? MapScreenPoint(LidarPoint point)
+        => TryCalibrationScale(out _,out double sx,out double sy) && point.GetScreenXY() is { } p
+            ? (p.X*sx,p.Y*sy) : null;
+
     private double _lastLidarWebX = .5, _lastLidarWebY = .5;
     private readonly ExternalGameHost _externalGame = new();
     private readonly ProjectionRecorder _projectionRecorder = new();
@@ -1417,46 +1468,20 @@ public partial class GameHostWindow : Window
     private void EnableLidarClicksIfCalibrated()
     {
         if (!_lidarTransition && DisplayCombo.SelectedItem is DisplayProfile { Online: true } && _lidar?.State == LidarConnectionState.Scanning && _lidar.CanPublishHits && !_hostFilterChange
-            && _activeCalibration is not null && _activeProfile is not null
-            && _activeProfile.DisplayId == _settings.TargetDisplayId && !GameInputSuspended)
+            && HasValidCalibration && !GameInputSuspended)
         {
             _recordForeground = true;
             _touchEnabled = LidarGameClicksCheck.IsChecked == true;
         }
         else { _recordForeground=false; _touchEnabled=false; }
     }
-    // Keep saved LiDAR polar measurements intact; only rescale their screen coordinates.
-    // Reuse is safe for the same physical projection with an unchanged aspect ratio.
-    private ProjectionCalibration? CreateCalibrationForCurrentProjection(CalibrationProfile profile)
-    {
-        if (profile.Points is not { Length: 5 } || profile.DisplayId != _settings.TargetDisplayId
-            || profile.Points.Any(p => !float.IsFinite(p.Angle) || !float.IsFinite(p.Distance) || p.Distance <= 0
-                || !double.IsFinite(p.ScreenX) || !double.IsFinite(p.ScreenY))) return null;
-        if ((profile.ProjectionOffsetX.HasValue && profile.ProjectionOffsetX != _settings.ProjectionOffsetX)
-            || (profile.ProjectionOffsetY.HasValue && profile.ProjectionOffsetY != _settings.ProjectionOffsetY)) return null;
-        if (profile.ProjectionWidth <= 0 || profile.ProjectionHeight <= 0)
-            return ProjectionCalibration.TryCreate(profile.Points); // Legacy profile.
-        if (!int.TryParse(ProjectionW.Text, out var width) || !int.TryParse(ProjectionH.Text, out var height)
-            || width <= 0 || height <= 0) return null;
-        var sourceAspect = (double)profile.ProjectionWidth / profile.ProjectionHeight;
-        var targetAspect = (double)width / height;
-        if (Math.Abs(sourceAspect / targetAspect - 1) > 0.005) return null;
-        var scaleX = (double)width / profile.ProjectionWidth;
-        var scaleY = (double)height / profile.ProjectionHeight;
-        return ProjectionCalibration.TryCreate(profile.Points.Select(p => p with
-        {
-            ScreenX = p.ScreenX * scaleX,
-            ScreenY = p.ScreenY * scaleY
-        }).ToArray());
-    }
     private void RefreshActiveCalibrationGeometry()
     {
-        if (_activeProfile is null) return;
+        if (CurrentCalibration is null) return;
         InvalidatePendingHits();
         ClearLidarHitTest_Click(this, new RoutedEventArgs());
         _lidarHitTestWindow?.Close();
-        _activeCalibration = CreateCalibrationForCurrentProjection(_activeProfile);
-        if (_activeCalibration is null)
+        if (!HasValidCalibration)
         {
                 _touchEnabled = false;
             _externalGame.ReleasePointer();
@@ -1479,7 +1504,7 @@ public partial class GameHostWindow : Window
             || profile.DisplayId != _settings.TargetDisplayId)
             throw new InvalidOperationException("A kalibráció másik LiDAR-hoz vagy kijelzőhöz tartozik.");
         InvalidatePendingHits();
-        _activeCalibration = null; _activeProfile = null; _activeProfilePath = null;
+        _calibrationLoadFailed = true; _activeProfile = null; _activeProfilePath = null;
         if (_calibration.Active) CancelWizard(restore:true);
         ClearLidarHitTest_Click(this, new RoutedEventArgs());
         _lidarHitTestWindow?.Close();
@@ -1510,7 +1535,7 @@ public partial class GameHostWindow : Window
         if (!string.IsNullOrWhiteSpace(profile.LidarConfigJson))
             SetScanModeRadio(LidarConfig.FromJson(profile.LidarConfigJson).ScanMode);
         UseDisplayScalingCheck.IsChecked=profile.UseDisplayScaling;
-        _activeCalibration = CreateCalibrationForCurrentProjection(profile);
+        _calibrationLoadFailed=false;
         _activeProfile = profile;
         _activeProfilePath = path;
         _lidarControllerWindow?.RefreshHostFilters();
@@ -1539,11 +1564,11 @@ public partial class GameHostWindow : Window
                 await _lidar.StopScanAsync();
                 await _lidar.StartScanAsync(mode);
             }
-            LidarStatus.Text = _activeCalibration is null
+            LidarStatus.Text = !HasValidCalibration
                 ? "Kalibráció betöltve, de a pontokból nem számítható leképezés; játék-érintés nem engedélyezett."
-                : $"Kalibráció betöltve: {_activeCalibration.Mode}, tükrözés: {(_activeCalibration.Mirrored ? "igen" : "nem")}. Játék-kattintás: a jelölőnégyzet beállítása szerint.";
+                : $"Kalibráció betöltve: {CurrentCalibration!.Mode}, tükrözés: {(CurrentCalibration!.Mirrored ? "igen" : "nem")}. Játék-kattintás: a jelölőnégyzet beállítása szerint.";
         }
-        catch (Exception ex) { InvalidatePendingHits(); _activeCalibration = null; LidarStatus.Text = ex.Message; }
+        catch (Exception ex) { InvalidatePendingHits(); _calibrationLoadFailed=true; LidarStatus.Text = ex.Message; }
         finally { _lidarTransition = false; RefreshHostFilterEditor(); EnableLidarClicksIfCalibrated(); }
     }
     private void OnDeviation(object? sender, LidarForegroundEventArgs e)
@@ -1613,10 +1638,10 @@ public partial class GameHostWindow : Window
     }
     private void RecordActualLidarHit(LidarForegroundEventArgs e)
     {
-        if (_activeProfile?.DisplayId!=_settings.TargetDisplayId || _activeCalibration is null
+        if (!HasValidCalibration
             || _lidarTransition || _lidar?.State!=LidarConnectionState.Scanning || !_lidar.CanPublishHits || _hostFilterChange
             || GameInputSuspended) return;
-        if (_activeCalibration.Transform(e.AngleDegrees,e.DistanceMillimeters) is not { } p
+        if (MapScreenPoint(e.Point) is not { } p
             || !IsVisibleProjectionPoint(p.X,p.Y)) return;
         var number=++_lidarTestHitNumber;
         _projectedTestHits.Add((number,p.X,p.Y));
@@ -1640,8 +1665,8 @@ public partial class GameHostWindow : Window
     {
         if (_applicationBusy || !_activeSource.HasValue || _lidarTransition || !_touchEnabled || _hostFilterChange || _lidar?.CanPublishHits!=true || GameInputSuspended || CalibrationOverlay.Visibility == Visibility.Visible
             || LidarGameClicksCheck.IsChecked != true || _lidar?.State != LidarConnectionState.Scanning
-            || _activeCalibration is null || _activeProfile is null || _activeProfile.DisplayId != _settings.TargetDisplayId) return;
-        var point = _activeCalibration.Transform(e.AngleDegrees, e.DistanceMillimeters);
+            || !HasValidCalibration) return;
+        var point = MapScreenPoint(e.Point);
         if (point is not { } p)
         {
             LidarStatus.Text = "Labdatalálat: nem számítható kalibrált koordináta.";
@@ -1995,7 +2020,7 @@ public partial class GameHostWindow : Window
             _lidarHitTestWindow?.RenderPending();
         }
         _recordForeground = !_lidarTransition && _lidar?.State == LidarConnectionState.Scanning && _lidar.CanPublishHits && !_hostFilterChange
-            && _activeCalibration is not null && _activeProfile?.DisplayId == _settings.TargetDisplayId
+            && HasValidCalibration
             && !GameInputSuspended;
         if (_externalGame.HasExited)
         {
@@ -2020,7 +2045,7 @@ public partial class GameHostWindow : Window
             _lastWebCapture = DateTimeOffset.UtcNow;
             CaptureWebPreview();
         }
-        var enabledNow = !_lidarTransition && _activeCalibration is not null && _activeProfile?.DisplayId == _settings.TargetDisplayId && !GameInputSuspended
+        var enabledNow = !_lidarTransition && HasValidCalibration && !GameInputSuspended
             && CalibrationOverlay.Visibility != Visibility.Visible
             && LidarGameClicksCheck.IsChecked == true && _lidar?.State == LidarConnectionState.Scanning && _lidar.CanPublishHits && !_hostFilterChange;
         if (_touchEnabled && !enabledNow)
@@ -2073,7 +2098,7 @@ public partial class GameHostWindow : Window
             return;
         }
         GameMouseLidarPosition.Visibility = Visibility.Visible;
-        if (_activeCalibration is null || GamePreviewGrid.ActualWidth <= 0 || GamePreviewGrid.ActualHeight <= 0)
+        if (!TryCalibrationScale(out var previewCalibration,out var previewScaleX,out var previewScaleY) || GamePreviewGrid.ActualWidth <= 0 || GamePreviewGrid.ActualHeight <= 0)
         {
             GameMouseLidarPosition.Text = "LiDAR: kalibráció szükséges";
             return;
@@ -2081,7 +2106,7 @@ public partial class GameHostWindow : Window
         var p = e.GetPosition(GamePreviewGrid);
         var sx = p.X / GamePreviewGrid.ActualWidth * _settings.ProjectionWidth;
         var sy = p.Y / GamePreviewGrid.ActualHeight * _settings.ProjectionHeight;
-        var lidar = _activeCalibration.Inverse(sx, sy);
+        var lidar = previewCalibration!.Inverse(sx/previewScaleX, sy/previewScaleY);
         if (lidar is null)
         {
             GameMouseLidarPosition.Text = "LiDAR: ezen a ponton nincs leképezés";
@@ -2100,27 +2125,32 @@ public partial class GameHostWindow : Window
     private void AcceptCalibration_Click(object sender,RoutedEventArgs e)
     {
         var snap=_calibration.Snapshot();
-        if (_lidar is null || _calibration.Paused || _lidar.IsLearning || !snap.CanAccept || ProjectionCalibration.TryCreate(snap.Recorded) is not { } model) return;
+        if (_lidar is null || _calibration.Paused || _lidar.IsLearning || !snap.CanAccept || ProjectionCalibration.TryCreate(snap.Recorded) is null) return;
+        var previous=_sharedLidar.PointFilters.CurrentSnapshot;
+        bool savedToDisk=false;
         try
         {
+            _lidar.InstallCalibration(snap.Recorded.ToArray(),_settings.ProjectionWidth,_settings.ProjectionHeight,
+                _settings.TargetDisplayId,_settings.ProjectionOffsetX,_settings.ProjectionOffsetY);
             var limits=_lidar.GetBoxLimits();
             var saved=_calibration.Save(_lidar.SerialNumber,_settings.TargetDisplayId,_lidar.GetLearnedDistances(),
                 leftLimit:limits.Left,rightLimit:limits.Right,topLimit:limits.Top,bottomLimit:limits.Bottom,
                 useDisplayScaling:UseDisplayScalingCheck.IsChecked==true,minimumDistanceMm:_lidar.MinimumDistanceMm,
                 deviationThresholdMm:_lidar.DeviationThresholdMm,lidarConfigJson:_lidar.CaptureConfig(),
-                projectionOffsetX:_settings.ProjectionOffsetX,projectionOffsetY:_settings.ProjectionOffsetY,name:CalibrationNameText.Text.Trim());
+                projectionOffsetX:_settings.ProjectionOffsetX,projectionOffsetY:_settings.ProjectionOffsetY,name:CalibrationNameText.Text.Trim(),calibrationFilterManaged:true);
+            savedToDisk=true;
             _activeProfile=saved.Profile;
             _activeProfilePath=saved.Path;
-            _activeCalibration=model;
+            _calibrationLoadFailed=false;
             _settings.LastCalibrations[CalibrationKey(_lidar.SerialNumber)]=saved.Path;
             SaveHostSettings();
             CancelWizard(restore:false);
             RefreshSavedCalibrations();
             ClearLidarHitTest_Click(this,new RoutedEventArgs());
             EnableLidarClicksIfCalibrated();
-            LidarStatus.Text="Kalibráció mentve és aktív: "+_activeCalibration.Mode+".";
+            LidarStatus.Text="Kalibráció mentve és aktív: "+CurrentCalibration!.Mode+".";
         }
-        catch (Exception ex) { LidarStatus.Text="Kalibráció mentése: "+ex.Message; }
+        catch (Exception ex) { if (!savedToDisk) _sharedLidar.PointFilters.SetFilters(previous); LidarStatus.Text="Kalibráció mentése: "+ex.Message; }
     }
     private void CancelCalibration_Click(object sender,RoutedEventArgs e) => CancelWizard(restore:true);
 
@@ -2140,7 +2170,7 @@ public partial class GameHostWindow : Window
         }
         catch (Exception ex)
         {
-            _activeCalibration=null;
+            _calibrationLoadFailed=true;
             LidarStatus.Text="Korábbi kalibráció visszaállítása sikertelen: "+ex.Message;
         }
         finally
