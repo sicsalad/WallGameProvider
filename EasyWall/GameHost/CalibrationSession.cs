@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace EasyWall.GameHost;
 
 public sealed record CalibrationTarget(int Number, string Label, double X, double Y, bool Done);
-public enum CalibrationStage { Inactive, Background, BackgroundFailed, BoundaryCountdown, BoundaryCollecting, BoundaryReady, BoundaryReview, BoundaryFailed, RefineBackground, RefineBackgroundFailed, RefineClear, Countdown, Collecting, PointReady, Review, InitialClear, ReviewClear }
+public enum CalibrationStage { Inactive, Background, BackgroundFailed, BoundaryCountdown, BoundaryCollecting, BoundaryReady, BoundaryReview, BoundaryFailed, RefineBackground, RefineBackgroundFailed, RefineClear, Countdown, Collecting, PointReady, Review, InitialClear, ReviewClear, RawReview, QualityReview, OrientationReview, ThresholdReview, WindowReview, RefinedThresholdReview }
 public sealed record CalibrationSnapshot(bool Completed, string Description, IReadOnlyList<CalibrationTarget> Points,
     CalibrationStage Stage, int SecondsRemaining, int SampleCount, int TotalSamples, int RequiredSamples,
     bool CanAccept, double? CenterErrorPixels, double? MaxErrorPixels, string? MappingMode, IReadOnlyList<CalibrationMeasurement> Recorded, IReadOnlyList<double>? ErrorsPixels, bool IsPaused = false)
@@ -12,7 +12,8 @@ public sealed record CalibrationSnapshot(bool Completed, string Description, IRe
     public bool IsBoundary => Stage is CalibrationStage.BoundaryCountdown or CalibrationStage.BoundaryCollecting
         or CalibrationStage.BoundaryReady or CalibrationStage.BoundaryReview or CalibrationStage.BoundaryFailed
         or CalibrationStage.RefineBackground or CalibrationStage.RefineBackgroundFailed or CalibrationStage.RefineClear;
-    public bool CanConfirm => !IsPaused && ((Stage is CalibrationStage.Collecting or CalibrationStage.PointReady) && SampleCount>0
+    public bool IsFilterReview => Stage is CalibrationStage.RawReview or CalibrationStage.QualityReview or CalibrationStage.OrientationReview or CalibrationStage.ThresholdReview or CalibrationStage.WindowReview or CalibrationStage.RefinedThresholdReview;
+    public bool CanConfirm => !IsPaused && (IsFilterReview || (Stage is CalibrationStage.Collecting or CalibrationStage.PointReady) && SampleCount>0
         || Stage == CalibrationStage.BoundaryReady && SampleCount>=1);
     public bool Touching => !IsPaused && (Stage is CalibrationStage.Collecting or CalibrationStage.BoundaryCollecting) && SampleCount>0;
     public bool Ready => !IsPaused && (Stage is CalibrationStage.PointReady or CalibrationStage.BoundaryReady);
@@ -42,7 +43,7 @@ public sealed class CalibrationSession
     private (string Label, double X, double Y)[] _targets = DefaultTargets;
     private (string Label,double X,double Y)[] _boundaryTargets=BoundaryTargets;
     private readonly List<CalibrationMeasurement> _boundary=[];
-    private bool _traceBoundary, _verifyQuiet;
+    private bool _traceBoundary, _verifyQuiet, _stepwise, _useQuality, _useWindow;
     private ProjectionCalibration? _reviewModel;
     private PixelRect _visibleLocal;
     private CalibrationMeasurement? _boundarySample;
@@ -68,7 +69,7 @@ public sealed class CalibrationSession
     public CalibrationStage Stage { get { lock (_gate) return _stage; } }
 
     public void Begin(int width, int height, PixelRect? visibleLocal = null, int requiredSamples = 20,
-        int sampleWidthMm = 100, int sampleHeightMm = 100, DateTimeOffset? now = null, bool traceBoundary=false, bool verifyQuiet=false)
+        int sampleWidthMm = 100, int sampleHeightMm = 100, DateTimeOffset? now = null, bool traceBoundary=false, bool verifyQuiet=false, bool stepwise=false, bool useQuality=false, bool useWindow=false)
     {
         if (width <= 0 || height <= 0 || requiredSamples is < 1 or > 1000
             || sampleWidthMm is < 1 or > 12000 || sampleHeightMm is < 1 or > 12000)
@@ -79,13 +80,14 @@ public sealed class CalibrationSession
         lock (_gate)
         {
             _width = width; _height = height; _requiredSamples = requiredSamples;
-            _traceBoundary=traceBoundary; _verifyQuiet=verifyQuiet; _visibleLocal=r;
+            _traceBoundary=traceBoundary; _verifyQuiet=verifyQuiet; _stepwise=stepwise;_useQuality=useQuality;_useWindow=useWindow; _visibleLocal=r;
             _boundaryTargets=BoundaryTargets.Select(t=>(t.Label,(r.X+t.X*r.Width)/width,(r.Y+t.Y*r.Height)/height)).ToArray();
             _sampleWidth = sampleWidthMm; _sampleHeight = sampleHeightMm;
             // A célok a kijelzőn ténylegesen látható metszetbe kerülnek, a teljes vászon koordinátáiban.
             _targets = DefaultTargets.Select(t => (t.Label, (r.X+t.X*r.Width)/width, (r.Y+t.Y*r.Height)/height)).ToArray();
             _paused=false;
             StartBackgroundLocked(now ?? DateTimeOffset.UtcNow);
+            if(_stepwise) _stage=CalibrationStage.RawReview;
         }
     }
 
@@ -106,7 +108,8 @@ public sealed class CalibrationSession
             var time=now??DateTimeOffset.UtcNow;
             if(success)
             {
-                if(refining) StartRefineClearLocked(time);
+                if(_stepwise) _stage=refining?CalibrationStage.RefinedThresholdReview:CalibrationStage.ThresholdReview;
+                else if(refining) StartRefineClearLocked(time);
                 else StartAfterBackgroundLocked(time);
             }
             else { _stage=refining?CalibrationStage.RefineBackgroundFailed:CalibrationStage.BackgroundFailed; _backgroundError=error; }
@@ -267,6 +270,25 @@ public sealed class CalibrationSession
     private bool ConfirmLocked(DateTimeOffset now)
     {
         if (_paused) return false;
+        switch(_stage)
+        {
+            case CalibrationStage.RawReview: _stage=_useQuality?CalibrationStage.QualityReview:CalibrationStage.OrientationReview;return true;
+            case CalibrationStage.QualityReview: _stage=CalibrationStage.OrientationReview;return true;
+            case CalibrationStage.OrientationReview: StartBackgroundLocked(now);return true;
+            case CalibrationStage.ThresholdReview:
+                if(_traceBoundary) StartAfterBackgroundLocked(now);
+                else if(_useWindow) _stage=CalibrationStage.WindowReview;
+                else StartAfterBackgroundLocked(now);
+                return true;
+            case CalibrationStage.RefinedThresholdReview:
+                if(_useWindow) _stage=CalibrationStage.WindowReview;
+                else StartRefineClearLocked(now);
+                return true;
+            case CalibrationStage.WindowReview:
+                if(_traceBoundary) StartRefineClearLocked(now);
+                else StartAfterBackgroundLocked(now);
+                return true;
+        }
         if(_stage==CalibrationStage.BoundaryReady)
         {
             if(_boundarySample is not { } sample || _boundary.Count>=_boundaryTargets.Length) return false;
@@ -298,8 +320,8 @@ public sealed class CalibrationSession
         {
             if (_paused) return;
             var time = now ?? DateTimeOffset.UtcNow;
-            if (_stage is CalibrationStage.Background or CalibrationStage.BackgroundFailed) StartBackgroundLocked(time);
-            else if (_stage is CalibrationStage.RefineBackground or CalibrationStage.RefineBackgroundFailed) StartRefineBackgroundLocked(time);
+            if (_stage is CalibrationStage.Background or CalibrationStage.BackgroundFailed or CalibrationStage.ThresholdReview) StartBackgroundLocked(time);
+            else if (_stage is CalibrationStage.RefineBackground or CalibrationStage.RefineBackgroundFailed or CalibrationStage.RefinedThresholdReview) StartRefineBackgroundLocked(time);
             else if (_stage==CalibrationStage.RefineClear) StartRefineClearLocked(time);
             else if (_stage is CalibrationStage.InitialClear or CalibrationStage.ReviewClear) StartQuietLocked(_stage,time);
             else if (IsBoundaryStage) { _boundary.Clear(); _boundaryResult=null; _boundaryError=null; StartBoundaryPointLocked(time); }
@@ -315,6 +337,28 @@ public sealed class CalibrationSession
         {
             if (_paused) return;
             var time = now ?? DateTimeOffset.UtcNow;
+            if(_stepwise)
+            {
+                switch(_stage)
+                {
+                    case CalibrationStage.RawReview: CancelLocked();return;
+                    case CalibrationStage.QualityReview: _stage=CalibrationStage.RawReview;return;
+                    case CalibrationStage.OrientationReview: _stage=_useQuality?CalibrationStage.QualityReview:CalibrationStage.RawReview;return;
+                    case CalibrationStage.Background:
+                    case CalibrationStage.BackgroundFailed: _stage=CalibrationStage.OrientationReview;return;
+                    case CalibrationStage.ThresholdReview: StartBackgroundLocked(time);return;
+                    case CalibrationStage.RefinedThresholdReview: StartRefineBackgroundLocked(time);return;
+                    case CalibrationStage.WindowReview: _stage=_traceBoundary?CalibrationStage.RefinedThresholdReview:CalibrationStage.ThresholdReview;return;
+                    case CalibrationStage.InitialClear:
+                    case CalibrationStage.Countdown:
+                    case CalibrationStage.Collecting:
+                    case CalibrationStage.PointReady:
+                    case CalibrationStage.RefineClear:
+                        if(_completed.Count==0)
+                        { _stage=_useWindow?CalibrationStage.WindowReview:_traceBoundary?CalibrationStage.RefinedThresholdReview:CalibrationStage.ThresholdReview;return; }
+                        break;
+                }
+            }
             if (_stage is CalibrationStage.Background or CalibrationStage.BackgroundFailed) { CancelLocked(); return; }
             if (_stage == CalibrationStage.Inactive) return;
             if (IsBoundaryStage) { StartBackgroundLocked(time); return; }
@@ -344,12 +388,12 @@ public sealed class CalibrationSession
             var time=now ?? DateTimeOffset.UtcNow;
             if (_stage is CalibrationStage.Background or CalibrationStage.BackgroundFailed)
             {
-                if (useExistingBackground) StartAfterBackgroundLocked(time);
+                if (useExistingBackground) {if(_stepwise) _stage=CalibrationStage.ThresholdReview;else StartAfterBackgroundLocked(time);}
                 else StartBackgroundLocked(time);
             }
             else if (_stage is CalibrationStage.RefineBackground or CalibrationStage.RefineBackgroundFailed)
             {
-                if(useExistingBackground) StartRefineClearLocked(time);
+                if(useExistingBackground) {if(_stepwise) _stage=CalibrationStage.RefinedThresholdReview;else StartRefineClearLocked(time);}
                 else StartRefineBackgroundLocked(time);
             }
             else if(_stage==CalibrationStage.RefineClear) StartRefineClearLocked(time);
@@ -387,7 +431,12 @@ public sealed class CalibrationSession
             bool accurate=model?.IsAccurate(_completed,_width,_height)==true;
             string description = _stage switch
             {
-                CalibrationStage.Background => $"1. Háttértanulás – {seconds} mp. Ne érj a falhoz!",
+                CalibrationStage.RawReview => "Nyers LiDAR-mérés: ellenőrizd a teljes mérési tartományt, majd Tovább.",
+                CalibrationStage.QualityReview => "Quality: ellenőrizd a minőségszűrő után megmaradó pontokat, majd Tovább.",
+                CalibrationStage.OrientationReview => "Tájolás: ellenőrizd, hogy a pontok helyes X/Y irányban jelennek meg, majd Tovább.",
+                CalibrationStage.ThresholdReview or CalibrationStage.RefinedThresholdReview => "Geometriai Threshold: ellenőrizd az üres hátteret és érintéseket a közeli és távoli széleken. Margin állítható. Tovább csak jóváhagyásra.",
+                CalibrationStage.WindowReview => "Window: ellenőrizd a pontokat. A keret most tág, a pontos képhatár az öt célpontból számítódik. Tovább csak jóváhagyásra.",
+                CalibrationStage.Background => $"Háttértanulás – {seconds} mp. Ne érj a falhoz!",
                 CalibrationStage.InitialClear => $"Üres játéktér ellenőrzése: {_boundaryReceived} találat; még {seconds} mp tiszta mérés szükséges.",
                 CalibrationStage.ReviewClear => $"Vedd el a kezed! Végső háttérellenőrzés: {_boundaryReceived} képen belüli találat; még {seconds} mp tiszta mérés szükséges.",
                 CalibrationStage.BackgroundFailed => "Háttértanulás sikertelen: "+_backgroundError,

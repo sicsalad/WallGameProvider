@@ -1,11 +1,26 @@
 <Window x:Class="EasyWall.GameHost.CalibrationProjectionWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:lidar="clr-namespace:EasyWall.Lidar"
         Title="EasyWall – kalibráció a célkijelzőn"
         WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
         Background="#101923" Topmost="True">
     <Grid>
         <Canvas x:Name="TargetsCanvas" Background="#101923" SizeChanged="TargetsCanvas_SizeChanged"/>
-
+        <Canvas x:Name="SonarCanvas" IsHitTestVisible="False">
+            <Border x:Name="SonarFrame" BorderBrush="#80C9FF" BorderThickness="1" Background="#0B1722" ClipToBounds="True">
+                <lidar:LidarSonarView x:Name="ProjectionSonar"/>
+            </Border>
+        </Canvas>
+        <Canvas x:Name="ReviewCanvas">
+            <StackPanel x:Name="ReviewControls" Visibility="Collapsed" Background="#101923">
+                <TextBlock x:Name="MarginLabel" Foreground="Gold" FontSize="18" HorizontalAlignment="Center"/>
+                <StackPanel x:Name="MarginControls" Orientation="Horizontal" HorizontalAlignment="Center">
+                    <Button Content="−10 mm" Padding="12,6" Margin="4" Click="DecreaseMargin_Click"/>
+                    <Button Content="+10 mm" Padding="12,6" Margin="4" Click="IncreaseMargin_Click"/>
+                </StackPanel>
+                <Button x:Name="ContinueButton" Content="Tovább" Padding="16,8" Margin="4" Click="Continue_Click"/>
+            </StackPanel>
+        </Canvas>
     </Grid>
 </Window>

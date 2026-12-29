@@ -108,6 +108,43 @@ public sealed class LidarSonarView : FrameworkElement
             }
         }
 
+        foreach(var layer in _layers)
+        {
+            if(layer.GeometricBackground is not { } geometry) continue;
+            Point At(double x,double y)
+            {
+                var p=layer.PhysicalTransform?.Invoke(x,y)??(x,y);
+                return new Point(center.X+p.Item1*scale,center.Y+p.Item2*scale);
+            }
+            var segmentPen=FrozenPen(InterpolatedBackground,1.3);
+            var marginPen=FrozenPen(Brushes.Gold,1.6);
+            foreach(var segment in geometry.Segments)
+            {
+                var (ax,ay)=segment.A.XY;var (bx,by)=segment.B.XY;
+                dc.DrawLine(segmentPen,At(ax,ay),At(bx,by));
+                if(!layer.ThresholdActive || layer.ThresholdMargin<=0) continue;
+                double dx=bx-ax,dy=by-ay,length=Math.Sqrt(dx*dx+dy*dy);
+                if(length<=0) continue;
+                double nx=-dy/length,ny=dx/length;
+                // A látható térrész irányába mutató egységnormális, nem radiális levonás.
+                if(nx*ax+ny*ay>0) {nx=-nx;ny=-ny;}
+                double m=layer.ThresholdMargin;
+                dc.DrawLine(marginPen,At(ax+nx*m,ay+ny*m),At(bx+nx*m,by+ny*m));
+            }
+            foreach(var p in geometry.Samples)
+            {
+                var (x,y)=p.XY;dc.DrawEllipse(Brushes.White,null,At(x,y),1.2,1.2);
+            }
+            for(int i=0;i<geometry.Open.Length;i++)
+                if(geometry.Open[i])
+                {
+                    var (sin,cos)=Math.SinCos(i*.1*Math.PI/180);
+                    dc.DrawEllipse(OpenBackground,null,At(1500*cos,1500*sin),1,1);
+                }
+            if(layer.ThresholdActive && layer.ThresholdMinimum>0)
+                DrawPolarCurve(dc,Enumerable.Repeat<float?>(layer.ThresholdMinimum,360).ToArray(),0,center,scale,marginPen,layer.PhysicalTransform);
+        }
+
         // Show the actual calibrated picture footprint around the sensor, in millimetres.
         foreach (var layer in _layers)
         {
@@ -170,6 +207,16 @@ public sealed class LidarSonarView : FrameworkElement
                 legendY+=17;
             }
         }
+        foreach(var layer in _layers.Where(l=>l.GeometricBackground is not null))
+        {
+            var g=layer.GeometricBackground!;
+            DrawText(dc,$"Mért: {g.Samples.Length} pont (fehér)",new Point(5,legendY),Brushes.White);legendY+=17;
+            DrawText(dc,$"Összekötés: {g.Segments.Length} (narancs)",new Point(5,legendY),InterpolatedBackground);legendY+=17;
+            DrawText(dc,$"Belső margin: {layer.ThresholdMargin} mm (sárga)",new Point(5,legendY),Brushes.Gold);legendY+=17;
+            DrawText(dc,"Nyitott: cián · ismeretlen: nincs görbe",new Point(5,legendY),OpenBackground);legendY+=17;
+        }
+        if(_layers.LastOrDefault(l=>l.ShowPoints) is { } last)
+            DrawText(dc,$"{last.Name}: {last.Previous.Length} pont / fordulat",new Point(5,Math.Max(legendY,height-20)),FrozenBrush(last.Color.R,last.Color.G,last.Color.B));
         dc.Pop();
         if (projections.Length!=0)
             DrawProjectionLayers(dc,projections,new Rect(width,0,fullWidth-width,height));

@@ -327,7 +327,7 @@ public partial class LidarWindow : Window
             force=true;
         }
         // A Setup alatt a kézzel módosított háttérgörbe új mérés nélkül is frissül.
-        if (_editingFilter && chain.Any(f => f is LidarThresholdFilter)) force=true;
+        if (_editingFilter && chain.Any(f => f is LidarThresholdFilter or LidarGeometricThresholdFilter)) force=true;
         long total, filteredTotal;
         lock (_pointGate)
         {
@@ -358,7 +358,7 @@ public partial class LidarWindow : Window
         {
             Sonar.Update(previous, current, layers, ZoomSlider.Value, PanXSlider.Value, PanYSlider.Value,
                 ShowPointReceived.IsChecked == true);
-            SonarInfo.Text=$"Szonár: {layers.Count(l=>l.ShowPoints)} szűrőréteg · {layers.Count(l=>l.WindowBounds.HasValue)} határkeret · {layers.Count(l=>l.ThresholdDistances is not null)} háttérgörbe · Végső találatok: {filteredTotal:N0}";
+            SonarInfo.Text=$"Szonár: {layers.Count(l=>l.ShowPoints)} szűrőréteg · {layers.Count(l=>l.WindowBounds.HasValue)} határkeret · {layers.Count(l=>l.ThresholdDistances is not null || l.GeometricBackground is not null)} háttérgörbe · Végső találatok: {filteredTotal:N0}";
         }
         ZoomText.Text = $"{ZoomSlider.Value:0.0}×";
         PanXText.Text = $"{PanXSlider.Value:0} mm";
@@ -376,12 +376,16 @@ public partial class LidarWindow : Window
     /// <summary>Csak a látható szűrők ponttömbjét másoljuk ki; a Window határa önálló réteg.
     /// A hívó tartja a pontpuffer zárolását.</summary>
     private List<LidarSonarLayer> CaptureSonarLayers(ILidarPointFilter[] chain)
+        => BuildSonarLayers(chain,i=>_filterSweeps.Read(chain,i));
+
+    internal static List<LidarSonarLayer> BuildSonarLayers(ILidarPointFilter[] chain,
+        Func<int,(LidarPoint[] Previous,LidarPoint[] Current)> read,bool showLast=false)
     {
         var result=new List<LidarSonarLayer>();
         for (int i=0; i<chain.Length; i++)
         {
             if (chain[i] is not LidarConfiguredFilter filter) continue;
-            bool show=LidarSonarPresentation.IsVisible(filter,i,chain.Length);
+            bool show=showLast ? i==chain.Length-1 || filter.ShowSonarPoints==true : LidarSonarPresentation.IsVisible(filter,i,chain.Length);
             Rect? bounds=null;
             if (filter is LidarWindowFilter { ShowSonarBounds:true } window)
                 window.Edit(()=>bounds=new Rect(window.MinimumX,window.MinimumY,
@@ -397,12 +401,15 @@ public partial class LidarWindow : Window
                     thresholdOpen=threshold.GetOpenAnglesPreview();
                     margin=threshold.Margin; minimum=threshold.MinimumDistanceMm; active=threshold.Status==LidarThresholdStatus.Active;
                 });
+            GeometricBackgroundView? geometric=null;
+            if(filter is LidarGeometricThresholdFilter { ShowSonarBounds:true } g)
+                g.Edit(()=>{geometric=g.GetGeometry();margin=g.Margin;minimum=g.MinimumDistanceMm;active=g.Status==LidarThresholdStatus.Active;});
             Size? projection=null;
             Point[]? targets=null, outline=null;
             // Background is stored in raw polar coordinates. Use the same preceding geometric
             // transforms as the stage's points, without invoking any learning/rejecting filters.
             Func<double,double,(double X,double Y)>? physicalTransform=null;
-            if (thresholdDistances is not null || filter is LidarCalibrationFilter)
+            if (thresholdDistances is not null || geometric is not null || filter is LidarCalibrationFilter)
             {
                 var transforms=chain.Take(i).Where(f=>f is LidarOrientationFilter
                     or LidarConverterFilter { Status:LidarConverterStatus.Active }).ToArray();
@@ -444,9 +451,9 @@ public partial class LidarWindow : Window
                     else show=false; // Kikapcsolt szűrő nem saját leképezés.
                 });
             }
-            if (!show && bounds is null && thresholdDistances is null) continue;
-            (LidarPoint[] prev,LidarPoint[] curr)=show ? _filterSweeps.Read(chain,i) : ([],[]);
-            result.Add(new LidarSonarLayer($"{i+1}. {filter.Name}",SonarColorOf(filter),show,prev,curr,bounds,thresholdDistances,margin,minimum,active,projection,targets,physicalTransform,outline,thresholdInterpolated,thresholdOpen));
+            if (!show && bounds is null && thresholdDistances is null && geometric is null) continue;
+            (LidarPoint[] prev,LidarPoint[] curr)=show ? read(i) : ([],[]);
+            result.Add(new LidarSonarLayer($"{i+1}. {filter.Name}",SonarColorOf(filter),show,prev,curr,bounds,thresholdDistances,margin,minimum,active,projection,targets,physicalTransform,outline,thresholdInterpolated,thresholdOpen,geometric));
         }
         return result;
     }
@@ -689,7 +696,7 @@ public partial class LidarWindow : Window
         LidarConfiguredFilter? filter = FilterTypePicker.SelectedIndex switch
         {
             0 => new LidarQualityFilter(), 1 => _hostOwned ? new LidarThresholdFilter { LearningMode=LidarThresholdLearningMode.LowerPercentile, UseObservedCoverage=true, Margin=44, MinimumDistanceMm=15, ShowSonarBounds=true } : new LidarThresholdFilter(), 2 => new LidarOrientationFilter(),
-            3 => new LidarConverterFilter(), 4 => new LidarCutCountFilter(), 5 => new LidarWindowFilter(), 6 => new LidarCalibrationFilter(), _ => null
+            3 => new LidarConverterFilter(), 4 => new LidarCutCountFilter(), 5 => new LidarWindowFilter(), 6 => new LidarCalibrationFilter(), 7 => new LidarGeometricThresholdFilter(), _ => null
         };
         if (filter is null) return;
         ChangeFilters(() =>
@@ -804,6 +811,14 @@ public partial class LidarWindow : Window
                 limits.Unchecked+=(_,_)=> { threshold.Edit(()=>threshold.ShowSonarBounds=false); RenderTick(force:true); };
                 sonarOptions.Children.Add(limits);
             }
+            if(filter is LidarGeometricThresholdFilter geometric)
+            {
+                var limits=new Wpf.CheckBox { Content="Geometriai határ", IsChecked=geometric.ShowSonarBounds,
+                    VerticalAlignment=VerticalAlignment.Center };
+                limits.Checked+=(_,_)=>{geometric.Edit(()=>geometric.ShowSonarBounds=true);RenderTick(force:true);};
+                limits.Unchecked+=(_,_)=>{geometric.Edit(()=>geometric.ShowSonarBounds=false);RenderTick(force:true);};
+                sonarOptions.Children.Add(limits);
+            }
             if (filter is LidarWindowFilter window)
             {
                 var limits=new Wpf.CheckBox { Content="Határkeret", IsChecked=window.ShowSonarBounds,
@@ -872,7 +887,7 @@ public partial class LidarWindow : Window
                 session.Commit(calibration);
                 return true;
             }
-            bool learningPreview = draft is LidarThresholdFilter or LidarConverterFilter;
+            bool learningPreview = draft is LidarThresholdFilter or LidarGeometricThresholdFilter or LidarConverterFilter;
             if (learningPreview && !_controller.PointFilters.ReplaceFilter(filter,draft)) return false;
             bool accepted=false;
             try

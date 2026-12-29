@@ -312,3 +312,246 @@ public sealed class LidarThresholdFilter : LidarConfiguredFilter
         return $"{Status} · {LearningMode} · {measured} mért, {interpolated} pótolt, {open} nyitott, {unknown} ismeretlen · Margin {Margin} mm · Minimum {MinimumDistanceMm:0.##} mm";
     }
 }
+
+/// <summary>Valódi mérési szög és távolság, nem egész fokra kerekített háttérérték.</summary>
+public readonly record struct GeometricBackgroundSample(float Angle, float Distance)
+{
+    internal (double X,double Y) XY
+    {
+        get { var (s,c)=Math.SinCos(Angle*Math.PI/180); return (Distance*c,Distance*s); }
+    }
+}
+internal readonly record struct GeometricBackgroundSegment(GeometricBackgroundSample A, GeometricBackgroundSample B);
+internal sealed record GeometricBackgroundView(GeometricBackgroundSample[] Samples, GeometricBackgroundSegment[] Segments, bool[] Open);
+
+/// <summary>Geometriai háttérszűrő: a sugár csak a látható térrész azonosítására szolgál,
+/// a Margin az XY háttérkontúrtól vett euklideszi távolság milliméterben.</summary>
+public sealed class LidarGeometricThresholdFilter : LidarConfiguredFilter
+{
+    private const int Bins=3600; // 0,1° csak a gyűjtés korlátja, a tényleges szög megmarad
+    private const double MaxAngleGap=2.5, MaxSegmentLength=1000;
+    private readonly List<GeometricBackgroundSample>?[] _learning=new List<GeometricBackgroundSample>?[Bins];
+    private readonly int[] _noReturn=new int[Bins];
+    private GeometricBackgroundSample[] _samples=[];
+    private bool[] _open=new bool[Bins];
+    private GeometricBackgroundView? _geometry, _preview;
+    private long _previewAt;
+    private Segment[] _segments=[];
+    private (double X,double Y)[] _isolated=[];
+    private Segment[][] _raySegments=[];
+    private GeometricBackgroundSample?[] _sampleBins=[];
+    private Dictionary<(int X,int Y),Segment[]> _spatial=[];
+    private const double CellSize=250;
+    private static int Cell(double value)=>(int)Math.Floor(value/CellSize);
+    private readonly record struct Segment(double X,double Y,double DX,double DY,double LengthSquared)
+    {
+        public double DistanceSquared(double x,double y)
+        {
+            double t=Math.Clamp(((x-X)*DX+(y-Y)*DY)/LengthSquared,0,1);
+            double a=x-X-t*DX,b=y-Y-t*DY;
+            return a*a+b*b;
+        }
+        public double RayDistance(double ux,double uy)
+        {
+            double cross=ux*DY-uy*DX;
+            if(Math.Abs(cross)<1e-9) return double.PositiveInfinity;
+            double t=(X*uy-Y*ux)/cross;
+            if(t< -1e-7 || t>1+1e-7) return double.PositiveInfinity;
+            double r=(X*DY-Y*DX)/cross;
+            return r>0?r:double.PositiveInfinity;
+        }
+    }
+
+    public override string Name => "Threshold (geometriai)";
+    public bool ShowSonarBounds { get; set; }=true;
+    public int Margin { get; set; }=50;
+    public float MinimumDistanceMm { get; set; }=0;
+    [System.Text.Json.Serialization.JsonInclude]
+    public LidarThresholdStatus Status { get; private set; }
+    public GeometricBackgroundSample[] Samples { get=>_samples; set { _samples=value??[]; _geometry=null; } }
+    public bool[] OpenBins { get=>_open; set { _open=value??new bool[Bins]; _geometry=null; } }
+    private static float Normalize(float a)=>(a%360+360)%360;
+    private static int Bin(float a)=>Math.Min(Bins-1,(int)(Normalize(a)*10));
+    private static double Gap(float a,float b)=>(b-a+360)%360;
+    private static int DegreesCount(IEnumerable<int> bins)=>bins.Select(i=>i/10).Distinct().Count();
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int MeasuredAngleCount { get { lock(FilterGate) return DegreesCount(_samples.Select(s=>Bin(s.Angle))); } }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int CoveredAngleCount { get { lock(FilterGate) return DegreesCount(_samples.Select(s=>Bin(s.Angle)).Concat(Enumerable.Range(0,Bins).Where(i=>_open[i]))); } }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int LearningAngleCount { get { lock(FilterGate) return Status==LidarThresholdStatus.Collect
+        ? DegreesCount(Enumerable.Range(0,Bins).Where(i=>_learning[i] is {Count:>0} || _noReturn[i]>=3)) : CoveredAngleCount; } }
+
+    public void RestartLearning()=>Edit(()=>{SetStatus(LidarThresholdStatus.Empty);SetStatus(LidarThresholdStatus.Collect);});
+    public void SetStatus(LidarThresholdStatus status)=>Edit(()=>
+    {
+        if(!Enum.IsDefined(status)) throw new ArgumentException("Érvénytelen állapot.");
+        if(status==LidarThresholdStatus.Empty || (status==LidarThresholdStatus.Collect && Status!=status))
+        {
+            _samples=[]; _open=new bool[Bins]; Array.Clear(_learning); Array.Clear(_noReturn); _geometry=null;
+        }
+        else if(Status==LidarThresholdStatus.Collect && status!=Status)
+        {
+            _samples=LearnedSamples();
+            _open=Enumerable.Range(0,Bins).Select(i=>_learning[i] is null && _noReturn[i]>=3).ToArray();
+            Array.Clear(_learning); Array.Clear(_noReturn); _geometry=null;
+        }
+        _preview=null;
+        if(status==LidarThresholdStatus.Active && CoveredAngleCount==0)
+            throw new InvalidOperationException("Nincs megfigyelt háttér vagy nyitott irány.");
+        Status=status;
+        if(status==LidarThresholdStatus.Active) EnsureGeometry();
+    });
+
+    private GeometricBackgroundSample[] LearnedSamples()=>_learning.Where(x=>x is {Count:>0}).Select(x=>
+    {
+        // A tényleges mintát választjuk, nem átlagolt szöget vagy sugarat.
+        var sorted=x!.OrderBy(s=>s.Distance).ToArray();
+        return sorted[sorted.Length/2];
+    }).OrderBy(p=>p.Angle).ToArray();
+
+    private static GeometricBackgroundView BuildView(GeometricBackgroundSample[] samples,bool[] open)
+    {
+        var segments=new List<GeometricBackgroundSegment>();
+        for(int i=0;i<samples.Length && samples.Length>1;i++)
+        {
+            var a=samples[i];var b=samples[(i+1)%samples.Length];
+            double gap=Gap(a.Angle,b.Angle);
+            if(gap<=0 || gap>MaxAngleGap) continue;
+            int k=(Bin(a.Angle)+1)%Bins, end=Bin(b.Angle);
+            bool crossesOpen=false;
+            for(;k!=end && k!=Bin(a.Angle);k=(k+1)%Bins)
+                if(open[k]) {crossesOpen=true;break;}
+            if(crossesOpen) continue;
+            var (ax,ay)=a.XY;var (bx,by)=b.XY;
+            double dx=bx-ax,dy=by-ay,d2=dx*dx+dy*dy;
+            if(d2<=1e-8) continue;
+            bool supported=d2<=MaxSegmentLength*MaxSegmentLength;
+            // Súroló irányban néhány tized fokhoz akár méteres falszakasz
+            // tartozhat. Hosszabb hidat csak kétoldali, közel kollineáris
+            // tényleges támaszmérés esetén engedünk, nyitott résen soha.
+            if(!supported && gap<=1 && d2<=6000d*6000 && samples.Length>=4)
+            {
+                var before=samples[(i+samples.Length-1)%samples.Length];
+                var after=samples[(i+2)%samples.Length];
+                double length=Math.Sqrt(d2);
+                bool Supports(GeometricBackgroundSample p,double ex,double ey)
+                {
+                    var (px,py)=p.XY;
+                    double vx=px-ex,vy=py-ey;
+                    double along=(vx*dx+vy*dy)/length;
+                    return Math.Abs(along)>=50 && Math.Abs(vx*dy-vy*dx)/length<=30;
+                }
+                supported=Gap(before.Angle,a.Angle)<=MaxAngleGap && Gap(b.Angle,after.Angle)<=MaxAngleGap
+                    && Supports(before,ax,ay) && Supports(after,bx,by);
+            }
+            if(supported) segments.Add(new(a,b));
+        }
+        return new(samples,segments.ToArray(),open);
+    }
+
+    private void EnsureGeometry()
+    {
+        if(_geometry is not null) return;
+        _geometry=BuildView(_samples,_open);
+        _sampleBins=new GeometricBackgroundSample?[Bins];
+        foreach(var sample in _samples) _sampleBins[Bin(sample.Angle)]=sample;
+        var connected=new HashSet<GeometricBackgroundSample>();
+        var rays=new List<Segment>?[Bins];
+        var spatial=new Dictionary<(int,int),List<Segment>>();
+        _segments=_geometry.Segments.Select(s=>
+        {
+            var (x,y)=s.A.XY;var (bx,by)=s.B.XY;
+            double dx=bx-x,dy=by-y;
+            var segment=new Segment(x,y,dx,dy,dx*dx+dy*dy);
+            connected.Add(s.A);connected.Add(s.B);
+            int k=Bin(s.A.Angle), end=Bin(s.B.Angle);
+            for(int n=0;n<Bins;n++,k=(k+1)%Bins)
+            {
+                (rays[k]??=new()).Add(segment);
+                if(k==end) break;
+            }
+            for(int ix=Cell(Math.Min(x,bx));ix<=Cell(Math.Max(x,bx));ix++)
+                for(int iy=Cell(Math.Min(y,by));iy<=Cell(Math.Max(y,by));iy++)
+                {
+                    if(!spatial.TryGetValue((ix,iy),out var list)) spatial[(ix,iy)]=list=new();
+                    list.Add(segment);
+                }
+            return segment;
+        }).ToArray();
+        _raySegments=rays.Select(list=>list?.ToArray()??[]).ToArray();
+        _spatial=spatial.ToDictionary(p=>p.Key,p=>p.Value.ToArray());
+        _isolated=_samples.Where(s=>!connected.Contains(s)).Select(s=>s.XY).ToArray();
+    }
+
+    internal GeometricBackgroundView GetGeometry()
+    {
+        lock(FilterGate)
+        {
+            if(Status!=LidarThresholdStatus.Collect) {EnsureGeometry();return _geometry!;}
+            if(_preview is null || System.Diagnostics.Stopwatch.GetElapsedTime(_previewAt).TotalMilliseconds>=500)
+            {
+                _preview=BuildView(LearnedSamples(),Enumerable.Range(0,Bins).Select(i=>_learning[i] is null && _noReturn[i]>=3).ToArray());
+                _previewAt=System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+            return _preview;
+        }
+    }
+    protected override bool Process(ref LidarPoint point)
+    {
+        if(!float.IsFinite(point.AngleDegrees)||!float.IsFinite(point.DistanceMillimeters)||point.DistanceMillimeters<0||point.DistanceMillimeters>100000) return false;
+        int bin=Bin(point.AngleDegrees);
+        float angle=Normalize(point.AngleDegrees);
+        if(Status==LidarThresholdStatus.Collect)
+        {
+            if(point.DistanceMillimeters>0)
+            {
+                var list=_learning[bin]??=new();
+                if(list.Count<128) list.Add(new(angle,point.DistanceMillimeters));
+            }
+            else if(_noReturn[bin]<3) _noReturn[bin]++;
+            return point.DistanceMillimeters>0;
+        }
+        if(Status!=LidarThresholdStatus.Active) return true;
+        if(point.DistanceMillimeters<=0 || point.DistanceMillimeters<MinimumDistanceMm) return false;
+        EnsureGeometry();
+        var (sin,cos)=Math.SinCos(angle*Math.PI/180);
+        double x=point.DistanceMillimeters*cos,y=point.DistanceMillimeters*sin;
+        double nearest=double.PositiveInfinity;
+        // A háttér mögötti pontokat a sugár metszése zárja ki; a Margin nem sugárkülönbség.
+        foreach(var s in _raySegments[bin])
+            nearest=Math.Min(nearest,s.RayDistance(cos,sin));
+        // Egy elszigetelt mért pont csak a saját 0,1°-os megfigyelt rekeszében
+        // adhat határt. Ismeretlen irányokba nem terjesztjük ki.
+        if(!double.IsFinite(nearest) && _sampleBins[bin] is { } sample) nearest=sample.Distance;
+        if(double.IsFinite(nearest) ? point.DistanceMillimeters>=nearest : !_open[bin]) return false;
+        if(Margin<=0) return true;
+        double clearance=(double)Margin*Margin;
+        // Csak a keresési négyzet térindexcelláiban szereplő szakaszokat vizsgáljuk.
+        if(Margin<=1000)
+        {
+            for(int ix=Cell(x-Margin);ix<=Cell(x+Margin);ix++)
+                for(int iy=Cell(y-Margin);iy<=Cell(y+Margin);iy++)
+                    if(_spatial.TryGetValue((ix,iy),out var nearby))
+                        foreach(var s in nearby) if(s.DistanceSquared(x,y)<=clearance) return false;
+        }
+        else
+            foreach(var s in _segments) if(s.DistanceSquared(x,y)<=clearance) return false;
+        foreach(var (px,py) in _isolated)
+        {
+            double dx=x-px,dy=y-py;
+            if(dx*dx+dy*dy<=clearance) return false;
+        }
+        return true;
+    }
+
+    public override void Validate()
+    {
+        if(!Enum.IsDefined(Status)||Margin<0||Margin>12000||!float.IsFinite(MinimumDistanceMm)||MinimumDistanceMm<0
+            ||_open.Length!=Bins || _samples.Length>Bins || _samples.Any(s=>!float.IsFinite(s.Angle)||s.Angle<0||s.Angle>=360||!float.IsFinite(s.Distance)||s.Distance<=0||s.Distance>100000) || _samples.Select(s=>Bin(s.Angle)).Distinct().Count()!=_samples.Length)
+            throw new ArgumentException("Érvénytelen geometriai Threshold adatok.");
+        _samples=_samples.OrderBy(s=>s.Angle).ToArray();_geometry=null;
+        if(Status==LidarThresholdStatus.Active && CoveredAngleCount==0) throw new ArgumentException("Üres aktív háttér.");
+    }
+    protected override string Describe()=> $"{Status} · {LearningAngleCount}/360° · Margin {Margin} mm (XY) · minimum {MinimumDistanceMm:0} mm";
+}

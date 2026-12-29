@@ -133,6 +133,8 @@ public sealed class LidarPointFilterPipeline
             var copy=configured.Snapshot();
             switch (copy)
             {
+                case LidarGeometricThresholdFilter g when !keepFreshBackground:
+                    g.SetStatus(LidarThresholdStatus.Empty); break;
                 case LidarThresholdFilter t when !keepFreshBackground:
                     t.SetStatus(LidarThresholdStatus.Empty); break;
                 case LidarConverterFilter c:

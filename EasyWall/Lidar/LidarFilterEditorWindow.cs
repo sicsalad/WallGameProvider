@@ -43,6 +43,7 @@ public sealed class LidarFilterEditorWindow : Window
         {
             case LidarQualityFilter q: BuildQuality(q); break;
             case LidarThresholdFilter t: BuildThreshold(t); break;
+            case LidarGeometricThresholdFilter g: BuildGeometricThreshold(g); break;
             case LidarOrientationFilter o: BuildOrientation(o); break;
             case LidarConverterFilter c: BuildConverter(c); break;
             case LidarCutCountFilter k: BuildCutCount(k); break;
@@ -184,6 +185,24 @@ public sealed class LidarFilterEditorWindow : Window
             if (a > b) throw new ArgumentException("A minimum nem lehet nagyobb a maximumnál.");
             f.Minimum = a; f.Maximum = b;
         };
+    }
+
+    private void BuildGeometricThreshold(LidarGeometricThresholdFilter f)
+    {
+        Note("Geometriai háttér: valódi XY pontok és rövid összekötő szakaszok. Margin: a kontúrtól vett merőleges / legrövidebb távolság mm-ben. Minimum: külön LiDAR körüli holtsáv (0 = kikapcsolva).");
+        var bounds=new Wpf.CheckBox {Content="Geometriai határ a szonáron",IsChecked=f.ShowSonarBounds};
+        _fields.Children.Add(bounds);
+        bounds.Checked+=(_,_)=>f.Edit(()=>f.ShowSonarBounds=true);
+        bounds.Unchecked+=(_,_)=>f.Edit(()=>f.ShowSonarBounds=false);
+        var margin=Number("Margin (mm)",f.Margin);
+        var minimum=Number("Minimum (mm)",f.MinimumDistanceMm);
+        _apply=()=>{f.Margin=Int(margin,"Margin",0,12000);f.MinimumDistanceMm=(float)Read(minimum,"Minimum",0,12000);};
+        var status=Status(f.Status,f.SetStatus);
+        var restart=new Wpf.Button{Content="Újratanulás – törlés + Collect",Padding=new Thickness(6),Margin=new Thickness(0,8,0,4)};
+        restart.Click+=(_,_)=>{try { if(!TryApply()) return; f.RestartLearning();status.SelectedItem=LidarThresholdStatus.Collect;RefreshLive(); }
+            catch(Exception ex){_error.Text=ex.Message;}};
+        _fields.Children.Add(restart);
+        Note("Fehér: mért pont. Narancs: összekötő szakasz. Sárga: belső margin. Cián: igazolt nyitott irány. Ismeretlen irányban nincs kitalált háttér.");
     }
 
     private void BuildThreshold(LidarThresholdFilter f)

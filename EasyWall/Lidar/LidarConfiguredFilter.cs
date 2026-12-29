@@ -8,6 +8,7 @@ namespace EasyWall.Lidar;
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(LidarQualityFilter), "quality")]
 [JsonDerivedType(typeof(LidarThresholdFilter), "threshold")]
+[JsonDerivedType(typeof(LidarGeometricThresholdFilter), "geometricThreshold")]
 [JsonDerivedType(typeof(LidarOrientationFilter), "orientation")]
 [JsonDerivedType(typeof(LidarConverterFilter), "converter")]
 [JsonDerivedType(typeof(LidarCutCountFilter), "cutCount")]

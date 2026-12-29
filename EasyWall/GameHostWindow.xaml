@@ -72,6 +72,11 @@
 <StackPanel x:Name="CalibrationWizardPanel" Visibility="Collapsed" Margin="4,4">
 <TextBlock x:Name="CalibrationStatus" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource EasyWall.Accent}"/>
 <TextBlock x:Name="CalibrationResultsText" TextWrapping="Wrap" FontFamily="Consolas" Margin="0,3"/>
+<WrapPanel x:Name="CalibrationMarginPanel" Visibility="Collapsed">
+    <TextBlock x:Name="CalibrationMarginText" VerticalAlignment="Center" Margin="4"/>
+    <Button Content="−10 mm" Click="CalibrationMarginDecrease_Click" Style="{StaticResource CompactButton}"/>
+    <Button Content="+10 mm" Click="CalibrationMarginIncrease_Click" Style="{StaticResource CompactButton}"/>
+</WrapPanel>
 <WrapPanel>
 <Button x:Name="PauseCalibrationButton" Content="⏸ Szünet" Click="PauseCalibration_Click" Style="{StaticResource CompactButton}" ToolTip="Szünetelteti a varázslót; a LiDAR tovább mér, a szűrők szerkeszthetők."/>
 <Button x:Name="RetryCalibrationButton" Content="Újra" Click="RetryCalibration_Click" Style="{StaticResource CompactButton}"/>

@@ -11,6 +11,21 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
     private readonly LidarInfo _device;
     private readonly object _gate = new();
     private readonly Queue<LidarPoint> _points = new();
+    private readonly LidarFilterSweepBuffer _sonarSweeps=new(8192);
+    private readonly List<LidarPoint> _sonarCurrent=[];
+    private LidarPoint[] _sonarPrevious=[];
+    internal (LidarPoint[] Previous,LidarPoint[] Current,List<LidarSonarLayer> Layers) CaptureCalibrationSonar()
+    {
+        var chain=_controller.PointFilters.CurrentSnapshot;
+        LidarPoint[] previous,current;
+        (LidarPoint[] Previous,LidarPoint[] Current)[] stages;
+        lock(_gate)
+        {
+            previous=_sonarPrevious;current=_sonarCurrent.ToArray();
+            stages=Enumerable.Range(0,chain.Length).Select(i=>_sonarSweeps.Read(chain,i)).ToArray();
+        }
+        return (previous,current,LidarWindow.BuildSonarLayers(chain,i=>stages[i],showLast:true));
+    }
     private readonly ILidarPointFilter[] _previousFilters;
     private volatile bool _disposed;
     private volatile bool _calibrationSampling;
@@ -31,6 +46,8 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
         controller.FilteredPointReceived += OnFilteredPoint;
     }
 
+    private LidarGeometricThresholdFilter? FirstGeometric => GeometricThresholds.FirstOrDefault();
+    private LidarGeometricThresholdFilter[] GeometricThresholds => _controller.PointFilters.CurrentSnapshot.OfType<LidarGeometricThresholdFilter>().ToArray();
     private LidarThresholdFilter? FirstThreshold => _controller.PointFilters.Filters.OfType<LidarThresholdFilter>().FirstOrDefault();
     private LidarOrientationFilter? FirstOrientation => _controller.PointFilters.Filters.OfType<LidarOrientationFilter>().FirstOrDefault();
     private LidarWindowFilter? FirstWindow => _controller.PointFilters.Filters.OfType<LidarWindowFilter>().FirstOrDefault();
@@ -47,13 +64,14 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
         {
             foreach (var filter in _controller.PointFilters.CurrentSnapshot)
                 if (filter is LidarThresholdFilter { Status: LidarThresholdStatus.Collect }
+                    || filter is LidarGeometricThresholdFilter { Status: LidarThresholdStatus.Collect }
                     || filter is LidarConverterFilter { Status: LidarConverterStatus.GetX1 or LidarConverterStatus.GetX2 or LidarConverterStatus.GetY1 or LidarConverterStatus.GetY2 })
                     return true;
             return false;
         }
     }
     public bool CanPublishHits => !_disposed && !IsLearning;
-    public bool HasThreshold => FirstThreshold is not null;
+    public bool HasThreshold => FirstGeometric is not null || FirstThreshold is not null;
     /// <summary>A lánc utolsó bekapcsolt kalibrációja adja a végső vászonkoordinátát.</summary>
     public LidarCalibrationFilter? ActiveCalibration => _controller.PointFilters.CurrentSnapshot.OfType<LidarCalibrationFilter>().LastOrDefault(f=>f.Enabled);
     public bool HasCalibrationFilter => _controller.PointFilters.CurrentSnapshot.Any(f=>f is LidarCalibrationFilter);
@@ -86,7 +104,7 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
 
     /// <summary>Az új kézi kalibráció egységes fizikai lánca. A régi profilról
     /// a host tranzakciós mentést készít; a tanult háttér nyers szögindexű.</summary>
-    public void PrepareManualCalibration(LidarOrientationFilter placement,bool useQuality,bool useWindow)
+    public ILidarPointFilter[] PrepareManualCalibration(LidarOrientationFilter placement,bool useQuality,bool useWindow)
     {
         var chain=_controller.PointFilters.CurrentSnapshot;
         var next=new List<ILidarPointFilter>();
@@ -98,12 +116,9 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
             placement.ShowSonarPoints=oldOrientation.ShowSonarPoints;
         }
         next.Add(placement);
-        var threshold=(LidarThresholdFilter?)chain.OfType<LidarThresholdFilter>().FirstOrDefault()?.Snapshot()
-            ?? new LidarThresholdFilter { LearningMode=LidarThresholdLearningMode.Median, Margin=44, MinimumDistanceMm=15, ShowSonarBounds=true };
+        var threshold=(LidarGeometricThresholdFilter?)chain.OfType<LidarGeometricThresholdFilter>().FirstOrDefault()?.Snapshot()
+            ?? new LidarGeometricThresholdFilter { Margin=50, MinimumDistanceMm=0, ShowSonarBounds=true };
         threshold.SetStatus(LidarThresholdStatus.Empty);
-        if (!threshold.UseObservedCoverage && threshold.LearningMode==LidarThresholdLearningMode.Median)
-            threshold.LearningMode=LidarThresholdLearningMode.LowerPercentile;
-        threshold.UseObservedCoverage=true;
         threshold.ShowSonarBounds=true;
         next.Add(threshold);
         if (useWindow)
@@ -118,7 +133,7 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
             ?? new LidarCalibrationFilter();
         calibration.Enabled=false; calibration.Points=[];
         next.Add(calibration);
-        _controller.PointFilters.SetFilters(next);
+        return next.ToArray();
     }
 
     public bool IsOrientationAligned(IReadOnlyList<CalibrationMeasurement> points)
@@ -187,20 +202,22 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
 
     public bool HasActiveBackground
     {
-        get { var filters = Thresholds; return filters.Length > 0 && filters.All(f => f.Status == LidarThresholdStatus.Active && f.CoveredAngleCount > 0); }
+        get { var legacy=Thresholds; var geometric=GeometricThresholds;
+            return legacy.Length+geometric.Length>0 && legacy.All(f=>f.Status==LidarThresholdStatus.Active && f.CoveredAngleCount>0)
+                && geometric.All(f=>f.Status==LidarThresholdStatus.Active && f.CoveredAngleCount>0); }
     }
-    public int MeasuredAngleCount { get { var filters=Thresholds; return filters.Length == 0 ? 0 : filters.Min(f=>f.MeasuredAngleCount); } }
-    public int CoveredAngleCount { get { var filters=Thresholds; return filters.Length==0?0:filters.Min(f=>f.CoveredAngleCount); } }
-    public int LearningAngleCount { get { var filters=Thresholds; return filters.Length == 0 ? 0 : filters.Min(f=>f.LearningAngleCount); } }
+    public int MeasuredAngleCount => FirstGeometric?.MeasuredAngleCount ?? FirstThreshold?.MeasuredAngleCount ?? 0;
+    public int CoveredAngleCount => FirstGeometric?.CoveredAngleCount ?? FirstThreshold?.CoveredAngleCount ?? 0;
+    public int LearningAngleCount => FirstGeometric?.LearningAngleCount ?? FirstThreshold?.LearningAngleCount ?? 0;
     public float MinimumDistanceMm
     {
-        get => FirstThreshold?.MinimumDistanceMm ?? 0;
-        set { if (FirstThreshold is { } filter) filter.Edit(() => filter.MinimumDistanceMm=value); }
+        get => FirstGeometric?.MinimumDistanceMm ?? FirstThreshold?.MinimumDistanceMm ?? 0;
+        set { if(FirstGeometric is { } g) g.Edit(()=>g.MinimumDistanceMm=value); else if(FirstThreshold is { } f) f.Edit(()=>f.MinimumDistanceMm=value); }
     }
     public float DeviationThresholdMm
     {
-        get => FirstThreshold?.Margin ?? 0;
-        set { if (FirstThreshold is { } filter) filter.Edit(() => filter.Margin=(int)Math.Round(value)); }
+        get => FirstGeometric?.Margin ?? FirstThreshold?.Margin ?? 0;
+        set { if(FirstGeometric is { } g) g.Edit(()=>g.Margin=(int)Math.Clamp(Math.Round(value),0,12000)); else if(FirstThreshold is { } f) f.Edit(()=>f.Margin=(int)Math.Round(value)); }
     }
 
     private async Task Execute(LidarCommand command, IReadOnlyDictionary<LidarCommandArgument, string>? args = null)
@@ -220,6 +237,7 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
     /// Ha a felhasználó eltávolította őket, nem hozunk létre új rejtett szűrőt.</summary>
     public void StartLearning(bool useObservedCoverage=false)
     {
+        foreach(var geometric in GeometricThresholds) geometric.RestartLearning();
         foreach (var threshold in Thresholds)
             threshold.Edit(()=>
             {
@@ -236,6 +254,8 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
     }
     public void StopLearning()
     {
+        foreach(var geometric in GeometricThresholds) if(geometric.Status==LidarThresholdStatus.Collect)
+        { geometric.SetStatus(LidarThresholdStatus.Stable); if(geometric.CoveredAngleCount>0) geometric.SetStatus(LidarThresholdStatus.Active); }
         foreach (var threshold in Thresholds)
         {
             if (threshold.Status != LidarThresholdStatus.Collect) continue;
@@ -245,10 +265,11 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
     }
     public void PauseBackgroundLearning()
     {
+        foreach(var geometric in GeometricThresholds) if(geometric.Status==LidarThresholdStatus.Collect) geometric.SetStatus(LidarThresholdStatus.Stable);
         foreach (var threshold in Thresholds)
             if (threshold.Status == LidarThresholdStatus.Collect) threshold.SetStatus(LidarThresholdStatus.Stable);
     }
-    public void ClearLearnedDistances() { foreach(var threshold in Thresholds) threshold.SetStatus(LidarThresholdStatus.Empty); }
+    public void ClearLearnedDistances() { foreach(var g in GeometricThresholds) g.SetStatus(LidarThresholdStatus.Empty); foreach(var threshold in Thresholds) threshold.SetStatus(LidarThresholdStatus.Empty); }
     public float?[] GetLearnedDistances() => FirstThreshold?.GetDistances() ?? new float?[360];
     public float?[] GetLearningPreview() => FirstThreshold?.GetLearningPreview() ?? new float?[360];
 
@@ -376,7 +397,7 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
         var next=new List<ILidarPointFilter>();
         next.AddRange(chain.OfType<LidarQualityFilter>());
         next.Add(inferred);
-        next.AddRange(chain.OfType<LidarThresholdFilter>());
+        next.AddRange(chain.Where(f=>f is LidarThresholdFilter or LidarGeometricThresholdFilter));
         // All Window filters work in the same oriented physical millimetre space,
         // before any Converter changes units. Preserve presentation settings.
         var windows=chain.OfType<LidarWindowFilter>().ToArray();
@@ -392,7 +413,7 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
         // Keep configured output ranges (also reversed ranges); a subsequent Converter
         // is calibrated in the coordinate space produced by the preceding one.
         double x1=fitted.Min(p=>p.X),x2=fitted.Max(p=>p.X),y1=fitted.Min(p=>p.Y),y2=fitted.Max(p=>p.Y);
-        foreach(var filter in chain.Where(f=>f is not (LidarQualityFilter or LidarOrientationFilter or LidarThresholdFilter or LidarWindowFilter)))
+        foreach(var filter in chain.Where(f=>f is not (LidarQualityFilter or LidarOrientationFilter or LidarThresholdFilter or LidarGeometricThresholdFilter or LidarWindowFilter)))
         {
             if(filter is LidarConfiguredFilter configured)
             {
@@ -431,21 +452,36 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
             Interlocked.Exchange(ref _lastRawTick,Environment.TickCount64);
             if (_points.Count >= 1200) _points.Dequeue();
             _points.Enqueue(e.Point);
+            if(_calibrationSampling)
+            {
+                bool newSweep=(e.Point.NewRevolution && _sonarCurrent.Count>0)||_sonarCurrent.Count>=8192;
+                if(newSweep) { _sonarPrevious=_sonarCurrent.ToArray(); _sonarCurrent.Clear(); }
+                _sonarSweeps.BeginPoint(_controller.PointFilters.CurrentSnapshot,newSweep);
+                _sonarCurrent.Add(e.Point);
+            }
         }
     }
-    /// <summary>For guided calibration, consume a single foreground sample after the last Threshold,
-    /// not after game-only spatial debounce/old coordinate limits. The raw measurement stays intact.</summary>
+    /// <summary>Kalibráció közben a ténylegesen bekapcsolt fizikai szűrők utáni
+    /// minták és minden köztes szonárréteg. Az ötpontos leképezés nyers koordinátát használ.</summary>
     public void SetCalibrationSampling(bool enabled)
     {
         if(_calibrationSampling==enabled) return;
         _calibrationSampling=enabled;
         if(enabled) _controller.PointFilters.StagePointReceived+=OnCalibrationStage;
-        else _controller.PointFilters.StagePointReceived-=OnCalibrationStage;
+        else
+        {
+            _controller.PointFilters.StagePointReceived-=OnCalibrationStage;
+            lock(_gate) { _sonarSweeps.Clear();_sonarCurrent.Clear();_sonarPrevious=[]; }
+        }
     }
     private void OnCalibrationStage(ILidarPointFilter[] snapshot,int index,LidarPoint point)
     {
-        if(!_calibrationSampling || snapshot[index] is not LidarThresholdFilter) return;
-        for(int i=index+1;i<snapshot.Length;i++) if(snapshot[i] is LidarThresholdFilter) return;
+        if(!_calibrationSampling) return;
+        lock(_gate)
+            if(ReferenceEquals(snapshot,_controller.PointFilters.CurrentSnapshot)) _sonarSweeps.Append(snapshot,index,point);
+        if(snapshot[index] is not (LidarThresholdFilter or LidarGeometricThresholdFilter or LidarWindowFilter)) return;
+        for(int i=index+1;i<snapshot.Length;i++) if(snapshot[i] is LidarThresholdFilter or LidarGeometricThresholdFilter or LidarWindowFilter) return;
+        if(!snapshot.Any(f=>f is LidarThresholdFilter or LidarGeometricThresholdFilter)) return;
         PublishForeground(new LidarPointEventArgs(point){FilterSnapshot=snapshot});
     }
     private void OnFilteredPoint(object? sender, LidarPointEventArgs e)

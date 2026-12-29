@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using EasyWall.Lidar;
 
 namespace EasyWall.GameHost;
 
@@ -10,6 +11,12 @@ namespace EasyWall.GameHost;
 public partial class CalibrationProjectionWindow : Window
 {
     private CalibrationSnapshot? _snapshot;
+    private double _margin;
+    internal event Action? ContinueRequested;
+    internal event Action<int>? MarginChanged;
+    private void Continue_Click(object sender,RoutedEventArgs e)=>ContinueRequested?.Invoke();
+    private void DecreaseMargin_Click(object sender,RoutedEventArgs e)=>MarginChanged?.Invoke(-10);
+    private void IncreaseMargin_Click(object sender,RoutedEventArgs e)=>MarginChanged?.Invoke(10);
     private readonly PixelRect _placement, _visible;
     private readonly int _projectionWidth,_projectionHeight;
     private readonly bool _useDisplayScaling;
@@ -27,9 +34,13 @@ public partial class CalibrationProjectionWindow : Window
         Loaded+=(_,_)=>ProjectionWindowPlacement.Apply(new System.Windows.Interop.WindowInteropHelper(this).Handle,display,_placement);
     }
 
-    public void Update(CalibrationSnapshot snapshot)
+    internal void Update(CalibrationSnapshot snapshot,LidarPoint[] previous,LidarPoint[] current,
+        IReadOnlyList<LidarSonarLayer> layers,double margin)
     {
-        _snapshot=snapshot;
+        _snapshot=snapshot;_margin=margin;
+        Topmost=!snapshot.IsPaused;
+        // Az utolsó szűrő utáni pontok látszanak, nem a föléjük rajzolt nyers háttér.
+        ProjectionSonar.Update(previous,current,layers,1,0,0,layers.Count==0);
         Draw();
     }
 
@@ -48,6 +59,22 @@ public partial class CalibrationProjectionWindow : Window
         var visibleWidth=_visible.Width*actualScaleX;
         var visibleHeight=_visible.Height*actualScaleY;
         if (visibleWidth<=0 || visibleHeight<=0) return;
+        // The small sonar uses physical millimetres with identical X/Y scale.
+        // Leave 10% at the left and 10% before the horizontal midpoint.
+        SonarFrame.Width=visibleWidth*.30;
+        SonarFrame.Height=Math.Min(visibleWidth*.30,visibleHeight*.40);
+        Canvas.SetLeft(SonarFrame,visibleLeft+visibleWidth*.10);
+        Canvas.SetTop(SonarFrame,visibleTop+visibleHeight*.90-SonarFrame.Height);
+        bool filterReview=snap.IsFilterReview;
+        bool thresholdReview=snap.Stage is CalibrationStage.ThresholdReview or CalibrationStage.RefinedThresholdReview;
+        ReviewControls.Visibility=filterReview?Visibility.Visible:Visibility.Collapsed;
+        MarginControls.Visibility=MarginLabel.Visibility=thresholdReview?Visibility.Visible:Visibility.Collapsed;
+        MarginLabel.Text=$"Belső margin: {_margin:0} mm";
+        ContinueButton.IsEnabled=MarginControls.IsEnabled=!snap.IsPaused;
+        ReviewControls.Measure(new System.Windows.Size(visibleWidth*.55,double.PositiveInfinity));
+        Canvas.SetLeft(ReviewControls,visibleLeft+visibleWidth*.70-ReviewControls.DesiredSize.Width/2);
+        Canvas.SetTop(ReviewControls,visibleTop+visibleHeight*.65);
+
         var targetWidth=_useDisplayScaling ? width : _projectionWidth;
         var targetHeight=_useDisplayScaling ? height : _projectionHeight;
         var offsetX=_useDisplayScaling ? 0d : (width-targetWidth)/2;
@@ -69,11 +96,11 @@ public partial class CalibrationProjectionWindow : Window
             TargetsCanvas.Children.Add(label);
         }
 
-        if (snap.Stage is CalibrationStage.Background or CalibrationStage.BackgroundFailed or CalibrationStage.RefineBackground or CalibrationStage.RefineBackgroundFailed or CalibrationStage.RefineClear or CalibrationStage.InitialClear or CalibrationStage.ReviewClear)
+        if (snap.IsFilterReview || snap.Stage is CalibrationStage.Background or CalibrationStage.BackgroundFailed or CalibrationStage.RefineBackground or CalibrationStage.RefineBackgroundFailed or CalibrationStage.RefineClear or CalibrationStage.InitialClear or CalibrationStage.ReviewClear)
         {
             PutLabel(snap.Stage==CalibrationStage.Background ? $"Háttértanulás – {snap.SecondsRemaining} mp\nNe érj a falhoz!" : snap.Description,
-                visibleLeft+visibleWidth/2,visibleTop+visibleHeight/2,Math.Min(40,Math.Max(16,visibleWidth/15)),Brushes.White,true);
-            PutLabel("R: újra  •  Backspace: vissza  •  Esc: megszakítás",visibleLeft+visibleWidth/2,
+                visibleLeft+visibleWidth/2,visibleTop+visibleHeight*.30,Math.Min(32,Math.Max(16,visibleWidth/30)),Brushes.White,true);
+            PutLabel(snap.IsFilterReview?"Enter: tovább  •  R: újra  •  Backspace: vissza  •  Esc: megszakítás":"R: újra  •  Backspace: vissza  •  Esc: megszakítás",visibleLeft+visibleWidth/2,
                 visibleTop+visibleHeight-35,16,Brushes.LightGray,true);
             return;
         }
