@@ -19,6 +19,8 @@ public sealed class LidarSonarView : FrameworkElement
     private static readonly Brush BackgroundBrush = FrozenBrush(0x0B, 0x17, 0x22);
     private static readonly Brush ScaleBrush = FrozenBrush(0x92, 0xA8, 0xBA);
     private static readonly Brush RawPrevious = FrozenBrush(0x35, 0x6A, 0x9E);
+    private static readonly Brush InterpolatedBackground = FrozenBrush(0xFF,0xA6,0x35);
+    private static readonly Brush OpenBackground = FrozenBrush(0x4A,0xDC,0xD5);
     private static readonly Brush RawCurrent = FrozenBrush(0x80, 0xC9, 0xFF);
     private static readonly Pen GridPen = FrozenPen(FrozenBrush(0x2A, 0x43, 0x55), 1);
     private static readonly Pen OriginPen = FrozenPen(Brushes.White, 2);
@@ -81,11 +83,25 @@ public sealed class LidarSonarView : FrameworkElement
         {
             if (layer.ThresholdDistances is not { Length:360 } distances) continue;
             var brush=FrozenBrush(layer.Color.R,layer.Color.G,layer.Color.B);
-            DrawPolarCurve(dc,distances,0,center,scale,FrozenPen(brush,1.8),layer.PhysicalTransform);
+            DrawPolarCurve(dc,distances,0,center,scale,FrozenPen(brush,1.8),layer.PhysicalTransform,
+                layer.ThresholdInterpolated, FrozenPen(InterpolatedBackground,1.8));
+            // Nyitott irány jelölése a 1500 mm-es rácskörön, kizárólag irányjelzőként,
+            // nem mért távolságként. Az ismeretlen szögön nincs fiktív görbe.
+            if (layer.ThresholdOpen is { Length:360 } open)
+                for(int i=0;i<360;i++)
+                {
+                    if(!open[i]) continue;
+                    var (sin,cos)=Math.SinCos(i*Math.PI/180);
+                    var xy=layer.PhysicalTransform?.Invoke(1500*cos,1500*sin) ?? (1500*cos,1500*sin);
+                    if(double.IsFinite(xy.Item1)&&double.IsFinite(xy.Item2))
+                        dc.DrawEllipse(OpenBackground,null,new Point(center.X+xy.Item1*scale,center.Y+xy.Item2*scale),1.5,1.5);
+                }
             if (layer.ThresholdActive)
             {
                 var pen=new Pen(brush,1.3) { DashStyle=DashStyles.Dash }; pen.Freeze();
-                DrawPolarCurve(dc,distances,layer.ThresholdMargin,center,scale,pen,layer.PhysicalTransform);
+                var estimatePen=new Pen(InterpolatedBackground,1.3) { DashStyle=DashStyles.Dash }; estimatePen.Freeze();
+                DrawPolarCurve(dc,distances,layer.ThresholdMargin,center,scale,pen,layer.PhysicalTransform,
+                    layer.ThresholdInterpolated,estimatePen);
                 if (layer.ThresholdMinimum>0)
                     DrawPolarCurve(dc,Enumerable.Repeat<float?>(layer.ThresholdMinimum,360).ToArray(),
                         0,center,scale,pen,layer.PhysicalTransform);
@@ -138,16 +154,29 @@ public sealed class LidarSonarView : FrameworkElement
         int legendY=5;
         foreach(var layer in _layers.Where(l=>l.ThresholdDistances is not null))
         {
-            string label=layer.Name+" · háttér"+(layer.ThresholdActive ? $" / szaggatott: −{layer.ThresholdMargin} mm" : "");
-            DrawText(dc,label,new Point(5,legendY),FrozenBrush(layer.Color.R,layer.Color.G,layer.Color.B));
+            var interpolated=layer.ThresholdInterpolated;
+            int estimated=interpolated?.Count(x=>x) ?? 0;
+            int measured=layer.ThresholdDistances!.Count(d=>d.HasValue)-estimated;
+            int open=layer.ThresholdOpen?.Count(x=>x) ?? 0;
+            DrawText(dc,$"{layer.Name} · {measured} mért",new Point(5,legendY),FrozenBrush(layer.Color.R,layer.Color.G,layer.Color.B));
             legendY+=17;
+            DrawText(dc,$"{estimated} interpolált (narancs)",new Point(5,legendY),InterpolatedBackground);
+            legendY+=17;
+            DrawText(dc,$"{open} nyitott (cián irányjel) · {360-measured-estimated-open} ismeretlen",new Point(5,legendY),OpenBackground);
+            legendY+=17;
+            if(layer.ThresholdActive)
+            {
+                DrawText(dc,$"Szaggatott = határ − {layer.ThresholdMargin} mm; minimum {layer.ThresholdMinimum:0} mm",new Point(5,legendY));
+                legendY+=17;
+            }
         }
         dc.Pop();
         if (projections.Length!=0)
             DrawProjectionLayers(dc,projections,new Rect(width,0,fullWidth-width,height));
     }
 
-    private static void DrawPolarCurve(DrawingContext dc,float?[] values,int subtract,Point center,double scale,Pen pen,Func<double,double,(double X,double Y)>? transform)
+    private static void DrawPolarCurve(DrawingContext dc,float?[] values,int subtract,Point center,double scale,Pen pen,Func<double,double,(double X,double Y)>? transform,
+        bool[]? interpolated=null,Pen? estimatePen=null)
     {
         Point? At(int i)
         {
@@ -161,8 +190,17 @@ public sealed class LidarSonarView : FrameworkElement
         for(int i=0;i<360;i++)
         {
             if(At(i) is not Point a) continue;
-            if(At((i+1)%360) is Point b) dc.DrawLine(pen,a,b);
-            else if(At((i+359)%360) is null) dc.DrawEllipse(pen.Brush,null,a,1.5,1.5);
+            int next=(i+1)%360;
+            bool estimated=interpolated is { Length:360 } && interpolated[i];
+            var ownPen=estimated?estimatePen??pen:pen;
+            if(At(next) is Point b)
+            {
+                bool nextEstimated=interpolated is { Length:360 } && interpolated[next];
+                dc.DrawLine(estimated||nextEstimated?estimatePen??pen:pen,a,b);
+            }
+            // A mért horgony akkor is saját színű, ha interpolált szakasz határolja.
+            if(interpolated is not null && subtract==0 || At((i+359)%360) is null && At(next) is null)
+                dc.DrawEllipse(ownPen.Brush,null,a,1.5,1.5);
         }
     }
 

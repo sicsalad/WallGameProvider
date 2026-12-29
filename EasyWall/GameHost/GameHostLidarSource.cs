@@ -101,6 +101,10 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
         var threshold=(LidarThresholdFilter?)chain.OfType<LidarThresholdFilter>().FirstOrDefault()?.Snapshot()
             ?? new LidarThresholdFilter { LearningMode=LidarThresholdLearningMode.Median, Margin=44, MinimumDistanceMm=15, ShowSonarBounds=true };
         threshold.SetStatus(LidarThresholdStatus.Empty);
+        if (!threshold.UseObservedCoverage && threshold.LearningMode==LidarThresholdLearningMode.Median)
+            threshold.LearningMode=LidarThresholdLearningMode.LowerPercentile;
+        threshold.UseObservedCoverage=true;
+        threshold.ShowSonarBounds=true;
         next.Add(threshold);
         if (useWindow)
         {
@@ -183,9 +187,10 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
 
     public bool HasActiveBackground
     {
-        get { var filters = Thresholds; return filters.Length > 0 && filters.All(f => f.Status == LidarThresholdStatus.Active && f.MeasuredAngleCount > 0); }
+        get { var filters = Thresholds; return filters.Length > 0 && filters.All(f => f.Status == LidarThresholdStatus.Active && f.CoveredAngleCount > 0); }
     }
     public int MeasuredAngleCount { get { var filters=Thresholds; return filters.Length == 0 ? 0 : filters.Min(f=>f.MeasuredAngleCount); } }
+    public int CoveredAngleCount { get { var filters=Thresholds; return filters.Length==0?0:filters.Min(f=>f.CoveredAngleCount); } }
     public int LearningAngleCount { get { var filters=Thresholds; return filters.Length == 0 ? 0 : filters.Min(f=>f.LearningAngleCount); } }
     public float MinimumDistanceMm
     {
@@ -213,9 +218,21 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
 
     /// <summary>A varázsló a ténylegesen létező Threshold szűrőket tanítja.
     /// Ha a felhasználó eltávolította őket, nem hozunk létre új rejtett szűrőt.</summary>
-    public void StartLearning()
+    public void StartLearning(bool useObservedCoverage=false)
     {
-        foreach (var threshold in Thresholds) threshold.RestartLearning();
+        foreach (var threshold in Thresholds)
+            threshold.Edit(()=>
+            {
+                if (useObservedCoverage && !threshold.UseObservedCoverage)
+                {
+                    threshold.SetStatus(LidarThresholdStatus.Empty);
+                    if (threshold.LearningMode==LidarThresholdLearningMode.Median)
+                        threshold.LearningMode=LidarThresholdLearningMode.LowerPercentile;
+                    threshold.UseObservedCoverage=true;
+                    threshold.ShowSonarBounds=true;
+                }
+                threshold.RestartLearning();
+            });
     }
     public void StopLearning()
     {
@@ -223,7 +240,7 @@ internal sealed class GameHostLidarSource : IAsyncDisposable
         {
             if (threshold.Status != LidarThresholdStatus.Collect) continue;
             threshold.SetStatus(LidarThresholdStatus.Stable);
-            if (threshold.MeasuredAngleCount > 0) threshold.SetStatus(LidarThresholdStatus.Active);
+            if (threshold.CoveredAngleCount > 0) threshold.SetStatus(LidarThresholdStatus.Active);
         }
     }
     public void PauseBackgroundLearning()

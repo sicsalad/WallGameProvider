@@ -188,7 +188,7 @@ public sealed class LidarFilterEditorWindow : Window
 
     private void BuildThreshold(LidarThresholdFilter f)
     {
-        Note("Collect: a kiválasztott minimumos vagy mediános tanulás (mediánhoz legalább 3 minta/fok). Stable: megőrzi a tanult értékeket, nem szűr. Active: körkörösen pótolja a hiányzó szögeket, majd a határ mínusz margin előtti pontokat engedi át. Empty: tanult adatok törlése.");
+        Note("Collect: háttértanítás. LowerPercentile: a pozitív minták alsó 10%-os percentilise, ellenállóbb a fal távolságának ingadozásával szemben. Stable: megőrzi az adatokat, nem szűr. Active: határ mínusz Margin. Empty: törlés.");
         var showBounds=new Wpf.CheckBox { Content="Tárolt határgörbe a szonáron", IsChecked=f.ShowSonarBounds,
             Margin=new Thickness(0,5,0,5) };
         showBounds.Checked+=(_,_)=>f.Edit(()=>f.ShowSonarBounds=true);
@@ -197,16 +197,23 @@ public sealed class LidarFilterEditorWindow : Window
         Label("Tanulási mód (új tanításhoz)");
         var mode = new Wpf.ComboBox { ItemsSource = Enum.GetValues<LidarThresholdLearningMode>(), SelectedItem = f.LearningMode };
         _fields.Children.Add(mode);
-        var margin = Number("Margin (mm)", f.Margin);
-        var minDistance = Number("Minimum távolság (mm)", f.MinimumDistanceMm);
+        var coverage=new Wpf.CheckBox { Content="Megfigyelt lefedettség (nincs nagy rés interpoláció)", IsChecked=f.UseObservedCoverage, Margin=new Thickness(0,5,0,5) };
+        _fields.Children.Add(coverage);
+        Note("A lefedettségi mód újratanulással módosítható. Narancs: interpoláció; nyitott: ismételt 0 mm (nincs háttérvisszatérés); ismeretlen: nincs elegendő adat.");
+        var margin = Number("Margin – háttér előtti eltérés (mm)", f.Margin);
+        var minDistance = Number("Minimum – LiDAR-tól mért távolság (mm)", f.MinimumDistanceMm);
+        Note("A nagyobb Margin több pontot szűr ki a háttér előtt. A Minimum a szenzor körüli holtsáv, nem a háttértől mért távolság.");
         _apply = () =>
         {
             var selected = (LidarThresholdLearningMode)mode.SelectedItem;
             if (selected != f.LearningMode && f.Status == LidarThresholdStatus.Collect)
                 throw new ArgumentException("Tanulási módot gyűjtés előtt válts.");
+            if ((coverage.IsChecked==true)!=f.UseObservedCoverage && f.Status!=LidarThresholdStatus.Empty)
+                throw new ArgumentException("A lefedettségi mód váltásához használd az Újratanulás gombot.");
             int m=Int(margin, "Margin", 0, int.MaxValue);
             float min=(float)Read(minDistance, "Minimum távolság", 0, int.MaxValue);
             f.LearningMode = selected;
+            f.UseObservedCoverage=coverage.IsChecked==true;
             f.Margin = m;
             f.MinimumDistanceMm = min;
         };
@@ -220,7 +227,7 @@ public sealed class LidarFilterEditorWindow : Window
                 var selected=(LidarThresholdLearningMode)mode.SelectedItem;
                 int m=Int(margin,"Margin",0,int.MaxValue);
                 float min=(float)Read(minDistance,"Minimum távolság",0,int.MaxValue);
-                f.Edit(() => { f.SetStatus(LidarThresholdStatus.Empty); f.LearningMode=selected; f.Margin=m; f.MinimumDistanceMm=min; f.RestartLearning(); });
+                f.Edit(() => { f.SetStatus(LidarThresholdStatus.Empty); f.LearningMode=selected; f.UseObservedCoverage=coverage.IsChecked==true; f.Margin=m; f.MinimumDistanceMm=min; f.RestartLearning(); });
                 status.SelectedItem=LidarThresholdStatus.Collect;
                 _error.Text=""; RefreshLive();
             }
@@ -250,7 +257,7 @@ public sealed class LidarFilterEditorWindow : Window
         });
         AddAction("Törlés / pótlás",() => { int a=Int(angle,"Szög",0,359); if(!TryApply()) throw new ArgumentException(_error.Text); f.SetReference(a,null); });
         _fields.Children.Add(row);
-        Label("Háttértávolságok (fok: mm, * = interpolált)");
+        Label("Háttértávolságok (fok: mm; * = interpolált; nyitott vagy ? = ismeretlen)");
         var data = new Wpf.TextBox { IsReadOnly = true, Height = 160, VerticalScrollBarVisibility = Wpf.ScrollBarVisibility.Auto, TextWrapping = TextWrapping.Wrap, FontFamily = new System.Windows.Media.FontFamily("Consolas") };
         _fields.Children.Add(data);
         _refreshExtra = () =>
@@ -259,7 +266,8 @@ public sealed class LidarFilterEditorWindow : Window
             f.Edit(() =>
             {
                 var distances = f.GetLearningPreview();
-                text = string.Join("  ", distances.Select((d, i) => $"{i:000}°:{d?.ToString("0") ?? "–"}{(f.Interpolated[i] ? "*" : "")}"));
+                var open=f.GetOpenAnglesPreview();
+                text = string.Join("  ", distances.Select((d, i) => $"{i:000}°:{(open[i]?"nyitott":d?.ToString("0") ?? "?")}{(f.Interpolated[i] ? "*" : "")}"));
             });
             if (data.Text != text) data.Text = text;
         };

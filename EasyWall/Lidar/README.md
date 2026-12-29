@@ -163,26 +163,39 @@ Csak az intervallumba eső értékeket továbbítja.
 
 ### Threshold – háttértanulás
 
-1. A háttér legyen üres, zavaró kéz/labda nélkül. A minőségi szűrőt célszerű elé tenni.
-2. Collect: a nyers szög egész fokos rekeszében (0–359; 360° = 0°) a legkisebb
-   eddig látott távolságot tartja meg, egész mm-re lefelé kerekítve. Nulla
-   távolságot nem tanul. Közben minden pontot továbbenged.
-3. Stable: a 360 rekesz megmarad; nem tanul és nem szűr.
-4. Adjuk meg a Margin értéket mm-ben, majd Active. Ekkor a hiányzó egészfokos
-   rekeszeket automatikusan kitölti a két szomszédos mért sugárhossz szög
-   szerinti lineáris interpolációjával, a 359°–0° átmenetnél is. Például
-   358° = 1000 mm és 2° = 1200 mm esetén 359° = 1050 mm, 0° = 1100 mm,
-   1° = 1150 mm. Az értékeket egész mm-re lefelé kerekíti. A mért
-   referenciák változatlanok. Egyetlen mért szög esetén minden hiányzó rekesz
-   ugyanazt az értéket kapja; mért háttér nélkül nem lehet Active-ra váltani.
-   A popup *-gal jelöli a pótolt értékeket, amelyek az Interpolated jelzőkkel
-   együtt a JSON-ban is megmaradnak. Új Collect esetén csak a valóban mért
-   rekeszek maradnak meg, a becslések helyére új mérés érkezhet.
-   Active csak akkor továbbít, ha distance < tanultDistance − Margin;
-   egyenlőségnél elutasít. A határ nyers polaritásban van, nem converted térben.
-   A régebbi, hiányos Active profilok rekeszei betöltéskor ugyanígy kitöltődnek.
-5. Empty: minden tanult távolság nullra áll, nincs szűrés.
-6. Save a popupban, majd a konfiguráció mentése, hogy a tanult háttér megmaradjon.
+Az új faljáték-kalibráció **megfigyelt lefedettséggel** tanul. A háttér
+nyers szögekhez kötött, az Orientáció nem változtatja meg a tárolt sugarakat.
+A szonáron a mért határ a szűrő saját színével, a pótolt határ narancssárgával
+látszik. A cián jel a 1500 mm-es rácskörön kizárólag nyitott irányt jelez,
+nem mért távolságot. A hiányzó/ismeretlen tartományban nincs görbe.
+
+- Collect: üres mérési sík. Minimum a legkisebb pozitív mintát, Median
+  a mediánt, LowerPercentile az alsó 10%-os percentilist tanulja.
+  A GameHost új kalibrációja a régi alapértelmezett Median módot
+  LowerPercentile-ra váltja, hogy a statikus háttér ingadozása kevésbé
+  okozzon hamis előtérpontot. A korábban választott Minimum megmarad.
+- Megfigyelt lefedettség: legalább három 0 mm-es minta és nulla pozitív
+  háttérminta esetén a rekesz **nyitott**. Legfeljebb két hiányzó rekesz
+  pótolható két mért horgony között, ha nincs nyitott rekesz a résben
+  és a sugarak nem mutatnak nagy mélységi ugrást (150 mm vagy 10%).
+  Nagy, ténylegesen nem megfigyelt szögtartomány ismeretlen marad.
+- Active: mért vagy röviden interpolált háttérnél a pozitív
+  távolság legyen kisebb, mint a háttér mínusz Margin; a LiDAR-tól
+  mért Minimum távolságot is el kell érnie. Nyitott irányban a pozitív
+  új mérés továbbjut, ismeretlen irányban nem. A 0 mm nem találat.
+- Stable: megőrzi a tanult adatokat és nem szűr. Empty: minden törlődik.
+  A Setup lista külön jelöli a közvetlen, pótolt (*), nyitott és
+  ismeretlen (?) rekeszeket. A lefedettségi mód újratanulással változtatható.
+- Régi profilok betöltéskor megtartják a teljes körinterpolációs módjukat.
+  Az Új kalibrálás új hátteret tanul a megfigyelt lefedettségi móddal.
+
+A Margin (alapból 44 mm) a háttértől számított levonás, a Minimum
+(alapból 15 mm) a LiDAR körüli holtsáv. Ha távolról nem jelenik meg
+a pont, először a nyers PointReceived réteget ellenőrizd. Ha ott sincs,
+a geometria, felület, távolság vagy hardveres mérési lehetőség vizsgálandó.
+Quality szűrő használatakor a 0 minőségű, 0 mm-es minták már a
+Threshold előtt kieshetnek, ezért a nyitott irány tanításához célszerű
+a Quality-t kikapcsolni az első próba során.
 
 ### Orientáció
 
@@ -308,13 +321,10 @@ menthető, és a pontok kapcsolójától független.
 1. Keresés, LiDAR BE. Már csatlakozott azonos eszköz esetén a meglévő
    portot használjuk; másik eszközt előbb le kell kapcsolni.
 2. Kalibrálás: 10 másodperces háttértanulás, a fal előtt ne legyen
-   mozgó tárgy. A GameHost alapértelmezett módszere Median, míg a
-   diagnosztikai Threshold régi alapértelmezése Minimum maradt.
-3. A Median szögenként legfeljebb 256 távolságot vesz fel; legalább 3
-   minta kell a mért rekeszhez. A rendezett minták felső mediánja lesz a
-   referencia. A host legalább 30 valóban mért szöget igényel új
-   kalibráláskor, a hiányokat körkörösen interpolálja. A diagnosztikai
-   Threshold szerkesztőjében Collect előtt választható a módszer.
+   mozgó tárgy. Új kalibrációnál a GameHost megfigyelt lefedettséget használ.
+3. Legfeljebb 256 pozitív mintát tárol fokonként. A host legalább 30
+   közvetlenül megfigyelt (mért vagy nyitott) szöget igényel. A diagnosztikai
+   Threshold szerkesztőjében újratanulás előtt választható a módszer.
 4. Állítsd be a tájolást és a fizikai téglalapot; az öt pontot a meglévő
    varázslóban mérd meg. Mentéskor az eddigi profilformátum megmarad,
    kiegészül a teljes host `LidarConfigJson` mezővel és a vetítés

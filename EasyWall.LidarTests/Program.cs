@@ -399,6 +399,56 @@ Check(!median.Accept(ref medianNear), "A túl közeli mérés nem mehet tovább.
 medianNear = medianNear with { DistanceMillimeters = 150 };
 Check(median.Accept(ref medianNear), "A minimum távolságon álló előtérpont elfogadható.");
 
+// Megfigyelt lefedettség: kis rés becsülhető, nagy rés nem válhat fiktív közeli fallá.
+var observed=new LidarThresholdFilter { UseObservedCoverage=true, LearningMode=LidarThresholdLearningMode.LowerPercentile,
+    Margin=44, MinimumDistanceMm=15 };
+observed.RestartLearning();
+void ObserveBackground(float a,float d,int count=3)
+{
+    for(int i=0;i<count;i++)
+    {
+        var p=decoded with { AngleDegrees=a,DistanceMillimeters=d };
+        observed.Accept(ref p);
+    }
+}
+ObserveBackground(10,1000);
+ObserveBackground(12,1040);
+ObserveBackground(100,0);
+ObserveBackground(180,4000);
+ObserveBackground(250,1100);
+ObserveBackground(252,3800); // mélységi törésnél még rövid rés sem becsülhető
+observed.SetStatus(LidarThresholdStatus.Active);
+Check(observed.Distances[11]==1020 && observed.Interpolated[11]
+    && observed.Distances[60] is null && observed.Distances[251] is null
+    && observed.Distances[100] is null && observed.OpenAngles[100]
+    && observed.CoveredAngleCount==6 && observed.MeasuredAngleCount==5,
+    "A mért, nyitott, rövid interpolált és ismeretlen háttérszektorok különbözzenek.");
+var farNew=decoded with { AngleDegrees=100,DistanceMillimeters=2800 };
+Check(observed.Accept(ref farNew),"Igazoltan nyitott irányban a távoli új pozitív találatot át kell engedni.");
+var farWall=decoded with { AngleDegrees=180,DistanceMillimeters=3500 };
+Check(observed.Accept(ref farWall),"A mért távoli háttér előtti pont kiesett.");
+var unknownDirection=farNew with { AngleDegrees=60 };
+Check(!observed.Accept(ref unknownDirection),"Nem megfigyelt szög nem válhat automatikusan találattá.");
+var noReturn=farNew with { DistanceMillimeters=0 };
+var nearSensor=farNew with { DistanceMillimeters=10 };
+Check(!observed.Accept(ref noReturn) && !observed.Accept(ref nearSensor),"A nyitott irány sem engedhet 0 mm-es vagy túl közeli pontot.");
+var savedObserved=(LidarThresholdFilter)LidarConfig.FromJson(new LidarConfig { Filters=[observed] }.ToJson()).Filters[0];
+Check(savedObserved.UseObservedCoverage && savedObserved.OpenAngles[100] && savedObserved.Distances[60] is null
+    && savedObserved.Interpolated[11] && savedObserved.Accept(ref farNew),"A megfigyelt háttér állapotai nem maradtak meg a JSON-ban.");
+observed.RestartLearning();
+for(int i=0;i<20;i++) ObserveBackground(10,1000+5*i,1);
+observed.SetStatus(LidarThresholdStatus.Active);
+Check(observed.Distances[10]==1005,"Az alsó percentilis rossz háttérreferenciát tanult.");
+var stationaryWall=decoded with { AngleDegrees=10,DistanceMillimeters=1000 };
+Check(!observed.Accept(ref stationaryWall),"A háttér természetes ingadozása nem válhat hamis találattá.");
+observed.RestartLearning(); ObserveBackground(90,0);
+observed.SetStatus(LidarThresholdStatus.Active);
+Check(observed.CoveredAngleCount==1 && observed.MeasuredAngleCount==0 && observed.OpenAngles[90],
+    "Csak 0 mm-es megfigyelésekkel is létrehozható nyitott háttér.");
+observed.SetStatus(LidarThresholdStatus.Empty);
+Check(observed.OpenAngles.All(x=>!x) && observed.NoReturnSamples.All(x=>x==0),
+    "Empty nem törölte a nyitott háttér irányait.");
+
 // Friss Threshold tanulás törli a korábbi, túl közeli minimumot.
 var relearn = new LidarThresholdFilter { Margin=44, MinimumDistanceMm=15 };
 relearn.RestartLearning();
@@ -732,7 +782,7 @@ await using (var calibrationController=new LidarController(new FakeTransport()))
     calibrationHost.PrepareManualCalibration(LidarOrientationFilter.FromPlacement(-.2,-.4,0,false),false,false);
     Check(calibrationController.PointFilters.Filters.Count==3
         && calibrationController.PointFilters.Filters[0] is LidarOrientationFilter { AutoFromCalibration:false }
-        && calibrationController.PointFilters.Filters[1] is LidarThresholdFilter { Status:LidarThresholdStatus.Empty }
+        && calibrationController.PointFilters.Filters[1] is LidarThresholdFilter { Status:LidarThresholdStatus.Empty, UseObservedCoverage:true }
         && calibrationController.PointFilters.Filters[2] is LidarCalibrationFilter { Enabled:false },
         "A kézi kalibráció alaplánca nem egyszerű vagy a régi háttér megmaradt.");
     Check(calibrationHost.IsOrientationAligned(calibrationPoints),"A helyes kézi irányt nem ismeri fel.");

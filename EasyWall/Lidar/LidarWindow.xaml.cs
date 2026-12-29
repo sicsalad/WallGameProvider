@@ -387,11 +387,14 @@ public partial class LidarWindow : Window
                 window.Edit(()=>bounds=new Rect(window.MinimumX,window.MinimumY,
                     window.MaximumX-window.MinimumX,window.MaximumY-window.MinimumY));
             float?[]? thresholdDistances=null;
+            bool[]? thresholdInterpolated=null, thresholdOpen=null;
             int margin=0; float minimum=0; bool active=false;
             if (filter is LidarThresholdFilter { ShowSonarBounds:true } threshold)
                 threshold.Edit(()=>
                 {
                     thresholdDistances=threshold.Status==LidarThresholdStatus.Collect ? threshold.GetLearningPreview() : threshold.GetDistances();
+                    thresholdInterpolated=threshold.Interpolated.ToArray();
+                    thresholdOpen=threshold.GetOpenAnglesPreview();
                     margin=threshold.Margin; minimum=threshold.MinimumDistanceMm; active=threshold.Status==LidarThresholdStatus.Active;
                 });
             Size? projection=null;
@@ -443,7 +446,7 @@ public partial class LidarWindow : Window
             }
             if (!show && bounds is null && thresholdDistances is null) continue;
             (LidarPoint[] prev,LidarPoint[] curr)=show ? _filterSweeps.Read(chain,i) : ([],[]);
-            result.Add(new LidarSonarLayer($"{i+1}. {filter.Name}",SonarColorOf(filter),show,prev,curr,bounds,thresholdDistances,margin,minimum,active,projection,targets,physicalTransform,outline));
+            result.Add(new LidarSonarLayer($"{i+1}. {filter.Name}",SonarColorOf(filter),show,prev,curr,bounds,thresholdDistances,margin,minimum,active,projection,targets,physicalTransform,outline,thresholdInterpolated,thresholdOpen));
         }
         return result;
     }
@@ -685,7 +688,7 @@ public partial class LidarWindow : Window
     {
         LidarConfiguredFilter? filter = FilterTypePicker.SelectedIndex switch
         {
-            0 => new LidarQualityFilter(), 1 => _hostOwned ? new LidarThresholdFilter { LearningMode=LidarThresholdLearningMode.Median, Margin=44, MinimumDistanceMm=15 } : new LidarThresholdFilter(), 2 => new LidarOrientationFilter(),
+            0 => new LidarQualityFilter(), 1 => _hostOwned ? new LidarThresholdFilter { LearningMode=LidarThresholdLearningMode.LowerPercentile, UseObservedCoverage=true, Margin=44, MinimumDistanceMm=15, ShowSonarBounds=true } : new LidarThresholdFilter(), 2 => new LidarOrientationFilter(),
             3 => new LidarConverterFilter(), 4 => new LidarCutCountFilter(), 5 => new LidarWindowFilter(), 6 => new LidarCalibrationFilter(), _ => null
         };
         if (filter is null) return;

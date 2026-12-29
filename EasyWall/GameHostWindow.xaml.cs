@@ -2118,7 +2118,7 @@ public partial class GameHostWindow : Window
                     .Concat(chain.Where(f=>f is not (LidarQualityFilter or LidarOrientationFilter or LidarThresholdFilter)));
                 _sharedLidar.PointFilters.ResetPlacement(ordered);
             }
-            if (_lidar.HasThreshold) _lidar.StartLearning();
+            if (_lidar.HasThreshold) _lidar.StartLearning(useObservedCoverage:true);
             else _calibration.FinishBackground(false,"A kalibrációhoz aktív Threshold háttérszűrő szükséges.");
         }
         catch (Exception ex) { _calibration.FinishBackground(false,ex.Message); }
@@ -2130,7 +2130,7 @@ public partial class GameHostWindow : Window
         try
         {
             if(_lidar is null || !_lidar.HasThreshold) throw new InvalidOperationException("Az új tájolás utáni háttértanuláshoz Threshold szükséges.");
-            _lidar.StartLearning();
+            _lidar.StartLearning(useObservedCoverage:true);
         }
         catch(Exception ex) { _calibration.FinishBackground(false,ex.Message); }
         RenderWizard();
@@ -2200,8 +2200,8 @@ public partial class GameHostWindow : Window
             try
             {
                 _lidar.StopLearning();
-                if (!_lidar.HasActiveBackground || _lidar.MeasuredAngleCount<30)
-                    _calibration.FinishBackground(false,$"Kevés mért háttérszög ({_lidar.MeasuredAngleCount}/360). Újra vagy Vissza.");
+                if (!_lidar.HasActiveBackground || _lidar.CoveredAngleCount<30)
+                    _calibration.FinishBackground(false,$"Kevés megfigyelt szög ({_lidar.CoveredAngleCount}/360, ebből {_lidar.MeasuredAngleCount} mért háttér). Újra vagy Vissza.");
                 else _calibration.FinishBackground(true);
             }
             catch (Exception ex) { _calibration.FinishBackground(false,ex.Message); }
