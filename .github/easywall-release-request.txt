@@ -1,0 +1,3 @@
+EasyWall release requested explicitly by the repository owner.
+Request: 2027-01-02-initial-release
+Only change this file when a new release is explicitly requested.
