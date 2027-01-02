@@ -1,0 +1,128 @@
+name: EasyWall Release (manual request)
+
+# Only a deliberate change to the request file or a manual dispatch publishes.
+# Ordinary development commits do not publish a release.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/easywall-release-request.txt'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: easywall-rolling-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout the requested main revision
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            EasyWall
+          fetch-depth: 1
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish EasyWall WPF (Windows x64, self-contained)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $publish = Join-Path $env:RUNNER_TEMP 'EasyWall-publish'
+          $zip = Join-Path $env:RUNNER_TEMP 'EasyWall-win-x64.zip'
+          dotnet publish EasyWall/EasyWall.csproj -c Release -r win-x64 --self-contained true -p:ContinuousIntegrationBuild=true -o $publish
+          if ($LASTEXITCODE -ne 0) { throw 'EasyWall compilation/publish failed.' }
+          if (-not (Test-Path (Join-Path $publish 'EasyWall.exe'))) { throw 'EasyWall.exe is missing.' }
+          if ((Test-Path (Join-Path $publish 'WallGames.exe')) -or (Test-Path (Join-Path $publish 'EasyWall.Installer.exe'))) { throw 'Unexpected Unity or installer payload.' }
+          $version = "build-$env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT"
+          @(
+            "Version: $version"
+            "Commit: $env:GITHUB_SHA"
+            "Built UTC: $([DateTime]::UtcNow.ToString('o'))"
+            "Platform: win-x64; .NET 10 self-contained"
+          ) | Set-Content -Encoding utf8 (Join-Path $publish 'BUILD-INFO.txt')
+          Compress-Archive -Path (Join-Path $publish '*') -DestinationPath $zip -Force
+          if ((Get-Item $zip).Length -le 0) { throw 'Empty release ZIP.' }
+          "EASYWALL_ZIP=$zip" >> $env:GITHUB_ENV
+          "EASYWALL_VERSION=$version" >> $env:GITHUB_ENV
+      - name: Publish or update the single EasyWall release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'easywall-latest'
+          $shortSha = $env:GITHUB_SHA.Substring(0, 7)
+          $title = "EasyWall $env:EASYWALL_VERSION ($shortSha)"
+          $notes = Join-Path $env:RUNNER_TEMP 'easywall-release-notes.md'
+          @(
+            'EasyWall WPF - Windows x64, portable ZIP (self-contained .NET 10).'
+            ''
+            'Extract the entire ZIP into an empty folder and run EasyWall.exe.'
+            'Unity WallGames, the installer and device drivers are not included.'
+            'WebView2 Runtime and the LiDAR USB/serial driver may be required.'
+            ''
+            "Version: $env:EASYWALL_VERSION"
+            "Source commit: $env:GITHUB_SHA"
+            "Build: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+            ''
+            'This rolling release is updated only on an explicit release request.'
+          ) | Set-Content -Encoding utf8 $notes
+
+          # Check for an existing release; do not touch any other release/tag.
+          gh release view $tag --repo $env:GITHUB_REPOSITORY --json id 2>$null
+          $exists = $LASTEXITCODE -eq 0
+          if ($exists) {
+            # Upload under a unique temporary name before replacing the old asset.
+            # If uploading fails, the current download is untouched.
+            $assetName = 'EasyWall-win-x64.zip'
+            $stagedName = "EasyWall-staged-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.zip"
+            $stagedPath = Join-Path $env:RUNNER_TEMP $stagedName
+            Copy-Item $env:EASYWALL_ZIP $stagedPath
+            gh release upload $tag $stagedPath --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) { throw 'Upload failed; previous release retained.' }
+            $assetsJson = gh release view $tag --repo $env:GITHUB_REPOSITORY --json assets
+            if ($LASTEXITCODE -ne 0) { throw 'Could not inspect release assets.' }
+            $assets = ($assetsJson | ConvertFrom-Json).assets
+            $newAsset = $assets | Where-Object name -eq $stagedName
+            $oldAsset = $assets | Where-Object name -eq $assetName
+            if (-not $newAsset -or $newAsset.size -ne (Get-Item $env:EASYWALL_ZIP).Length) { throw 'Staged asset is missing or incomplete.' }
+            $backupName = "EasyWall-backup-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.zip"
+            # GitHub's release CLI returns database ID for each asset.
+            if ($oldAsset) {
+              gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/releases/assets/$($oldAsset.id)" -f "name=$backupName" --silent
+              if ($LASTEXITCODE -ne 0) { throw 'Could not preserve the previous asset.' }
+            }
+            gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/releases/assets/$($newAsset.id)" -f "name=$assetName" --silent
+            if ($LASTEXITCODE -ne 0) {
+              if ($oldAsset) { gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/releases/assets/$($oldAsset.id)" -f "name=$assetName" --silent }
+              throw 'Could not activate the new asset.'
+            }
+            # Move only the dedicated rolling tag to the exact built revision.
+            git push origin "+${env:GITHUB_SHA}:refs/tags/$tag"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not update rolling release tag.' }
+            gh release edit $tag --repo $env:GITHUB_REPOSITORY --title $title --notes-file $notes --draft=false --prerelease=false
+            if ($LASTEXITCODE -ne 0) { throw 'Could not update release metadata.' }
+            if ($oldAsset) {
+              gh api --method DELETE "repos/$env:GITHUB_REPOSITORY/releases/assets/$($oldAsset.id)" --silent
+              if ($LASTEXITCODE -ne 0) { Write-Warning 'Previous backup asset could not be removed.' }
+            }
+          } else {
+            gh release create $tag $env:EASYWALL_ZIP --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title $title --notes-file $notes
+            if ($LASTEXITCODE -ne 0) { throw 'Could not create EasyWall release.' }
+          }
+          gh release view $tag --repo $env:GITHUB_REPOSITORY --json url,tagName,name,assets
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify release.' }
+          "Release: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/tag/$tag" >> $env:GITHUB_STEP_SUMMARY
+          "Download: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/download/$tag/EasyWall-win-x64.zip" >> $env:GITHUB_STEP_SUMMARY
